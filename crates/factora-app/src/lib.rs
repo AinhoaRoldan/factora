@@ -33,6 +33,8 @@ mod reglas;
 mod reloj;
 mod verifactu;
 mod importacion;
+mod recibos;
+mod etiquetas;
 
 use std::sync::Arc;
 
@@ -77,6 +79,14 @@ pub use importacion::{
     DocumentoFactuCont, EmpresaFactuCont, Importacion, InformeImportacion, LectorFactuCont, Omision, Recuento,
     ServicioImportacion, TablaFactuCont,
 };
+pub use recibos::{
+    DatosRemesa, ReciboImprimible, ReciboOmitido, ReciboPendiente, ReciboRemesado, RecibosImprimibles, Remesa,
+    RepositorioRemesas, ResultadoRemesa, ResumenRemesa, ServicioRecibos, SolicitudRemesa,
+};
+pub use etiquetas::{
+    EtiquetaArticuloElegida, EtiquetaCorrespondencia, EtiquetaImprimible, EtiquetasImprimibles, HojaImprimible,
+    OrigenEtiquetas, Seleccion, ServicioEtiquetas, SolicitudCorrespondencia, SolicitudEtiquetasArticulos,
+};
 
 /// Todos los puertos de persistencia de una empresa. Un adaptador (p. ej. la base SQLite)
 /// implementa cada trait; al añadir un módulo nuevo se añade aquí su repositorio.
@@ -98,6 +108,7 @@ pub trait Repositorios:
     + RepositorioConfiguracion
     + RepositorioEjercicios
     + MantenimientoBase
+    + RepositorioRemesas
     + 'static
 {
 }
@@ -120,6 +131,7 @@ impl<T> Repositorios for T where
         + RepositorioConfiguracion
         + RepositorioEjercicios
         + MantenimientoBase
+        + RepositorioRemesas
         + 'static
 {
 }
@@ -149,6 +161,8 @@ pub struct Aplicacion {
     pub ejercicios: ServicioEjercicios,
     pub mantenimiento: ServicioMantenimiento,
     pub borrado: ServicioBorradoRango,
+    pub recibos: ServicioRecibos,
+    pub etiquetas: ServicioEtiquetas,
 }
 
 impl Aplicacion {
@@ -199,7 +213,12 @@ impl Aplicacion {
                 impresion,
                 reloj.clone(),
             ),
-            informes: ServicioInformes::new(repositorios.clone()),
+            informes: ServicioInformes::new(repositorios.clone()).con_maestros(
+                repositorios.clone(),
+                repositorios.clone(),
+                repositorios.clone(),
+                repositorios.clone(),
+            ),
             verifactu,
             calculo: ServicioCalculo::new(recargos),
             articulos: ServicioArticulos::new(repositorios.clone(), repositorios.clone(), repositorios.clone()),
@@ -213,16 +232,27 @@ impl Aplicacion {
             cobros: ServicioCobros::new(documentos.clone(), bancos.clone(), reloj.clone()),
             bancos,
             configuracion: ServicioConfiguracion::new(repositorios.clone()),
-            ejercicios: ServicioEjercicios::new(repositorios.clone(), repositorios, mantenimiento.clone(), reloj),
+            ejercicios: ServicioEjercicios::new(repositorios.clone(), repositorios.clone(), mantenimiento.clone(), reloj.clone()),
             mantenimiento,
-            borrado: ServicioBorradoRango::new(documentos, ejercicio_cerrado),
+            borrado: ServicioBorradoRango::new(documentos.clone(), ejercicio_cerrado),
+            recibos: ServicioRecibos::new(
+                documentos,
+                repositorios.clone(),
+                repositorios.clone(),
+                repositorios.clone(),
+                repositorios.clone(),
+                reloj,
+            ),
+            etiquetas: ServicioEtiquetas::new(repositorios.clone(), repositorios.clone(), repositorios),
         }
     }
 
     /// Inyecta el maquetador de PDF (lo hacen los adaptadores de escritorio y MCP).
     pub fn con_maquetador(mut self, maquetador: Arc<dyn Maquetador>) -> Self {
-        self.impresion = self.impresion.con_maquetador(maquetador);
+        self.impresion = self.impresion.con_maquetador(maquetador.clone());
         self.correo = self.correo.con_impresion(self.impresion.clone());
+        self.recibos = self.recibos.con_maquetador(maquetador.clone());
+        self.etiquetas = self.etiquetas.con_maquetador(maquetador);
         self
     }
 

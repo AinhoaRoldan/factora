@@ -34,3 +34,8 @@ export async function elegirDestinoInforme(nombre: string, formato: "pdf" | "csv
     formato === "pdf" ? { name: "Documento PDF", extensions: ["pdf"] } : { name: "Hoja de cálculo (CSV)", extensions: ["csv"] };
   return save({ title: "Exportar informe", defaultPath: `${nombre}.${formato}`, filters: [filtro] });
 }
+
+/** Fichero donde guardar una remesa SEPA (XML pain.008), o null si se cancela. */
+export async function elegirDestinoRemesa(nombre: string): Promise<string | null> {
+  return save({ title: "Guardar remesa SEPA", defaultPath: nombre, filters: [{ name: "Remesa SEPA (XML)", extensions: ["xml"] }] });
+}

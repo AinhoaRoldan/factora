@@ -32,6 +32,8 @@
     { id: "correo", nombre: "Correo", icono: "correo", disponible: true },
     { id: "verifactu", nombre: "Veri*factu", icono: "verifactu", disponible: true },
     { id: "formatos", nombre: "Editor de formatos", icono: "formatos", disponible: true },
+    { id: "recibos", nombre: "Recibos y remesas", icono: "recibos", disponible: true },
+    { id: "etiquetas", nombre: "Etiquetas", icono: "etiquetas", disponible: true },
   ];
 
   const temas: { valor: PreferenciaTema; nombre: string; icono: NombreIcono }[] = [

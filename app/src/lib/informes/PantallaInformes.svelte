@@ -49,9 +49,40 @@
     { valor: "no", etiqueta: "No" },
   ];
 
+  type Opcion = { valor: string; etiqueta: string };
+  const TODOS: Opcion = { valor: "", etiqueta: "Todos" };
+  const opcionesTarifa: Opcion[] = [
+    { valor: "", etiqueta: "Venta 1" },
+    { valor: "2", etiqueta: "Venta 2" },
+    { valor: "3", etiqueta: "Venta 3" },
+    { valor: "0", etiqueta: "Compra" },
+  ];
+  /** Opciones de los parámetros que se eligen de una lista (proveedor, agente, familia, ruta). */
+  let opcionesListas = $state<Record<string, Opcion[]>>({});
+
+  async function cargarOpciones() {
+    const tipos = new Set(catalogo.flatMap((d) => d.parametros.map((p) => p.tipo)));
+    const cargas: Record<string, () => Promise<Opcion[]>> = {
+      proveedor: async () => (await api.proveedores.listar("")).map((p) => ({ valor: String(p.id), etiqueta: `${p.codigo} · ${p.nombre}` })),
+      agente: async () => (await api.agentes.listar("")).map((a) => ({ valor: String(a.id), etiqueta: `${a.codigo} · ${a.nombre}` })),
+      familia: async () => (await api.listas.obtener("familias")).map((f) => ({ valor: f, etiqueta: f })),
+      ruta: async () => (await api.listas.obtener("rutas")).map((r) => ({ valor: r, etiqueta: r })),
+    };
+    for (const [tipo, cargar] of Object.entries(cargas)) {
+      if (tipos.has(tipo as ParametroInforme["tipo"])) opcionesListas[tipo] = [TODOS, ...(await cargar())];
+    }
+  }
+
+  /** Valor de un parámetro elegido de una lista: "" es «todos»; los ids y la tarifa son números. */
+  function valorDeLista(p: ParametroInforme, v: string): string | number | null {
+    if (v === "") return null;
+    return p.tipo === "familia" || p.tipo === "ruta" ? v : Number(v);
+  }
+
   onMount(async () => {
     try {
       catalogo = await api.informes.catalogo();
+      await cargarOpciones();
       const primero = catalogo.find((d) => d.menu === menu);
       if (primero) elegir(primero.informe);
       await tick();
@@ -252,6 +283,14 @@
                       />
                     </div>
                   </div>
+                {:else if p.tipo === "tarifa" || opcionesListas[p.tipo]}
+                  <Selector
+                    {id}
+                    opciones={p.tipo === "tarifa" ? opcionesTarifa : opcionesListas[p.tipo]}
+                    valor={valores[p.nombre] === null ? "" : String(valores[p.nombre])}
+                    describedby="{id}-etiqueta"
+                    oncambio={(v) => cambiar(p.nombre, valorDeLista(p, v))}
+                  />
                 {:else if p.tipo === "articulo"}
                   <BuscadorArticulo
                     {id}

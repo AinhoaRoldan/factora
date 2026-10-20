@@ -46,6 +46,7 @@ pub struct RepositoriosEnMemoria {
     cerrados: Mutex<Vec<EjercicioCerrado>>,
     /// Copias pedidas a `MantenimientoBase` (destino y datos).
     pub copias: Mutex<Vec<(Option<PathBuf>, DatosCopia)>>,
+    remesas: Mutex<Vec<crate::Remesa>>,
 }
 
 pub fn fecha_de(anio: i32, mes: u32, dia: u32) -> NaiveDate {
@@ -640,5 +641,24 @@ impl MantenimientoBase for RepositoriosEnMemoria {
     }
     fn optimizar(&self) -> Result<InformeOptimizacion, ErrorRepositorio> {
         Ok(InformeOptimizacion { integra: true, mensajes: vec!["ok".into()], tamano_antes: 0, tamano_despues: 0, paginas_libres: 0 })
+    }
+}
+
+impl crate::RepositorioRemesas for RepositoriosEnMemoria {
+    fn listar_remesas(&self) -> Result<Vec<crate::Remesa>, ErrorRepositorio> {
+        Ok(self.remesas.lock().unwrap().iter().rev().cloned().collect())
+    }
+    fn obtener_remesa(&self, id: i64) -> Result<Option<crate::Remesa>, ErrorRepositorio> {
+        Ok(self.remesas.lock().unwrap().iter().find(|r| r.id == id).cloned())
+    }
+    fn insertar_remesa(&self, datos: &crate::DatosRemesa) -> Result<crate::Remesa, ErrorRepositorio> {
+        let mut remesas = self.remesas.lock().unwrap();
+        let remesa = crate::Remesa { id: remesas.len() as i64 + 1, datos: datos.clone(), deshecha: false };
+        remesas.push(remesa.clone());
+        Ok(remesa)
+    }
+    fn marcar_remesa_deshecha(&self, id: i64) -> Result<(), ErrorRepositorio> {
+        self.remesas.lock().unwrap().iter_mut().filter(|r| r.id == id).for_each(|r| r.deshecha = true);
+        Ok(())
     }
 }

@@ -75,6 +75,16 @@
     }
   }
 
+  /** Propone el identificador de acreedor a partir del NIF (sufijo ZZZ). */
+  async function calcularIdentificadorSepa() {
+    try {
+      datos.identificador_sepa = await api.remesas.identificadorAcreedor(datos.nif, "");
+      limpiar("identificador_sepa");
+    } catch (e) {
+      errorGeneral = mensajeError(e);
+    }
+  }
+
   function teclado(e: KeyboardEvent) {
     if (e.key === "Enter" && e.ctrlKey) {
       e.preventDefault();
@@ -183,6 +193,12 @@
           </Campo>
           <Campo id="datos-bic" etiqueta="BIC" error={errores.bic} clase="col-span-3">
             <input id="datos-bic" class="entrada uppercase" maxlength="11" autocomplete="off" spellcheck="false" bind:value={datos.bic} oninput={() => limpiar("bic")} {...aria("bic")} />
+          </Campo>
+          <Campo id="datos-identificador_sepa" etiqueta="Identificador de acreedor SEPA" error={errores.identificador_sepa} ayuda="Para las remesas de adeudos; con el sufijo ZZZ se calcula del NIF." clase="col-span-6">
+            <div class="flex gap-2">
+              <input id="datos-identificador_sepa" class="entrada uppercase tabular-nums" maxlength="35" autocomplete="off" spellcheck="false" bind:value={datos.identificador_sepa} oninput={() => limpiar("identificador_sepa")} {...aria("identificador_sepa", true)} />
+              <button type="button" class="boton boton-secundario shrink-0" disabled={!datos.nif} onclick={calcularIdentificadorSepa}>Calcular</button>
+            </div>
           </Campo>
         </div>
       </fieldset>

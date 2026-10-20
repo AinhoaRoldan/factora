@@ -27,6 +27,13 @@ export interface DatosCliente {
   comision: string;
   /** Ruta comercial. */
   ruta: string;
+  /** Cuenta para domiciliar recibos (sin espacios). */
+  iban: string;
+  bic: string;
+  /** Referencia única del mandato SEPA. */
+  mandato_referencia: string;
+  /** Fecha de firma del mandato (AAAA-MM-DD). */
+  mandato_fecha: string | null;
 }
 
 /** `factora_core::cliente::Cliente`: los datos van aplanados junto al `id`. */
@@ -77,6 +84,10 @@ export function datosClienteVacios(): DatosCliente {
     agente_id: null,
     comision: "0",
     ruta: "",
+    iban: "",
+    bic: "",
+    mandato_referencia: "",
+    mandato_fecha: null,
   };
 }
 
@@ -298,6 +309,8 @@ export interface DatosEmpresa {
   tipos_iva: string[];
   ejercicio: number;
   epigrafes_gasto: string[];
+  /** Identificador de acreedor SEPA (AT-02), p. ej. «ES98ZZZ12345671F». */
+  identificador_sepa: string;
 }
 
 /** Importe o porcentaje decimal tal como lo serializa el backend ("1234.50"). */
@@ -851,6 +864,7 @@ export function datosEmpresaVacios(ejercicio: number): DatosEmpresa {
       "Servicios profesionales",
       "Otros gastos",
     ],
+    identificador_sepa: "",
   };
 }
 
@@ -1078,7 +1092,18 @@ export interface InformeImportacion {
 }
 
 /** `factora_app::informes::TipoParametro`. */
-export type TipoParametroInforme = "fecha" | "texto" | "tipo_documento" | "booleano" | "cliente" | "articulo";
+export type TipoParametroInforme =
+  | "fecha"
+  | "texto"
+  | "tipo_documento"
+  | "booleano"
+  | "cliente"
+  | "articulo"
+  | "proveedor"
+  | "agente"
+  | "familia"
+  | "ruta"
+  | "tarifa";
 
 export interface ParametroInforme {
   nombre: string;
@@ -1185,4 +1210,143 @@ export interface RegistroFacturacion {
 export interface QrVerifactu {
   url: string;
   svg: string;
+}
+
+/** `factora_core::recibos::RefPlazo`. */
+export interface RefPlazo {
+  documento_id: number;
+  numero: number;
+}
+
+/** `factora_core::recibos::FiltroRecibos`: cliente y/o vencimiento desde-hasta. */
+export interface FiltroRecibos {
+  cliente_id: number | null;
+  desde: Fecha | null;
+  hasta: Fecha | null;
+}
+
+/** `factora_app::ReciboPendiente`. */
+export interface ReciboPendiente {
+  plazo: RefPlazo;
+  tipo: TipoDocumento;
+  documento: string;
+  fecha_documento: Fecha;
+  plazos: number;
+  cliente_id: number | null;
+  cliente: string;
+  nif: string;
+  vencimiento: Fecha;
+  importe: string;
+  /** «2600007-1». */
+  numero: string;
+  concepto: string;
+  /** El cliente tiene IBAN y mandato SEPA. */
+  domiciliable: boolean;
+  motivo: string | null;
+}
+
+export interface SolicitudRemesa {
+  plazos: RefPlazo[];
+  fecha_cobro: Fecha | null;
+  omitir_no_domiciliables: boolean;
+}
+
+export interface ResumenRemesa {
+  id: number;
+  identificador: string;
+  fecha: Fecha;
+  recibos: number;
+  total: string;
+  deshecha: boolean;
+}
+
+export interface ReciboOmitido {
+  numero: string;
+  cliente: string;
+  motivo: string;
+}
+
+export interface ResultadoRemesa {
+  remesa: ResumenRemesa;
+  xml: string;
+  omitidos: ReciboOmitido[];
+}
+
+export type OrigenEtiquetas = "clientes" | "proveedores";
+
+/** Elemento elegido y sus etiquetas (0 = las copias generales). */
+export interface Seleccion {
+  id: number;
+  copias: number;
+}
+
+/** `factora_core::etiquetas::FormatoHoja` (medidas en mm). */
+export interface FormatoHoja {
+  filas: number;
+  columnas: number;
+  margen_superior: number;
+  margen_inferior: number;
+  margen_izquierdo: number;
+  margen_derecho: number;
+  separacion_horizontal: number;
+  separacion_vertical: number;
+  /** Primera posición libre de la hoja (1 = arriba a la izquierda). */
+  primera: number;
+}
+
+/** Hoja habitual de 3 × 8 etiquetas de 70 × 37 mm. */
+export function formatoHojaPorOmision(): FormatoHoja {
+  return {
+    filas: 8,
+    columnas: 3,
+    margen_superior: 0.5,
+    margen_inferior: 0.5,
+    margen_izquierdo: 0,
+    margen_derecho: 0,
+    separacion_horizontal: 0,
+    separacion_vertical: 0,
+    primera: 1,
+  };
+}
+
+export interface SolicitudCorrespondencia {
+  origen: OrigenEtiquetas;
+  seleccion: Seleccion[];
+  texto: string;
+  codigo_postal: string;
+  agente_id: number | null;
+  ruta: string | null;
+  copias: number;
+  formato: FormatoHoja;
+}
+
+export interface EtiquetaCorrespondencia {
+  id: number;
+  codigo: string;
+  lineas: string[];
+  copias: number;
+}
+
+export interface SolicitudEtiquetasArticulos {
+  seleccion: Seleccion[];
+  texto: string;
+  familia: string | null;
+  proveedor_id: number | null;
+  copias: number;
+  tarifa: number;
+  con_iva: boolean;
+  simbologia: Simbologia;
+  formato: FormatoHoja;
+}
+
+export interface EtiquetaArticuloElegida {
+  articulo_id: number;
+  codigo: string;
+  descripcion: string;
+  precio: string;
+  codigo_barras: string | null;
+  simbologia: Simbologia;
+  /** Por qué saldría sin barras. */
+  aviso: string | null;
+  copias: number;
 }

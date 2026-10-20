@@ -20,6 +20,8 @@ mod proveedores;
 mod utilidades;
 mod verifactu;
 mod importacion;
+mod remesas;
+mod etiquetas;
 
 use serde::{Deserialize, Serialize};
 

@@ -16,6 +16,8 @@
   import { RUTAS_DOCUMENTOS } from "./lib/documentos/configuracion";
   import PantallaBienvenida from "./lib/empresas/PantallaBienvenida.svelte";
   import PantallaEmpresa from "./lib/empresas/PantallaEmpresa.svelte";
+  import PantallaRecibos from "./lib/recibos/PantallaRecibos.svelte";
+  import PantallaEtiquetas from "./lib/etiquetas/PantallaEtiquetas.svelte";
   import Calculadora from "./lib/calculadora/Calculadora.svelte";
   import { calculadora } from "./lib/calculadora/calculadora.svelte";
   import { navegacion } from "./lib/navegacion.svelte";
@@ -81,6 +83,10 @@
           <PantallaVerifactu />
         {:else if ruta === "formatos"}
           <PantallaFormatos />
+        {:else if ruta === "recibos"}
+          <PantallaRecibos />
+        {:else if ruta === "etiquetas"}
+          <PantallaEtiquetas />
         {:else}
           <PantallaClientes />
         {/if}

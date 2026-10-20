@@ -5,7 +5,8 @@ use rusqlite::{OptionalExtension, Row, named_params};
 use crate::{BaseDatos, error};
 
 const COLUMNAS: &str = "id, codigo, nombre, nombre_fiscal, nif, pais, direccion, codigo_postal, poblacion, \
-    provincia, telefono, email, tarifa, recargo_equivalencia, retiene, exento_iva, notas, agente_id, comision, ruta";
+    provincia, telefono, email, tarifa, recargo_equivalencia, retiene, exento_iva, notas, agente_id, comision, ruta, \
+    iban, bic, mandato_referencia, mandato_fecha";
 
 fn desde_fila(fila: &Row<'_>) -> rusqlite::Result<Cliente> {
     Ok(Cliente {
@@ -30,6 +31,13 @@ fn desde_fila(fila: &Row<'_>) -> rusqlite::Result<Cliente> {
             agente_id: fila.get("agente_id")?,
             comision: crate::decimal(fila, "comision")?,
             ruta: fila.get("ruta")?,
+            iban: fila.get("iban")?,
+            bic: fila.get("bic")?,
+            mandato_referencia: fila.get("mandato_referencia")?,
+            mandato_fecha: {
+                let texto: Option<String> = fila.get("mandato_fecha")?;
+                texto.map(|t| t.parse().map_err(|e| crate::conversion("mandato_fecha", e))).transpose()?
+            },
         },
     })
 }
@@ -77,11 +85,11 @@ impl RepositorioClientes for BaseDatos {
             .execute(
                 "INSERT INTO clientes (codigo, nombre, nombre_fiscal, nif, pais, direccion, codigo_postal,
                     poblacion, provincia, telefono, email, tarifa, recargo_equivalencia, retiene, exento_iva, notas,
-                    agente_id, comision, ruta)
+                    agente_id, comision, ruta, iban, bic, mandato_referencia, mandato_fecha)
                  VALUES (:codigo, :nombre, :nombre_fiscal, :nif, :pais, :direccion, :codigo_postal,
                     :poblacion, :provincia, :telefono, :email, :tarifa, :recargo, :retiene, :exento, :notas,
-                    :agente_id, :comision, :ruta)",
-                parametros(d, &d.comision.to_string()).as_slice(),
+                    :agente_id, :comision, :ruta, :iban, :bic, :mandato_referencia, :mandato_fecha)",
+                parametros(d, &d.comision.to_string(), &d.mandato_fecha.map(|f| f.to_string())).as_slice(),
             )
             .map_err(error)?;
         Ok(Cliente { id: conexion.last_insert_rowid(), datos: d.clone() })
@@ -89,7 +97,8 @@ impl RepositorioClientes for BaseDatos {
 
     fn actualizar(&self, cliente: &Cliente) -> Result<(), ErrorRepositorio> {
         let comision = cliente.datos.comision.to_string();
-        let mut params = parametros(&cliente.datos, &comision);
+        let mandato_fecha = cliente.datos.mandato_fecha.map(|f| f.to_string());
+        let mut params = parametros(&cliente.datos, &comision, &mandato_fecha);
         params.push((":id", &cliente.id));
         self.conexion()
             .execute(
@@ -97,7 +106,8 @@ impl RepositorioClientes for BaseDatos {
                     nif = :nif, pais = :pais, direccion = :direccion, codigo_postal = :codigo_postal,
                     poblacion = :poblacion, provincia = :provincia, telefono = :telefono, email = :email,
                     tarifa = :tarifa, recargo_equivalencia = :recargo, retiene = :retiene,
-                    exento_iva = :exento, notas = :notas, agente_id = :agente_id, comision = :comision, ruta = :ruta
+                    exento_iva = :exento, notas = :notas, agente_id = :agente_id, comision = :comision, ruta = :ruta,
+                    iban = :iban, bic = :bic, mandato_referencia = :mandato_referencia, mandato_fecha = :mandato_fecha
                  WHERE id = :id",
                 params.as_slice(),
             )
@@ -113,8 +123,12 @@ impl RepositorioClientes for BaseDatos {
     }
 }
 
-/// `comision` va aparte porque el decimal se guarda como texto.
-fn parametros<'a>(d: &'a DatosCliente, comision: &'a dyn rusqlite::ToSql) -> Vec<(&'static str, &'a dyn rusqlite::ToSql)> {
+/// `comision` y `mandato_fecha` van aparte porque el decimal y la fecha se guardan como texto.
+fn parametros<'a>(
+    d: &'a DatosCliente,
+    comision: &'a dyn rusqlite::ToSql,
+    mandato_fecha: &'a dyn rusqlite::ToSql,
+) -> Vec<(&'static str, &'a dyn rusqlite::ToSql)> {
     vec![
         (":agente_id", &d.agente_id),
         (":comision", comision),
@@ -135,6 +149,10 @@ fn parametros<'a>(d: &'a DatosCliente, comision: &'a dyn rusqlite::ToSql) -> Vec
         (":retiene", &d.retiene),
         (":exento", &d.exento_iva),
         (":notas", &d.notas),
+        (":iban", &d.iban),
+        (":bic", &d.bic),
+        (":mandato_referencia", &d.mandato_referencia),
+        (":mandato_fecha", mandato_fecha),
     ]
 }
 
@@ -159,6 +177,9 @@ mod tests {
         let mut d = datos("000001", "Ferretería Núñez", "75546719E");
         d.recargo_equivalencia = true;
         d.codigo_postal = "21240".into();
+        d.iban = "ES9121000418450200051332".into();
+        d.mandato_referencia = "M-1".into();
+        d.mandato_fecha = chrono::NaiveDate::from_ymd_opt(2026, 1, 15);
         let creado = base.insertar(&d).unwrap();
         assert_eq!(base.obtener(creado.id).unwrap(), Some(creado.clone()));
         assert_eq!(base.obtener_por_codigo("000001").unwrap(), Some(creado));

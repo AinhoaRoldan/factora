@@ -33,7 +33,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 20 | Impresión de documentos (factura, albarán, presupuesto, pedido, tique) a PDF | ✅ |
 | 21 | Formatos personalizables (plantillas) | ✅ |
 | 22 | Original, copia y duplicado | ✅ |
-| 23 | Impresión de recibos | ⬜ |
+| 23 | Impresión de recibos | ✅ |
 
 ## Editar
 | # | Función | Estado |
@@ -71,15 +71,15 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Listados
 | # | Función | Estado |
 |---|---|---|
-| 45 | Tarifa de precios | ⬜ |
-| 46 | Listado de existencias | ⬜ |
-| 47 | Inventario valorado | ⬜ |
+| 45 | Tarifa de precios | ✅ |
+| 46 | Listado de existencias | ✅ |
+| 47 | Inventario valorado | ✅ |
 | 48 | Listado de documentos | ✅ |
 | 49 | Ventas por forma de pago | ✅ |
-| 50 | Listado de clientes y proveedores | ⬜ |
+| 50 | Listado de clientes y proveedores | ✅ |
 | 51 | Liquidación de agentes | ✅ |
-| 52 | Liquidación de vendedores | ⬜ |
-| 53 | Recibos y remesas bancarias (SEPA) | ⬜ |
+| 52 | Liquidación de vendedores | ✅ |
+| 53 | Recibos y remesas bancarias (SEPA) | ✅ |
 | 54 | Plazos pagados o pendientes | ✅ |
 
 ## Estadística
@@ -101,8 +101,8 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Otros
 | # | Función | Estado |
 |---|---|---|
-| 63 | Etiquetas de correspondencia | ⬜ |
-| 64 | Etiquetas de artículos | ⬜ |
+| 63 | Etiquetas de correspondencia | ✅ |
+| 64 | Etiquetas de artículos | ✅ |
 | 65 | Suprimir (archivar) un ejercicio | ✅ |
 | 66 | Configurar (opciones de funcionamiento, listas, epígrafes) | 🟡 |
 | 67 | Códigos de barras (EAN-13, Code39) | ✅ |
@@ -144,5 +144,15 @@ Fila 16: importador de carpetas de FactuCont 5 (empresa, configuración, listas,
 líneas y plazos) a una empresa nueva, con informe de omitidos y descuadres; MCP `importacion_analizar` /
 `importacion_ejecutar` y asistente en la bienvenida y en Utilidades. La importación de CSV genérica de FactuCont no
 se ha hecho.
+
+Filas 45-47, 50 y 52: informes `tarifa_precios`, `existencias`, `inventario` (también a una fecha pasada),
+`listado_clientes`, `listado_proveedores` y `liquidacion_vendedores` de `SolicitudInforme`, descritos en
+`catalogo()`: los muestra la pantalla genérica de informes y salen en PDF/CSV (`informes_*` por MCP). La
+liquidación de agentes muestra ya el código y el nombre del agente y solo cuenta facturas (los tiques van a
+vendedores). Filas 23 y 53: pantalla «Recibos y remesas» (recibos en PDF con importe en letra, remesa SEPA
+CORE pain.008.001.02 con deshacer; IBAN, BIC y mandato en la ficha del cliente, identificador de acreedor en la
+empresa; MCP `remesas_*`). Filas 63-64: pantalla «Etiquetas» (hojas A4 en rejilla configurable, EAN-13/EAN-8/
+Code39 dibujados en vectorial; MCP `etiquetas_*`). Falta el recibo manual (pestaña «Nuevos» de FactuCont) y
+registrar devoluciones (pain.002/camt).
 
 **Progreso**: se calcula como (✅ + 0,5 × 🟡) / filas no excluidas.

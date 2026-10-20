@@ -1,0 +1,91 @@
+<script lang="ts">
+  import * as api from "../api";
+  import { elegirDestinoRemesa } from "../dialogos";
+  import { mensajeError } from "../errores";
+  import { euros, hoy } from "../formato";
+  import type { ReciboPendiente } from "../tipos";
+  import Campo from "../componentes/Campo.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
+  import Casilla from "../componentes/Casilla.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
+
+  // «A disco» de FactuCont: genera el XML SEPA (pain.008, CORE) de los recibos, lo guarda donde
+  // elija el usuario y marca los recibos como cobrados (se puede deshacer).
+
+  let {
+    recibos,
+    ongenerada,
+    oncerrar,
+  }: {
+    recibos: ReciboPendiente[];
+    ongenerada: (texto: string, incluidos: Set<string>) => void;
+    oncerrar: () => void;
+  } = $props();
+
+  const noDomiciliables = $derived(recibos.filter((r) => !r.domiciliable));
+  const domiciliables = $derived(recibos.filter((r) => r.domiciliable));
+  const total = $derived(domiciliables.reduce((suma, r) => suma + Number(r.importe), 0));
+
+  let fechaCobro = $state<string | null>(null);
+  let omitir = $state(true);
+  let error = $state<string | null>(null);
+  let ocupado = $state(false);
+
+  async function generar() {
+    if (ocupado) return;
+    error = null;
+    const ruta = await elegirDestinoRemesa(`remesa-${hoy()}.xml`);
+    if (!ruta) return;
+    ocupado = true;
+    try {
+      const r = await api.remesas.generar(
+        { plazos: recibos.map((x) => x.plazo), fecha_cobro: fechaCobro, omitir_no_domiciliables: omitir },
+        ruta,
+      );
+      const omitidos = new Set(r.omitidos.map((o) => o.numero));
+      const incluidos = new Set(recibos.map((x) => x.numero).filter((n) => !omitidos.has(n)));
+      let texto = `Remesa ${r.remesa.identificador}: ${r.remesa.recibos} recibos por ${euros(r.remesa.total)}, guardada en ${ruta}. Los recibos quedan cobrados.`;
+      if (r.omitidos.length > 0) {
+        texto += `\nNo incluidos: ${r.omitidos.map((o) => `${o.numero} (${o.cliente}: ${o.motivo})`).join("; ")}.`;
+      }
+      ongenerada(texto, incluidos);
+    } catch (e) {
+      error = mensajeError(e);
+    } finally {
+      ocupado = false;
+    }
+  }
+</script>
+
+<Dialogo titulo="Generar remesa SEPA" descripcion="Adeudos directos SEPA CORE · fichero XML pain.008.001.02" ancho={560} {error} {oncerrar}>
+  <div class="flex flex-col gap-4">
+    <dl class="grid grid-cols-[11rem_1fr] gap-y-1 text-[13px]">
+      <dt class="text-texto-2">Recibos domiciliables</dt>
+      <dd class="tabular-nums"><strong>{domiciliables.length}</strong> · {euros(total)}</dd>
+      {#if noDomiciliables.length > 0}
+        <dt class="text-texto-2">Sin IBAN o mandato</dt>
+        <dd>
+          <span class="tabular-nums">{noDomiciliables.length}</span>:
+          {noDomiciliables.slice(0, 4).map((r) => `${r.numero} (${r.cliente})`).join(", ")}{noDomiciliables.length > 4 ? "…" : ""}
+        </dd>
+      {/if}
+    </dl>
+    <Campo id="remesa-fecha" etiqueta="Fecha de cobro" ayuda="Vacía: el vencimiento de cada recibo (como pronto, mañana).">
+      <div class="w-40"><CampoFecha id="remesa-fecha" bind:valor={fechaCobro} describedby="remesa-fecha-mensaje" /></div>
+    </Campo>
+    {#if noDomiciliables.length > 0}
+      <Casilla
+        id="remesa-omitir"
+        etiqueta="Dejar fuera los recibos que no se pueden domiciliar"
+        descripcion="Si no, la remesa no se genera hasta completar el IBAN y el mandato de esos clientes."
+        bind:checked={omitir}
+      />
+    {/if}
+  </div>
+  {#snippet pie()}
+    <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar</button>
+    <button type="button" class="boton boton-primario" disabled={ocupado || domiciliables.length === 0} onclick={generar}>
+      {ocupado ? "Generando…" : "Generar y guardar…"}
+    </button>
+  {/snippet}
+</Dialogo>

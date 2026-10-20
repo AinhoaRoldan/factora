@@ -3,7 +3,7 @@
 //! datos en `sys.inputs.datos`. Las fuentes van incrustadas para que el PDF sea idéntico en
 //! cualquier sistema.
 
-use factora_app::{DocumentoImprimible, Maquetador};
+use factora_app::{DocumentoImprimible, EtiquetasImprimibles, Maquetador, RecibosImprimibles};
 use factora_core::documento::TipoDocumento;
 use factora_core::informes::Informe;
 use typst::foundations::{Array, Dict, Value};
@@ -12,6 +12,8 @@ use typst_as_lib::TypstEngine;
 
 const PLANTILLA_DOCUMENTO: &str = include_str!("../plantillas/documento.typ");
 const PLANTILLA_LISTADO: &str = include_str!("../plantillas/listado.typ");
+const PLANTILLA_RECIBO: &str = include_str!("../plantillas/recibo.typ");
+const PLANTILLA_ETIQUETAS: &str = include_str!("../plantillas/etiquetas.typ");
 
 const FUENTES: [&[u8]; 4] = [
     include_bytes!("../fuentes/Inter-Regular.ttf"),
@@ -41,6 +43,14 @@ impl Maquetador for MaquetadorTypst {
         let mut json = serde_json::to_value(informe).map_err(|e| e.to_string())?;
         json["empresa"] = empresa.into();
         pdf(PLANTILLA_LISTADO, json)
+    }
+
+    fn recibos(&self, datos: &RecibosImprimibles) -> Result<Vec<u8>, String> {
+        pdf(PLANTILLA_RECIBO, serde_json::to_value(datos).map_err(|e| e.to_string())?)
+    }
+
+    fn etiquetas(&self, datos: &EtiquetasImprimibles) -> Result<Vec<u8>, String> {
+        pdf(PLANTILLA_ETIQUETAS, serde_json::to_value(datos).map_err(|e| e.to_string())?)
     }
 }
 
@@ -152,6 +162,79 @@ mod tests {
         };
         let pdf = MaquetadorTypst.informe("ACME", &informe).unwrap();
         assert!(pdf.starts_with(b"%PDF-"));
+    }
+
+    fn recibos_de_ejemplo(n: usize) -> RecibosImprimibles {
+        use factora_app::{EmpresaImprimible, ReciboImprimible, TerceroImprimible};
+        let empresa = EmpresaImprimible {
+            nombre: "ACME, S.L.".into(),
+            nif: "12345671F".into(),
+            direccion: "Calle Mayor, 1".into(),
+            poblacion: "21240 Aroche (Huelva)".into(),
+            telefono: String::new(),
+            email: String::new(),
+            web: String::new(),
+            iban: "ES36 1563 8328 2478 8365 3330".into(),
+        };
+        let recibo = |i: usize| ReciboImprimible {
+            numero: format!("2600007-{i}"),
+            documento: "2600007".into(),
+            fecha_documento: "20/10/2026".into(),
+            vencimiento: "20/11/2026".into(),
+            importe: "40,33 €".into(),
+            importe_letra: "cuarenta euros con treinta y tres céntimos".into(),
+            concepto: format!("Factura 2600007, plazo {i} de {n}"),
+            cliente: TerceroImprimible { nombre: "Ferretería Núñez".into(), nif: "75546719E".into(), direccion: "Avenida de Andalucía, 3".into(), poblacion: "21200 Aracena (Huelva)".into() },
+            iban: if i.is_multiple_of(2) { String::new() } else { "ES91 2100 0418 4502 0005 1332".into() },
+        };
+        RecibosImprimibles { empresa, expedicion: "Aroche, 20/10/2026".into(), recibos: (1..=n).map(recibo).collect() }
+    }
+
+    #[test]
+    fn recibos_tres_por_hoja() {
+        let uno = MaquetadorTypst.recibos(&recibos_de_ejemplo(1)).unwrap();
+        assert!(uno.starts_with(b"%PDF-"));
+        let cuatro = MaquetadorTypst.recibos(&recibos_de_ejemplo(4)).unwrap();
+        assert!(cuatro.len() > uno.len());
+        if let Some(ruta) = std::env::var_os("FACTORA_MUESTRAS") {
+            std::fs::write(std::path::Path::new(&ruta).join("recibos.pdf"), cuatro).unwrap();
+        }
+    }
+
+    #[test]
+    fn etiquetas_de_correspondencia_y_articulos() {
+        use factora_app::{EtiquetaImprimible, HojaImprimible};
+        use factora_core::codigo_barras::{OpcionesSvg, Simbologia, svg};
+        let hoja = HojaImprimible { filas: 8, columnas: 3, margen_superior: 0.5, margen_izquierdo: 0.0, separacion_horizontal: 0.0, separacion_vertical: 0.0, ancho: 70.0, alto: 37.0 };
+        let direccion = EtiquetaImprimible {
+            lineas: vec!["Ferretería Núñez".into(), "Avenida de Andalucía, 3".into(), "21200 Aracena".into(), "Huelva".into()],
+            codigo: None,
+            precio: None,
+            barras_svg: None,
+            barras_ancho: 0.0,
+        };
+        let correspondencia = EtiquetasImprimibles {
+            tipo: "correspondencia".into(),
+            hoja: hoja.clone(),
+            hojas: vec![(0..24).map(|i| (i >= 2).then(|| direccion.clone())).collect(), vec![Some(direccion); 1].into_iter().chain(std::iter::repeat_n(None, 23)).collect()],
+        };
+        let pdf = MaquetadorTypst.etiquetas(&correspondencia).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        let barras = svg(Simbologia::Ean13, "2937", &OpcionesSvg { modulo_mm: 0.33, alto_mm: 11.0, texto: false }).unwrap();
+        let articulo = EtiquetaImprimible {
+            lineas: vec!["Tornillo hexagonal M8 x 40 cincado".into()],
+            codigo: Some("0000000029377".into()),
+            precio: Some("12,10 €".into()),
+            barras_svg: Some(barras),
+            barras_ancho: 37.29,
+        };
+        let articulos = EtiquetasImprimibles { tipo: "articulos".into(), hoja, hojas: vec![vec![Some(articulo); 24]] };
+        let pdf_articulos = MaquetadorTypst.etiquetas(&articulos).unwrap();
+        assert!(pdf_articulos.starts_with(b"%PDF-"));
+        if let Some(ruta) = std::env::var_os("FACTORA_MUESTRAS") {
+            std::fs::write(std::path::Path::new(&ruta).join("etiquetas-correspondencia.pdf"), pdf).unwrap();
+            std::fs::write(std::path::Path::new(&ruta).join("etiquetas-articulos.pdf"), pdf_articulos).unwrap();
+        }
     }
 
     #[test]

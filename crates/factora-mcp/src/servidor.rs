@@ -49,7 +49,9 @@ impl ServidorFactora {
             + Self::r_utilidades()
             + Self::r_configuracion()
             + Self::r_codigo_barras()
-            + Self::r_importacion();
+            + Self::r_importacion()
+            + Self::r_remesas()
+            + Self::r_etiquetas();
         Self { empresas, abierta: Arc::new(RwLock::new(abierta)), tool_router }
     }
 
