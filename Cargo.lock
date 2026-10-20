@@ -1409,6 +1409,7 @@ dependencies = [
  "factora-core",
  "factora-correo",
  "factora-db",
+ "factora-import",
  "factora-print",
  "rust_decimal",
  "serde",
@@ -1416,6 +1417,18 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
+]
+
+[[package]]
+name = "factora-import"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "factora-app",
+ "factora-core",
+ "rust_decimal",
+ "rust_decimal_macros",
+ "tempfile",
 ]
 
 [[package]]
@@ -1427,6 +1440,7 @@ dependencies = [
  "factora-core",
  "factora-correo",
  "factora-db",
+ "factora-import",
  "factora-print",
  "rmcp",
  "rust_decimal",

@@ -71,3 +71,14 @@ app/src               Interfaz Svelte 5: solo presenta; nunca valida ni calcula 
 - Pantalla virtual para capturas: `Xvfb :98 -screen 0 1400x860x24`, luego
   `DISPLAY=:98 WEBKIT_DISABLE_COMPOSITING_MODE=1 target/debug/factora-desktop` y
   `.tools/venv/bin/python -I tools/xctl.py {key|type|click|shot|wins}` con `DISPLAY=:98`.
+
+## Importación desde FactuCont
+
+`crates/factora-import` (adaptador) implementa el puerto `LectorFactuCont`: lector dBase propio (`dbf.rs`,
+Windows-1252, borrado lógico), INI (`ini.rs`) y traducción pura de registros a datos de Factora
+(`traduccion.rs`). `ServicioImportacion` (factora-app) crea la empresa nueva con `GestorEmpresas`, da de alta los
+maestros con sus casos de uso y guarda los documentos con `ServicioDocumentos::importar`. **Decisión**: los
+documentos importados son históricos: entran emitidos con su número original, sin registros Veri*factu nuevos y
+sin pasar las reglas de documentos (límite de tiques, ejercicio cerrado); las bases de FactuCont se comparan con
+el cálculo de Factora y las diferencias se informan, no se corrigen. `factora_import::muestra` crea una carpeta
+sintética para pruebas (los datos reales no van al repositorio).

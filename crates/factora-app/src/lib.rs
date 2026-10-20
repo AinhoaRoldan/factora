@@ -32,6 +32,7 @@ mod pruebas;
 mod reglas;
 mod reloj;
 mod verifactu;
+mod importacion;
 
 use std::sync::Arc;
 
@@ -71,6 +72,11 @@ pub use proveedores::{RepositorioProveedores, ServicioProveedores};
 pub use reglas::ReglaDocumentos;
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
 pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
+pub use importacion::{
+    AnalisisFactuCont, ArticuloFactuCont, BaseFactuCont, ClaveDocumento, ClienteFactuCont, DatosFactuCont, Descuadre,
+    DocumentoFactuCont, EmpresaFactuCont, Importacion, InformeImportacion, LectorFactuCont, Omision, Recuento,
+    ServicioImportacion, TablaFactuCont,
+};
 
 /// Todos los puertos de persistencia de una empresa. Un adaptador (p. ej. la base SQLite)
 /// implementa cada trait; al añadir un módulo nuevo se añade aquí su repositorio.

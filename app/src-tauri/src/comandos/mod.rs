@@ -16,6 +16,7 @@ pub mod informes;
 pub mod proveedores;
 pub mod utilidades;
 pub mod verifactu;
+pub mod importacion;
 
 use factora_app::ErrorApp;
 

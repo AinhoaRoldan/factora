@@ -466,6 +466,50 @@ impl ServicioDocumentos {
         Ok(doc)
     }
 
+    /// Guarda un documento histórico traído de otro programa (importación desde FactuCont) ya
+    /// emitido, con su serie, ejercicio y número originales, y lo enlaza con los documentos de los
+    /// que procede (`origenes`, que quedan convertidos).
+    ///
+    /// Decisión: **no genera registros Veri*factu** (son facturas ya expedidas, registradas o no en
+    /// su día por el programa de origen) ni comprueba las reglas de documentos (límite de tiques,
+    /// ejercicios cerrados), que se aplican a lo que se emite en Factora. La unicidad del número
+    /// la garantiza quien importa (y la base de datos). Los totales se calculan con las reglas de
+    /// Factora; si los plazos no suman el total, el último absorbe la diferencia.
+    pub fn importar(&self, datos: DatosDocumento, ejercicio: i32, numero: u32, origenes: &[i64]) -> Result<Documento, ErrorApp> {
+        let mut datos = datos.validar(false)?;
+        let totales = calcular(&datos.lineas_calculo(), &datos.condiciones, self.recargos.as_ref());
+        if datos.plazos.is_empty() {
+            datos.plazos = plazos::generar(totales.total, datos.fecha, &forma_pago(&datos));
+        }
+        let diferencia = totales.total - datos.plazos.iter().map(|p| p.importe).sum::<Decimal>();
+        if let Some(ultimo) = datos.plazos.last_mut() {
+            ultimo.importe += diferencia;
+        }
+        let mut doc = Documento {
+            id: 0,
+            ejercicio,
+            numero: Some(numero),
+            estado: Estado::Emitido,
+            pendiente: plazos::pendiente(&datos.plazos),
+            totales,
+            datos,
+            origenes: Vec::new(),
+            destino: None,
+            rectifica: None,
+            motivo: String::new(),
+        };
+        cuadrar_plazos(&doc)?;
+        let mut origenes = origenes.iter().map(|&id| self.obtener(id)).collect::<Result<Vec<_>, _>>()?;
+        doc.origenes = origenes.iter().map(|o| o.id).collect();
+        for o in &mut origenes {
+            o.destino = Some(0);
+        }
+        let mut lote = vec![doc];
+        lote.extend(origenes);
+        self.documentos.guardar_documentos(&mut lote)?;
+        Ok(lote.swap_remove(0))
+    }
+
     fn comprobar_reglas(&self, anterior: Option<&Documento>, nuevo: Option<&Documento>) -> Result<(), ErrorApp> {
         self.reglas.iter().try_for_each(|r| r.comprobar(anterior, nuevo))
     }
@@ -885,5 +929,32 @@ mod tests {
         assert_eq!(app.documentos.propuesta_linea(a.id, 0, false).unwrap().precio, dec!(10.00));
         assert!(matches!(app.documentos.propuesta_linea(a.id, 5, false), Err(ErrorApp::Validacion { .. })));
         assert!(matches!(app.documentos.propuesta_linea(99, 1, false), Err(ErrorApp::NoEncontrado { .. })));
+    }
+
+    #[test]
+    fn importar_historicos_conserva_el_numero_y_no_registra_en_verifactu() {
+        let app = app();
+        let albaran = app.documentos.importar(datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(10))]), 2025, 7, &[]).unwrap();
+        assert_eq!((albaran.numero_visible(), albaran.estado), ("2500007".to_string(), Estado::Emitido));
+
+        let mut f = DatosDocumento { serie: "R".into(), ..datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(100))]) };
+        f.tercero.nombre = "Cliente 1".into();
+        // Plazos de FactuCont que no suman el total de Factora: el último absorbe la diferencia.
+        f.plazos = vec![
+            Plazo { numero: 1, vencimiento: fecha(20, 10), importe: dec!(60), pagado: true },
+            Plazo { numero: 2, vencimiento: fecha(20, 11), importe: dec!(60), pagado: false },
+        ];
+        let factura = app.documentos.importar(f, 2025, 42, &[albaran.id]).unwrap();
+        assert_eq!(factura.numero_visible(), "R/2500042", "la serie R se admite al importar");
+        assert_eq!(factura.datos.plazos[1].importe, dec!(61.00));
+        assert_eq!(factura.pendiente, dec!(61.00));
+        assert_eq!(factura.origenes, [albaran.id]);
+        assert_eq!(app.documentos.obtener(albaran.id).unwrap().destino, Some(factura.id));
+        assert!(app.verifactu.registros(None, None).unwrap().is_empty(), "las facturas históricas no se registran");
+        assert!(factura.modificable().is_err(), "entra como emitida");
+
+        let sin_plazos = app.documentos.importar(datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(10))]), 2025, 43, &[]).unwrap();
+        assert_eq!((sin_plazos.datos.plazos.len(), sin_plazos.pendiente), (1, dec!(12.10)));
+        assert!(app.documentos.importar(datos(TipoDocumento::Factura, vec![]), 2025, 44, &[999]).is_err());
     }
 }

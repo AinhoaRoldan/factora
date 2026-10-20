@@ -1032,3 +1032,47 @@ export function datosDocumentoVacios(tipo: TipoDocumento, fecha: string): DatosD
     recibido: false,
   };
 }
+
+// --- Importación desde FactuCont (`factora_app::importacion`) ---
+
+export interface TablaFactuCont {
+  tabla: string;
+  descripcion: string;
+  registros: number;
+  borrados: number;
+}
+
+export interface EmpresaFactuCont {
+  codigo: string;
+  nombre: string;
+  nif: string;
+  con_clave: boolean;
+  tablas: TablaFactuCont[];
+  avisos: string[];
+}
+
+export interface AnalisisFactuCont {
+  carpeta: string;
+  empresas: EmpresaFactuCont[];
+  avisos: string[];
+}
+
+export interface Omision {
+  elemento: string;
+  motivo: string;
+}
+
+export interface Descuadre {
+  documento: string;
+  concepto: string;
+  factucont: Decimal;
+  factora: Decimal;
+}
+
+export interface InformeImportacion {
+  empresa: ResumenEmpresa;
+  importados: { elemento: string; importados: number }[];
+  omitidos: Omision[];
+  descuadres: Descuadre[];
+  avisos: string[];
+}

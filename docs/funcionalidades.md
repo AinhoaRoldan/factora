@@ -22,7 +22,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 13 | Bancos: cuentas, movimientos, saldo, extracto | ✅ |
 | 14 | Series de documentos | ✅ |
 | 15 | Formas de pago y plazos, cobros | 🟡 |
-| 16 | Importar datos (desde FactuCont) | ⬜ |
+| 16 | Importar datos (desde FactuCont) | ✅ |
 | 17 | Optimizar ficheros | ✅ |
 | 18 | Copias de seguridad y restauración | ✅ |
 | 19 | Seleccionar impresora / imprimir | ⬜ |
@@ -128,5 +128,10 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 
 Fila 38: cálculo, MCP e interfaz hechos; falta el fichero con el diseño de registro de la AEAT (y el PDF de libros
 y modelos, del módulo de impresión).
+
+Fila 16: importador de carpetas de FactuCont 5 (empresa, configuración, listas, maestros y todos los documentos con
+líneas y plazos) a una empresa nueva, con informe de omitidos y descuadres; MCP `importacion_analizar` /
+`importacion_ejecutar` y asistente en la bienvenida y en Utilidades. La importación de CSV genérica de FactuCont no
+se ha hecho.
 
 **Progreso**: se calcula como (✅ + 0,5 × 🟡) / filas no excluidas.

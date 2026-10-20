@@ -1,0 +1,16 @@
+[package]
+name = "factora-import"
+description = "Importador desde FactuCont 5: lee sus ficheros dBase e INI y los traduce a Factora."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+factora-app.workspace = true
+factora-core.workspace = true
+rust_decimal.workspace = true
+
+[dev-dependencies]
+rust_decimal_macros.workspace = true
+tempfile = "3"

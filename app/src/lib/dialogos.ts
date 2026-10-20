@@ -15,3 +15,9 @@ export async function elegirCopia(): Promise<string | null> {
   const elegido = await open({ title: "Restaurar copia de seguridad", multiple: false, directory: false, filters: FILTRO_COPIAS });
   return typeof elegido === "string" ? elegido : null;
 }
+
+/** Carpeta de datos de FactuCont (la que contiene EMPRESA.dbf), o null si se cancela. */
+export async function elegirCarpetaFactuCont(): Promise<string | null> {
+  const elegida = await open({ title: "Carpeta de datos de FactuCont (contiene EMPRESA.dbf)", multiple: false, directory: true });
+  return typeof elegida === "string" ? elegida : null;
+}
