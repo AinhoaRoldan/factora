@@ -3,6 +3,7 @@
 
 mod calculo;
 mod clientes;
+mod documentos;
 mod empresas;
 
 use serde::{Deserialize, Serialize};

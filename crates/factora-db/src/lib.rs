@@ -2,6 +2,7 @@
 
 mod almacen;
 mod clientes;
+mod documentos;
 mod empresa;
 
 use std::path::Path;
@@ -15,6 +16,7 @@ use rusqlite::Connection;
 const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0001_clientes.sql"),
     include_str!("../migraciones/0002_empresa.sql"),
+    include_str!("../migraciones/0003_documentos.sql"),
 ];
 
 /// Conexión compartida a la base de datos de una empresa.

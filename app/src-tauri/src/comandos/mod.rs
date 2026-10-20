@@ -1,6 +1,7 @@
 //! Comandos invocables desde la interfaz, uno por caso de uso y agrupados por módulo.
 
 pub mod clientes;
+pub mod documentos;
 pub mod empresas;
 
 use factora_app::ErrorApp;

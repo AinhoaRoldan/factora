@@ -13,7 +13,7 @@ use factora_app::GestorEmpresas;
 use factora_db::AlmacenSqlite;
 use tauri::Manager;
 
-use crate::comandos::{clientes, empresas};
+use crate::comandos::{clientes, documentos, empresas};
 use crate::estado::Estado;
 
 /// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
@@ -46,6 +46,20 @@ pub fn run() {
             clientes::crear_cliente,
             clientes::actualizar_cliente,
             clientes::borrar_cliente,
+            documentos::listar_documentos,
+            documentos::obtener_documento,
+            documentos::crear_documento,
+            documentos::actualizar_documento,
+            documentos::emitir_documento,
+            documentos::borrar_documento,
+            documentos::anular_documento,
+            documentos::convertir_documentos,
+            documentos::rectificar_documento,
+            documentos::marcar_plazo,
+            documentos::recibir_pedido,
+            documentos::series_documento,
+            documentos::propuesta_cliente,
+            documentos::calcular_totales,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

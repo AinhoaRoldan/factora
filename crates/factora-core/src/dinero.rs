@@ -9,8 +9,11 @@ use rust_decimal::{Decimal, RoundingStrategy};
 pub const DECIMALES_IMPORTE: u32 = 2;
 
 /// Redondea un importe a céntimos, con los medios alejándose de cero (0,005 → 0,01).
+/// El resultado siempre tiene dos decimales (121 → 121,00) para mostrarlo y guardarlo igual.
 pub fn redondear(importe: Decimal) -> Decimal {
-    importe.round_dp_with_strategy(DECIMALES_IMPORTE, RoundingStrategy::MidpointAwayFromZero)
+    let mut redondeado = importe.round_dp_with_strategy(DECIMALES_IMPORTE, RoundingStrategy::MidpointAwayFromZero);
+    redondeado.rescale(DECIMALES_IMPORTE);
+    redondeado
 }
 
 /// Aplica un porcentaje sobre un importe sin redondear: `importe × pct / 100`.
@@ -33,6 +36,12 @@ mod tests {
         assert_eq!(redondear(dec!(0.005)), dec!(0.01));
         assert_eq!(redondear(dec!(29.985)), dec!(29.99));
         assert_eq!(redondear(dec!(0.0049)), dec!(0.00));
+    }
+
+    #[test]
+    fn siempre_dos_decimales() {
+        assert_eq!(redondear(dec!(-121)).to_string(), "-121.00");
+        assert_eq!(redondear(dec!(4.5)).to_string(), "4.50");
     }
 
     #[test]

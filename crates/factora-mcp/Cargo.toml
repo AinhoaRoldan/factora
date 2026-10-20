@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 chrono.workspace = true
-factora-app.workspace = true
+factora-app = { workspace = true, features = ["esquema"] }
 factora-core = { workspace = true, features = ["esquema"] }
 factora-db.workspace = true
 rmcp = { version = "3.6", features = ["server", "transport-io", "macros"] }

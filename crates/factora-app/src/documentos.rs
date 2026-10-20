@@ -1,0 +1,624 @@
+//! Casos de uso de documentos: alta, modificación, emisión, conversión, rectificación y cobros.
+
+use std::sync::Arc;
+
+use chrono::NaiveDate;
+use factora_core::calculo::{Condiciones, TablaRecargo, calcular};
+use factora_core::documento::{
+    self, DatosDocumento, Documento, Estado, FiltroDocumentos, Lado, Linea, ResumenDocumento, SERIE_RECTIFICATIVAS,
+    Tercero, TipoDocumento,
+};
+use factora_core::plazos::{self, FormaPago, Plazo};
+use rust_decimal::Decimal;
+use serde::{Deserialize, Serialize};
+
+use crate::error::{ErrorApp, ErrorRepositorio};
+use crate::reloj::Reloj;
+use crate::{RepositorioClientes, RepositorioEmpresa};
+
+const ENTIDAD: &str = "documento";
+
+/// Puerto de persistencia de documentos (con sus líneas, plazos y vínculos).
+pub trait RepositorioDocumentos: Send + Sync {
+    fn listar_documentos(&self, filtro: &FiltroDocumentos) -> Result<Vec<ResumenDocumento>, ErrorRepositorio>;
+    /// Documentos completos que cumplen el filtro (para informes y libros).
+    fn documentos(&self, filtro: &FiltroDocumentos) -> Result<Vec<Documento>, ErrorRepositorio>;
+    fn obtener_documento(&self, id: i64) -> Result<Option<Documento>, ErrorRepositorio>;
+    fn ultimo_numero(&self, tipo: TipoDocumento, serie: &str, ejercicio: i32) -> Result<Option<u32>, ErrorRepositorio>;
+    /// Series usadas en un tipo de documento.
+    fn series(&self, tipo: TipoDocumento) -> Result<Vec<String>, ErrorRepositorio>;
+    /// Guarda varios documentos en una transacción: los de `id == 0` se insertan y reciben su id.
+    /// Un `destino == Some(0)` se refiere al documento insertado en el mismo lote.
+    fn guardar_documentos(&self, documentos: &mut [Documento]) -> Result<(), ErrorRepositorio>;
+    /// Borra el documento y deja sus orígenes sin destino, en una transacción.
+    fn borrar_documento(&self, id: i64) -> Result<bool, ErrorRepositorio>;
+}
+
+/// Opciones de *Operaciones → Facturar albaranes / presupuestos / tiques / pedidos*.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct OpcionesConversion {
+    /// Fecha del nuevo documento (por defecto, hoy).
+    pub fecha: Option<NaiveDate>,
+    /// Serie del nuevo documento (por defecto, la de los orígenes).
+    pub serie: Option<String>,
+    /// Línea de cabecera por cada documento de origen (por defecto sí).
+    pub sin_cabeceras: bool,
+    /// Cliente de la factura cuando se facturan tiques anónimos.
+    pub tercero: Option<Tercero>,
+}
+
+/// Datos para rellenar un documento nuevo a partir de un cliente.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct PropuestaTercero {
+    pub tercero: Tercero,
+    pub condiciones: Condiciones,
+}
+
+#[derive(Clone)]
+pub struct ServicioDocumentos {
+    documentos: Arc<dyn RepositorioDocumentos>,
+    clientes: Arc<dyn RepositorioClientes>,
+    empresa: Arc<dyn RepositorioEmpresa>,
+    recargos: Arc<dyn TablaRecargo + Send + Sync>,
+    reloj: Arc<dyn Reloj>,
+}
+
+impl ServicioDocumentos {
+    pub fn new(
+        documentos: Arc<dyn RepositorioDocumentos>,
+        clientes: Arc<dyn RepositorioClientes>,
+        empresa: Arc<dyn RepositorioEmpresa>,
+        recargos: Arc<dyn TablaRecargo + Send + Sync>,
+        reloj: Arc<dyn Reloj>,
+    ) -> Self {
+        Self { documentos, clientes, empresa, recargos, reloj }
+    }
+
+    pub fn listar(&self, filtro: &FiltroDocumentos) -> Result<Vec<ResumenDocumento>, ErrorApp> {
+        Ok(self.documentos.listar_documentos(filtro)?)
+    }
+
+    pub fn documentos(&self, filtro: &FiltroDocumentos) -> Result<Vec<Documento>, ErrorApp> {
+        Ok(self.documentos.documentos(filtro)?)
+    }
+
+    pub fn obtener(&self, id: i64) -> Result<Documento, ErrorApp> {
+        self.documentos.obtener_documento(id)?.ok_or(ErrorApp::NoEncontrado { entidad: ENTIDAD, id })
+    }
+
+    pub fn series(&self, tipo: TipoDocumento) -> Result<Vec<String>, ErrorApp> {
+        Ok(self.documentos.series(tipo)?)
+    }
+
+    /// Número que recibiría el próximo documento emitido.
+    pub fn siguiente_numero(&self, tipo: TipoDocumento, serie: &str, ejercicio: i32) -> Result<u32, ErrorApp> {
+        Ok(self.documentos.ultimo_numero(tipo, &serie.trim().to_uppercase(), ejercicio)?.map_or(1, |n| n + 1))
+    }
+
+    /// Tercero y condiciones de venta de un cliente (recargo, retención de la empresa, exento).
+    pub fn propuesta_cliente(&self, cliente_id: i64) -> Result<PropuestaTercero, ErrorApp> {
+        let cliente = self.clientes.obtener(cliente_id)?.ok_or(ErrorApp::NoEncontrado { entidad: "cliente", id: cliente_id })?;
+        let empresa = self.empresa()?;
+        let c = &cliente.datos;
+        Ok(PropuestaTercero {
+            tercero: Tercero {
+                id: Some(cliente.id),
+                nombre: c.nombre_facturacion().to_string(),
+                nif: c.nif.clone(),
+                direccion: c.direccion.clone(),
+                codigo_postal: c.codigo_postal.clone(),
+                poblacion: c.poblacion.clone(),
+                provincia: c.provincia.clone(),
+                pais: c.pais.clone(),
+            },
+            condiciones: Condiciones {
+                recargo_equivalencia: c.recargo_equivalencia,
+                retencion: if c.retiene { empresa.retencion } else { Decimal::ZERO },
+                exento: c.exento_iva,
+                ..Default::default()
+            },
+        })
+    }
+
+    /// Da de alta un documento. Si `emitir` es falso queda en borrador (solo facturas y tiques).
+    pub fn crear(&self, datos: DatosDocumento, emitir: bool) -> Result<Documento, ErrorApp> {
+        let emitir = emitir || !datos.tipo.es_fiscal();
+        let datos = self.preparar(datos, emitir)?;
+        if datos.tipo == TipoDocumento::Factura && datos.serie == SERIE_RECTIFICATIVAS {
+            return Err(no_permitido("la serie R está reservada para las facturas rectificativas"));
+        }
+        let mut doc = self.nuevo_documento(datos, if emitir { Estado::Emitido } else { Estado::Borrador })?;
+        self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        Ok(doc)
+    }
+
+    /// Sustituye los datos de un documento modificable. Conserva número y plazos pagados.
+    pub fn actualizar(&self, id: i64, datos: DatosDocumento) -> Result<Documento, ErrorApp> {
+        let mut doc = self.obtener(id)?;
+        doc.modificable().map_err(no_permitido)?;
+        if datos.tipo != doc.datos.tipo {
+            return Err(no_permitido("no se puede cambiar el tipo de un documento: conviértelo"));
+        }
+        if doc.numero.is_some() && (datos.serie.trim().to_uppercase() != doc.datos.serie || datos.ejercicio() != doc.ejercicio) {
+            return Err(no_permitido("la serie y el año de un documento numerado no se pueden cambiar"));
+        }
+        let anteriores = std::mem::take(&mut doc.datos.plazos);
+        let mut datos = self.preparar(datos, doc.estado == Estado::Emitido)?;
+        doc.totales = calcular(&datos.lineas_calculo(), &datos.condiciones, self.recargos.as_ref());
+        if datos.plazos.is_empty() {
+            datos.plazos = plazos::recalcular(doc.totales.total, datos.fecha, &forma_pago(&datos), &anteriores);
+        }
+        doc.datos = datos;
+        cuadrar_plazos(&doc)?;
+        doc.pendiente = plazos::pendiente(&doc.datos.plazos);
+        self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        Ok(doc)
+    }
+
+    /// Emite un borrador de factura o tique: recibe número y deja de ser modificable.
+    pub fn emitir(&self, id: i64) -> Result<Documento, ErrorApp> {
+        let mut doc = self.obtener(id)?;
+        if doc.estado != Estado::Borrador {
+            return Err(no_permitido(format!("el {} {} ya está emitido", doc.datos.tipo.nombre(), doc.numero_visible())));
+        }
+        doc.datos = doc.datos.clone().validar(true)?;
+        doc.estado = Estado::Emitido;
+        doc.numero = Some(self.siguiente_numero(doc.datos.tipo, &doc.datos.serie, doc.ejercicio)?);
+        self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        Ok(doc)
+    }
+
+    pub fn borrar(&self, id: i64) -> Result<(), ErrorApp> {
+        let doc = self.obtener(id)?;
+        doc.borrable().map_err(no_permitido)?;
+        // Los orígenes vuelven a quedar pendientes de convertir (sin el estado incoherente de FactuCont).
+        self.documentos.borrar_documento(id)?;
+        Ok(())
+    }
+
+    /// Anula una factura o tique emitido: conserva el número y deja de computar.
+    pub fn anular(&self, id: i64, motivo: &str) -> Result<Documento, ErrorApp> {
+        let mut doc = self.obtener(id)?;
+        if !doc.datos.tipo.es_fiscal() || doc.estado != Estado::Emitido {
+            return Err(no_permitido("solo se anulan facturas o tiques emitidos"));
+        }
+        if motivo.trim().is_empty() {
+            return Err(validacion("motivo", "indica el motivo de la anulación"));
+        }
+        doc.estado = Estado::Anulado;
+        doc.motivo = motivo.trim().to_string();
+        doc.pendiente = Decimal::ZERO;
+        let mut afectados = vec![doc];
+        afectados.extend(self.liberar_origenes(&afectados[0])?);
+        self.documentos.guardar_documentos(&mut afectados)?;
+        Ok(afectados.swap_remove(0))
+    }
+
+    /// Convierte uno o varios documentos en otro tipo (facturar albaranes, aceptar un presupuesto…).
+    pub fn convertir(&self, ids: &[i64], destino: TipoDocumento, opciones: OpcionesConversion) -> Result<Documento, ErrorApp> {
+        if ids.is_empty() {
+            return Err(validacion("origenes", "elige al menos un documento"));
+        }
+        let mut origenes = ids.iter().map(|&id| self.obtener(id)).collect::<Result<Vec<_>, _>>()?;
+        origenes.sort_by_key(|d| (d.datos.fecha, d.numero));
+        let primero = &origenes[0];
+        let tipo = primero.datos.tipo;
+        if !tipo.conversiones().contains(&destino) {
+            return Err(no_permitido(format!("un {} no se puede convertir en {}", tipo.nombre(), destino.nombre())));
+        }
+        for o in &origenes {
+            if o.datos.tipo != tipo {
+                return Err(no_permitido("todos los documentos deben ser del mismo tipo"));
+            }
+            if o.estado != Estado::Emitido {
+                return Err(no_permitido(format!("el {} {} no está emitido", tipo.nombre(), o.numero_visible())));
+            }
+            if o.destino.is_some() {
+                return Err(no_permitido(format!("el {} {} ya está convertido", tipo.nombre(), o.numero_visible())));
+            }
+            if o.datos.serie != primero.datos.serie {
+                return Err(no_permitido("solo se convierten juntos documentos de la misma serie"));
+            }
+            if tipo != TipoDocumento::Tique && o.datos.tercero.id != primero.datos.tercero.id {
+                return Err(no_permitido("todos los documentos deben ser del mismo cliente o proveedor"));
+            }
+        }
+
+        let mut datos = DatosDocumento::nuevo(destino, opciones.fecha.unwrap_or_else(|| self.reloj.hoy()));
+        datos.serie = opciones.serie.unwrap_or_else(|| primero.datos.serie.clone());
+        datos.tercero = match (tipo, opciones.tercero) {
+            (_, Some(tercero)) => self.completar_tercero(destino.lado(), tercero)?,
+            (TipoDocumento::Tique, None) => return Err(validacion("tercero", "indica el cliente de la factura")),
+            _ => primero.datos.tercero.clone(),
+        };
+        datos.condiciones = primero.datos.condiciones.clone();
+        datos.forma_pago = primero.datos.forma_pago.clone();
+        datos.agente_id = primero.datos.agente_id;
+        datos.comision = primero.datos.comision;
+        datos.epigrafe = primero.datos.epigrafe;
+        datos.lineas = documento::lineas_de_conversion(&origenes, destino, !opciones.sin_cabeceras);
+        if destino == TipoDocumento::Gasto {
+            datos.referencia_externa = primero.datos.referencia_externa.clone();
+        }
+        let datos = self.preparar(datos, true)?;
+
+        let mut nuevo = self.nuevo_documento(datos, Estado::Emitido)?;
+        nuevo.origenes = origenes.iter().map(|o| o.id).collect();
+        for o in &mut origenes {
+            o.destino = Some(0);
+        }
+        let mut lote = vec![nuevo];
+        lote.extend(origenes);
+        self.documentos.guardar_documentos(&mut lote)?;
+        Ok(lote.swap_remove(0))
+    }
+
+    /// Crea una factura rectificativa (serie R) de una factura emitida. Sin líneas la anula entera.
+    pub fn rectificar(&self, id: i64, motivo: &str, lineas: Option<Vec<Linea>>) -> Result<Documento, ErrorApp> {
+        let original = self.obtener(id)?;
+        if original.datos.tipo != TipoDocumento::Factura || original.estado != Estado::Emitido {
+            return Err(no_permitido("solo se rectifican facturas emitidas"));
+        }
+        if motivo.trim().is_empty() {
+            return Err(validacion("motivo", "indica el motivo de la rectificación"));
+        }
+        let mut datos = DatosDocumento::nuevo(TipoDocumento::Factura, self.reloj.hoy());
+        datos.serie = SERIE_RECTIFICATIVAS.into();
+        datos.tercero = original.datos.tercero.clone();
+        datos.condiciones = original.datos.condiciones.clone();
+        datos.lineas = lineas.unwrap_or_else(|| documento::lineas_rectificativa_total(&original));
+        datos.notas = format!("Rectifica la factura {} de {}", original.numero_visible(), original.datos.fecha.format("%d/%m/%Y"));
+        let datos = self.preparar(datos, true)?;
+        let mut doc = self.nuevo_documento(datos, Estado::Emitido)?;
+        doc.rectifica = Some(original.id);
+        doc.motivo = motivo.trim().to_string();
+        self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        Ok(doc)
+    }
+
+    /// Marca o desmarca un plazo como cobrado/pagado (permitido aunque la factura esté emitida).
+    pub fn marcar_plazo(&self, id: i64, numero: u32, pagado: bool) -> Result<Documento, ErrorApp> {
+        let mut doc = self.obtener(id)?;
+        if doc.estado == Estado::Anulado {
+            return Err(no_permitido("el documento está anulado"));
+        }
+        let plazo = doc
+            .datos
+            .plazos
+            .iter_mut()
+            .find(|p| p.numero == numero)
+            .ok_or_else(|| validacion("numero", &format!("el documento no tiene el plazo {numero}")))?;
+        plazo.pagado = pagado;
+        doc.pendiente = plazos::pendiente(&doc.datos.plazos);
+        self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        Ok(doc)
+    }
+
+    /// Marca un pedido a proveedor como recibido (da entrada en el almacén).
+    pub fn recibir_pedido(&self, id: i64, recibido: bool) -> Result<Documento, ErrorApp> {
+        let mut doc = self.obtener(id)?;
+        if doc.datos.tipo != TipoDocumento::PedidoProveedor {
+            return Err(no_permitido("solo los pedidos a proveedor se marcan como recibidos"));
+        }
+        doc.modificable().map_err(no_permitido)?;
+        doc.datos.recibido = recibido;
+        self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        Ok(doc)
+    }
+
+    fn empresa(&self) -> Result<factora_core::empresa::DatosEmpresa, ErrorApp> {
+        self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })
+    }
+
+    /// Valida y completa los datos del tercero a partir de su ficha si solo viene el id.
+    fn preparar(&self, mut datos: DatosDocumento, para_emitir: bool) -> Result<DatosDocumento, ErrorApp> {
+        datos.tercero = self.completar_tercero(datos.tipo.lado(), std::mem::take(&mut datos.tercero))?;
+        Ok(datos.validar(para_emitir)?)
+    }
+
+    fn completar_tercero(&self, lado: Lado, tercero: Tercero) -> Result<Tercero, ErrorApp> {
+        match (lado, tercero.id) {
+            (Lado::Venta, Some(id)) if tercero.nombre.trim().is_empty() => Ok(self.propuesta_cliente(id)?.tercero),
+            _ => Ok(tercero),
+        }
+    }
+
+    fn nuevo_documento(&self, mut datos: DatosDocumento, estado: Estado) -> Result<Documento, ErrorApp> {
+        let ejercicio = datos.ejercicio();
+        let numero = match estado {
+            Estado::Emitido => Some(self.siguiente_numero(datos.tipo, &datos.serie, ejercicio)?),
+            _ => None,
+        };
+        let totales = calcular(&datos.lineas_calculo(), &datos.condiciones, self.recargos.as_ref());
+        if datos.plazos.is_empty() {
+            datos.plazos = plazos::generar(totales.total, datos.fecha, &forma_pago(&datos));
+            if datos.tipo == TipoDocumento::Tique && datos.forma_pago.is_none() {
+                datos.plazos.iter_mut().for_each(|p| p.pagado = true);
+            }
+        }
+        let doc = Documento {
+            id: 0,
+            ejercicio,
+            numero,
+            estado,
+            pendiente: plazos::pendiente(&datos.plazos),
+            totales,
+            datos,
+            origenes: Vec::new(),
+            destino: None,
+            rectifica: None,
+            motivo: String::new(),
+        };
+        cuadrar_plazos(&doc)?;
+        Ok(doc)
+    }
+
+    fn liberar_origenes(&self, doc: &Documento) -> Result<Vec<Documento>, ErrorApp> {
+        doc.origenes
+            .iter()
+            .map(|&id| {
+                let mut origen = self.obtener(id)?;
+                origen.destino = None;
+                Ok(origen)
+            })
+            .collect()
+    }
+}
+
+fn forma_pago(datos: &DatosDocumento) -> FormaPago {
+    datos.forma_pago.clone().unwrap_or_else(FormaPago::contado)
+}
+
+/// Los plazos deben sumar el total del documento.
+fn cuadrar_plazos(doc: &Documento) -> Result<(), ErrorApp> {
+    let suma: Decimal = doc.datos.plazos.iter().map(|p: &Plazo| p.importe).sum();
+    if suma == doc.totales.total {
+        Ok(())
+    } else {
+        Err(validacion("plazos", &format!("los plazos suman {suma} y el total es {}", doc.totales.total)))
+    }
+}
+
+fn no_permitido(mensaje: impl Into<String>) -> ErrorApp {
+    ErrorApp::NoPermitido { mensaje: mensaje.into() }
+}
+
+fn validacion(campo: &'static str, mensaje: &str) -> ErrorApp {
+    ErrorApp::Validacion { errores: vec![factora_core::validacion::ErrorCampo { campo, mensaje: mensaje.into() }] }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+    use factora_core::cliente::DatosCliente;
+    use factora_core::empresa::DatosEmpresa;
+    use rust_decimal_macros::dec;
+
+    use super::*;
+    use crate::pruebas::RepositoriosEnMemoria;
+    use crate::{Aplicacion, RelojFijo};
+
+    fn fecha(d: u32, m: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, m, d).unwrap()
+    }
+
+    /// Empresa ACME con el cliente 1 (que retiene) y reloj a 20/10/2026.
+    fn app() -> Aplicacion {
+        let repos = Arc::new(RepositoriosEnMemoria::default());
+        repos
+            .guardar_empresa(&DatosEmpresa {
+                codigo: "00001".into(),
+                nombre: "ACME".into(),
+                nif: "12345671F".into(),
+                ejercicio: 2026,
+                ..Default::default()
+            })
+            .unwrap();
+        let app = Aplicacion::con_reloj(repos, Arc::new(RelojFijo(fecha(20, 10))));
+        app.clientes
+            .crear(DatosCliente { nombre: "Cliente 1".into(), nif: "75546719E".into(), retiene: true, ..Default::default() })
+            .unwrap();
+        app
+    }
+
+    fn linea(articulo: Option<i64>, cantidad: Decimal, precio: Decimal) -> Linea {
+        Linea { articulo_id: articulo, descripcion: "Tornillo".into(), cantidad, precio, iva: dec!(21), ..Default::default() }
+    }
+
+    fn datos(tipo: TipoDocumento, lineas: Vec<Linea>) -> DatosDocumento {
+        let mut d = DatosDocumento::nuevo(tipo, fecha(20, 10));
+        d.tercero.id = Some(1);
+        d.lineas = lineas;
+        d
+    }
+
+    #[test]
+    fn rellena_el_tercero_desde_la_ficha_y_numera_por_serie() {
+        let app = app();
+        let f1 = app.documentos.crear(datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(100))]), true).unwrap();
+        assert_eq!(f1.datos.tercero.nombre, "Cliente 1");
+        assert_eq!(f1.numero_visible(), "2600001");
+        let f2 = app.documentos.crear(datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(10))]), true).unwrap();
+        assert_eq!(f2.numero, Some(2));
+        let serie_b = DatosDocumento { serie: "b".into(), ..datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(10))]) };
+        assert_eq!(app.documentos.crear(serie_b, true).unwrap().numero_visible(), "B/2600001");
+        let albaran = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(10))]), false).unwrap();
+        assert_eq!((albaran.numero, albaran.estado), (Some(1), Estado::Emitido), "solo facturas y tiques admiten borrador");
+    }
+
+    #[test]
+    fn propuesta_de_cliente_trae_la_retencion_de_la_empresa() {
+        let p = app().documentos.propuesta_cliente(1).unwrap();
+        assert_eq!(p.condiciones.retencion, dec!(15));
+        assert_eq!(p.tercero.nif, "75546719E");
+    }
+
+    #[test]
+    fn borrador_editable_y_emitida_inmutable() {
+        let app = app();
+        let b = app.documentos.crear(datos(TipoDocumento::Factura, vec![]), false).unwrap();
+        assert_eq!((b.numero, b.estado), (None, Estado::Borrador));
+        let b = app.documentos.actualizar(b.id, datos(TipoDocumento::Factura, vec![linea(None, dec!(2), dec!(50))])).unwrap();
+        assert_eq!(b.totales.total, dec!(121.00));
+        let f = app.documentos.emitir(b.id).unwrap();
+        assert_eq!(f.numero, Some(1));
+        assert!(matches!(app.documentos.actualizar(f.id, datos(TipoDocumento::Factura, vec![])), Err(ErrorApp::NoPermitido { .. })));
+        assert!(matches!(app.documentos.borrar(f.id), Err(ErrorApp::NoPermitido { .. })));
+        assert!(matches!(app.documentos.emitir(f.id), Err(ErrorApp::NoPermitido { .. })));
+    }
+
+    #[test]
+    fn la_serie_r_es_solo_para_rectificativas() {
+        let d = DatosDocumento { serie: "R".into(), ..datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(1))]) };
+        assert!(matches!(app().documentos.crear(d, true), Err(ErrorApp::NoPermitido { .. })));
+    }
+
+    #[test]
+    fn facturar_albaranes_agrupa_y_bloquea_los_origenes() {
+        let app = app();
+        let a1 = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(None, dec!(380), dec!(0.09))]), true).unwrap();
+        let a2 = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(Some(10), dec!(10), dec!(10))]), true).unwrap();
+        assert_eq!(a2.movimientos_stock(), [(10, dec!(-10))]);
+
+        let f = app.documentos.convertir(&[a2.id, a1.id], TipoDocumento::Factura, OpcionesConversion::default()).unwrap();
+        assert_eq!(f.totales.base_imponible, dec!(134.20));
+        assert_eq!(f.origenes, [a1.id, a2.id]);
+        assert!(f.movimientos_stock().is_empty(), "el albarán ya dio de baja las existencias");
+        assert_eq!(f.datos.lineas[0].descripcion, "===== albarán nº 2600001 de 20/10/2026 =====");
+        assert_eq!(app.documentos.obtener(a1.id).unwrap().destino, Some(f.id));
+        assert!(app.documentos.actualizar(a1.id, datos(TipoDocumento::Albaran, vec![])).is_err());
+        let otra = app.documentos.convertir(&[a1.id], TipoDocumento::Factura, OpcionesConversion::default());
+        assert!(matches!(otra, Err(ErrorApp::NoPermitido { .. })));
+
+        let sin_facturar = app.documentos.listar(&FiltroDocumentos { sin_convertir: true, ..FiltroDocumentos::de(TipoDocumento::Albaran) });
+        assert!(sin_facturar.unwrap().is_empty());
+    }
+
+    #[test]
+    fn conversiones_no_validas() {
+        let app = app();
+        let f = app.documentos.crear(datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(1))]), true).unwrap();
+        assert!(matches!(app.documentos.convertir(&[f.id], TipoDocumento::Albaran, OpcionesConversion::default()), Err(ErrorApp::NoPermitido { .. })));
+        let a = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(1))]), true).unwrap();
+        let p = app.documentos.crear(datos(TipoDocumento::Presupuesto, vec![linea(None, dec!(1), dec!(1))]), true).unwrap();
+        assert!(app.documentos.convertir(&[a.id, p.id], TipoDocumento::Factura, OpcionesConversion::default()).is_err());
+        assert!(matches!(app.documentos.convertir(&[], TipoDocumento::Factura, OpcionesConversion::default()), Err(ErrorApp::Validacion { .. })));
+    }
+
+    #[test]
+    fn tiques_anonimos_se_facturan_a_un_cliente() {
+        let app = app();
+        let mut t = DatosDocumento::nuevo(TipoDocumento::Tique, fecha(20, 10));
+        t.lineas = vec![linea(Some(10), dec!(2), dec!(5))];
+        let t = app.documentos.crear(t, true).unwrap();
+        assert_eq!(t.pendiente, dec!(0), "el tique al contado se cobra en el acto");
+        assert!(app.documentos.convertir(&[t.id], TipoDocumento::Factura, OpcionesConversion::default()).is_err());
+        let opciones = OpcionesConversion { tercero: Some(Tercero { id: Some(1), ..Default::default() }), ..Default::default() };
+        let f = app.documentos.convertir(&[t.id], TipoDocumento::Factura, opciones).unwrap();
+        assert_eq!(f.datos.tercero.nombre, "Cliente 1");
+        assert!(f.movimientos_stock().is_empty());
+    }
+
+    #[test]
+    fn presupuesto_a_factura_y_pedido_a_gasto_mueven_existencias() {
+        let app = app();
+        let p = app.documentos.crear(datos(TipoDocumento::Presupuesto, vec![linea(Some(10), dec!(3), dec!(5))]), true).unwrap();
+        assert!(p.movimientos_stock().is_empty());
+        let f = app.documentos.convertir(&[p.id], TipoDocumento::Factura, OpcionesConversion::default()).unwrap();
+        assert_eq!(f.movimientos_stock(), [(10, dec!(-3))]);
+
+        let mut pedido = datos(TipoDocumento::PedidoProveedor, vec![linea(Some(10), dec!(100), dec!(0.89))]);
+        pedido.tercero = Tercero { nombre: "Proveedor".into(), nif: "B12345674".into(), ..Default::default() };
+        pedido.referencia_externa = "FP-77".into();
+        let pedido = app.documentos.crear(pedido, true).unwrap();
+        let gasto = app.documentos.convertir(&[pedido.id], TipoDocumento::Gasto, OpcionesConversion::default()).unwrap();
+        assert_eq!(gasto.movimientos_stock(), [(10, dec!(100))], "el pedido no se había recibido");
+        assert_eq!(gasto.datos.referencia_externa, "FP-77");
+    }
+
+    #[test]
+    fn borrar_o_anular_la_factura_libera_los_albaranes() {
+        let app = app();
+        let a = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(10))]), true).unwrap();
+        let f = app.documentos.convertir(&[a.id], TipoDocumento::Factura, OpcionesConversion::default()).unwrap();
+        assert!(matches!(app.documentos.anular(f.id, " "), Err(ErrorApp::Validacion { .. })));
+        let anulada = app.documentos.anular(f.id, "Error en el cliente").unwrap();
+        assert_eq!((anulada.estado, anulada.pendiente), (Estado::Anulado, dec!(0)));
+        assert_eq!(app.documentos.obtener(a.id).unwrap().destino, None);
+
+        let refacturada = app.documentos.convertir(&[a.id], TipoDocumento::Factura, OpcionesConversion::default()).unwrap();
+        assert!(app.documentos.borrar(refacturada.id).is_err(), "una factura emitida no se borra");
+    }
+
+    #[test]
+    fn borrar_un_borrador_convertido_libera_sus_origenes() {
+        let app = app();
+        let a = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(10))]), true).unwrap();
+        let p = app.documentos.crear(datos(TipoDocumento::Presupuesto, vec![linea(None, dec!(1), dec!(10))]), true).unwrap();
+        let a2 = app.documentos.convertir(&[p.id], TipoDocumento::Albaran, OpcionesConversion::default()).unwrap();
+        app.documentos.borrar(a2.id).unwrap();
+        assert_eq!(app.documentos.obtener(p.id).unwrap().destino, None);
+        app.documentos.borrar(a.id).unwrap();
+        assert!(matches!(app.documentos.obtener(a.id), Err(ErrorApp::NoEncontrado { .. })));
+    }
+
+    #[test]
+    fn rectificativa_total_en_serie_r() {
+        let app = app();
+        let f = app.documentos.crear(datos(TipoDocumento::Factura, vec![linea(Some(10), dec!(3), dec!(10))]), true).unwrap();
+        let r = app.documentos.rectificar(f.id, "Devolución", None).unwrap();
+        assert_eq!(r.numero_visible(), "R/2600001");
+        assert_eq!(r.rectifica, Some(f.id));
+        assert_eq!(r.totales.total, dec!(-36.30));
+        assert_eq!(r.movimientos_stock(), [(10, dec!(3))], "la devolución vuelve al almacén");
+        assert!(r.datos.notas.contains("2600001"));
+        assert!(app.documentos.rectificar(r.id, "x", None).is_ok(), "una rectificativa también es una factura emitida");
+        let a = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(1))]), true).unwrap();
+        assert!(app.documentos.rectificar(a.id, "x", None).is_err());
+    }
+
+    #[test]
+    fn plazos_y_cobros() {
+        let app = app();
+        let mut d = datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(100))]);
+        d.forma_pago = Some(FormaPago::a_meses("30/60/90 días", &[1, 2, 3]));
+        let f = app.documentos.crear(d, true).unwrap();
+        assert_eq!(f.datos.plazos.iter().map(|p| p.importe).collect::<Vec<_>>(), [dec!(40.33), dec!(40.33), dec!(40.34)]);
+        assert_eq!(f.pendiente, dec!(121.00));
+        let f = app.documentos.marcar_plazo(f.id, 1, true).unwrap();
+        assert_eq!(f.pendiente, dec!(80.67));
+        assert!(app.documentos.marcar_plazo(f.id, 9, true).is_err());
+        let pendientes = app.documentos.listar(&FiltroDocumentos { pendientes: true, ..Default::default() }).unwrap();
+        assert_eq!(pendientes.len(), 1);
+    }
+
+    #[test]
+    fn modificar_conserva_plazos_pagados_y_rechaza_plazos_descuadrados() {
+        let app = app();
+        let mut d = datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(100))]);
+        d.forma_pago = Some(FormaPago::a_meses("30/60", &[1, 2]));
+        let a = app.documentos.crear(d.clone(), true).unwrap();
+        app.documentos.marcar_plazo(a.id, 1, true).unwrap();
+        d.lineas = vec![linea(None, dec!(2), dec!(100))];
+        let a = app.documentos.actualizar(a.id, d.clone()).unwrap();
+        let resumen: Vec<_> = a.datos.plazos.iter().map(|p| (p.numero, p.importe, p.pagado)).collect();
+        assert_eq!(resumen, [(1, dec!(60.50), true), (2, dec!(90.75), false), (3, dec!(90.75), false)]);
+        d.plazos = vec![a.datos.plazos[0].clone()];
+        assert!(matches!(app.documentos.actualizar(a.id, d), Err(ErrorApp::Validacion { .. })));
+    }
+
+    #[test]
+    fn pedido_recibido_da_entrada() {
+        let app = app();
+        let mut d = datos(TipoDocumento::PedidoProveedor, vec![linea(Some(10), dec!(5), dec!(1))]);
+        d.tercero = Tercero { nombre: "Proveedor".into(), ..Default::default() };
+        let p = app.documentos.crear(d, true).unwrap();
+        assert!(p.movimientos_stock().is_empty());
+        assert_eq!(app.documentos.recibir_pedido(p.id, true).unwrap().movimientos_stock(), [(10, dec!(5))]);
+        let f = app.documentos.crear(datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(1))]), true).unwrap();
+        assert!(app.documentos.recibir_pedido(f.id, true).is_err());
+    }
+}

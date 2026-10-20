@@ -8,6 +8,7 @@
 pub mod calculo;
 pub mod cliente;
 pub mod dinero;
+pub mod documento;
 pub mod empresa;
 pub mod iban;
 pub mod nif;

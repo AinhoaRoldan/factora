@@ -4,14 +4,16 @@
 use std::sync::Mutex;
 
 use factora_core::cliente::{Cliente, DatosCliente};
+use factora_core::documento::{Documento, FiltroDocumentos, ResumenDocumento, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 
-use crate::{ErrorRepositorio, RepositorioClientes, RepositorioEmpresa};
+use crate::{ErrorRepositorio, RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa};
 
 #[derive(Default)]
 pub struct RepositoriosEnMemoria {
     empresa: Mutex<Option<DatosEmpresa>>,
     clientes: Mutex<Vec<Cliente>>,
+    documentos: Mutex<Vec<Documento>>,
 }
 
 impl RepositorioEmpresa for RepositoriosEnMemoria {
@@ -56,5 +58,56 @@ impl RepositorioClientes for RepositoriosEnMemoria {
         let antes = clientes.len();
         clientes.retain(|c| c.id != id);
         Ok(clientes.len() != antes)
+    }
+}
+
+impl RepositorioDocumentos for RepositoriosEnMemoria {
+    fn listar_documentos(&self, filtro: &FiltroDocumentos) -> Result<Vec<ResumenDocumento>, ErrorRepositorio> {
+        Ok(self.documentos(filtro)?.iter().map(ResumenDocumento::from).collect())
+    }
+    fn documentos(&self, filtro: &FiltroDocumentos) -> Result<Vec<Documento>, ErrorRepositorio> {
+        Ok(self.documentos.lock().unwrap().iter().filter(|d| filtro.admite(d)).cloned().collect())
+    }
+    fn obtener_documento(&self, id: i64) -> Result<Option<Documento>, ErrorRepositorio> {
+        Ok(self.documentos.lock().unwrap().iter().find(|d| d.id == id).cloned())
+    }
+    fn ultimo_numero(&self, tipo: TipoDocumento, serie: &str, ejercicio: i32) -> Result<Option<u32>, ErrorRepositorio> {
+        let documentos = self.documentos.lock().unwrap();
+        Ok(documentos
+            .iter()
+            .filter(|d| d.datos.tipo == tipo && d.datos.serie == serie && d.ejercicio == ejercicio)
+            .filter_map(|d| d.numero)
+            .max())
+    }
+    fn series(&self, tipo: TipoDocumento) -> Result<Vec<String>, ErrorRepositorio> {
+        let mut series: Vec<_> =
+            self.documentos.lock().unwrap().iter().filter(|d| d.datos.tipo == tipo).map(|d| d.datos.serie.clone()).collect();
+        series.sort();
+        series.dedup();
+        Ok(series)
+    }
+    fn guardar_documentos(&self, lote: &mut [Documento]) -> Result<(), ErrorRepositorio> {
+        let mut documentos = self.documentos.lock().unwrap();
+        let mut insertado = None;
+        for doc in lote.iter_mut() {
+            if doc.destino == Some(0) {
+                doc.destino = insertado;
+            }
+            if doc.id == 0 {
+                doc.id = documentos.iter().map(|d| d.id).max().unwrap_or(0) + 1;
+                insertado.get_or_insert(doc.id);
+                documentos.push(doc.clone());
+            } else if let Some(d) = documentos.iter_mut().find(|d| d.id == doc.id) {
+                *d = doc.clone();
+            }
+        }
+        Ok(())
+    }
+    fn borrar_documento(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+        let mut documentos = self.documentos.lock().unwrap();
+        let antes = documentos.len();
+        documentos.retain(|d| d.id != id);
+        documentos.iter_mut().filter(|d| d.destino == Some(id)).for_each(|d| d.destino = None);
+        Ok(documentos.len() != antes)
     }
 }

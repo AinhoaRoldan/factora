@@ -784,6 +784,8 @@ dependencies = [
  "chrono",
  "factora-core",
  "rust_decimal",
+ "rust_decimal_macros",
+ "schemars 1.2.3",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -804,6 +806,7 @@ dependencies = [
 name = "factora-db"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "factora-app",
  "factora-core",
  "rusqlite",
