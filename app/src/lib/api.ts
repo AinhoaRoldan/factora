@@ -265,3 +265,45 @@ export const documentos = {
   calcularTotales: (lineas: Linea[], condiciones: Condiciones) =>
     llamar<Totales>("calcular_totales", { lineas, condiciones }),
 };
+
+export const impresion = {
+  /** Genera el PDF (el backend decide original, copia o duplicado) y lo abre con el visor del sistema. */
+  imprimir: (id: number, copias: number, abrir = true) => llamar<string>("imprimir_documento", { id, copias, abrir }),
+  plantilla: (tipo: TipoDocumento) => llamar<string>("plantilla_impresion", { tipo }),
+  guardarPlantilla: (tipo: TipoDocumento, contenido: string) => llamar<void>("guardar_plantilla_impresion", { tipo, contenido }),
+  restablecerPlantilla: (tipo: TipoDocumento) => llamar<void>("restablecer_plantilla_impresion", { tipo }),
+  /** PDF de prueba con la plantilla sin guardarla (documento `id` o de ejemplo), abierto en el visor. */
+  vistaPrevia: (tipo: TipoDocumento, contenido: string, id: number | null) =>
+    llamar<string>("vista_previa_plantilla", { tipo, contenido, id }),
+  abrirFichero: (ruta: string) => llamar<void>("abrir_fichero", { ruta }),
+};
+
+export const informes = {
+  catalogo: () => llamar<T.DescripcionInforme[]>("catalogo_informes"),
+  generar: (solicitud: T.SolicitudInforme) => llamar<T.Informe>("generar_informe", { solicitud }),
+  /** PDF o CSV según la extensión de `ruta`. */
+  exportar: (solicitud: T.SolicitudInforme, ruta: string) => llamar<void>("exportar_informe", { solicitud, ruta }),
+};
+
+export const correo = {
+  configuracion: () => llamar<T.ConfiguracionCorreo>("configuracion_correo"),
+  configurar: (configuracion: T.ConfiguracionCorreo) => llamar<T.ConfiguracionCorreo>("configurar_correo", { configuracion }),
+  /** Deja en la bandeja de salida el documento en PDF para su cliente (o para `para`). */
+  enviarDocumento: (id: number, para: string[] | null) => llamar<T.MensajeCorreo>("enviar_documento_correo", { id, para }),
+  redactar: (datos: T.DatosMensaje) => llamar<T.MensajeCorreo>("redactar_correo", { datos }),
+  mensajes: (filtro: T.EstadoMensaje | null) => llamar<T.MensajeCorreo[]>("mensajes_correo", { filtro }),
+  enviarPendientes: () => llamar<T.ResultadoEnvio>("enviar_pendientes_correo"),
+  borrar: (id: number) => llamar<void>("borrar_mensaje_correo", { id }),
+  plantilla: (tipo: TipoDocumento) => llamar<T.PlantillaCorreo>("plantilla_correo", { tipo }),
+  /** `null` vuelve a la plantilla incorporada. */
+  guardarPlantilla: (tipo: TipoDocumento, plantilla: T.PlantillaCorreo | null) =>
+    llamar<void>("guardar_plantilla_correo", { tipo, plantilla }),
+};
+
+export const verifactu = {
+  registros: (desde: Fecha | null, hasta: Fecha | null) =>
+    llamar<T.RegistroFacturacion[]>("registros_verifactu", { desde, hasta }),
+  /** Ids de los registros alterados (vacío = cadena íntegra). */
+  verificar: () => llamar<number[]>("verificar_verifactu"),
+  qr: (id: number) => llamar<T.QrVerifactu | null>("qr_verifactu", { id }),
+};

@@ -23,6 +23,7 @@
   import CampoNumero from "../componentes/CampoNumero.svelte";
   import Casilla from "../componentes/Casilla.svelte";
   import ChipEstado from "../componentes/ChipEstado.svelte";
+  import SalidaDocumento from "../salida/SalidaDocumento.svelte";
   import Confirmacion from "../componentes/Confirmacion.svelte";
   import Dialogo from "../componentes/DialogoAccion.svelte";
   import Icono from "../componentes/Icono.svelte";
@@ -78,6 +79,7 @@
   let conversion = $state<TipoDocumento | null>(null);
   let errorBorrado = $state<string | null>(null);
   let panel: HTMLDivElement;
+  let salidaAbierta = $state(false);
 
   const soloLectura = $derived(acciones?.bloqueo_modificar != null);
   const esNuevo = $derived(id === null);
@@ -353,7 +355,7 @@
   }
 
   function teclado(e: KeyboardEvent) {
-    if (e.defaultPrevented || dialogo || conversion || propuestaPendiente) return;
+    if (e.defaultPrevented || dialogo || conversion || propuestaPendiente || salidaAbierta) return;
     if (e.key === "Escape") {
       e.preventDefault();
       oncerrar(cambiosExternos);
@@ -810,6 +812,17 @@
           <Icono nombre="anular" /> Anular
         </button>
       {/if}
+    {/if}
+    {#if documento}
+      <SalidaDocumento
+        id={documento.id}
+        descripcion="{config.articulo} {config.singular} {numeroVisible(documento.serie, documento.ejercicio, documento.numero)}"
+        fiscal={(tipo === "factura" || tipo === "tique") && documento.estado !== "borrador"}
+        desactivado={dialogo !== null || conversion !== null || propuestaPendiente !== null}
+        idBase="editor-salida"
+        arriba
+        bind:abierto={salidaAbierta}
+      />
     {/if}
     <div class="ml-auto flex items-center gap-2">
       <button type="button" class="boton boton-secundario" onclick={() => oncerrar(cambiosExternos)}>

@@ -309,6 +309,18 @@ impl ServicioImpresion {
         Ok(self.repositorio.guardar_plantilla(tipo, contenido)?)
     }
 
+    /// PDF de prueba de una plantilla sin guardarla: con los datos del documento `id` (sin anotar
+    /// la impresión) o, si no se indica, con el documento de ejemplo del tipo.
+    pub fn vista_previa(&self, tipo: TipoDocumento, contenido: &str, id: Option<i64>) -> Result<Vec<u8>, ErrorApp> {
+        let datos = match id {
+            Some(id) => self.preparar(&self.documento(id)?, &[Ejemplar::Original])?,
+            None => DocumentoImprimible::ejemplo(tipo),
+        };
+        self.maquetador.documento(contenido, &datos).map_err(|e| ErrorApp::Validacion {
+            errores: vec![factora_core::validacion::ErrorCampo { campo: "plantilla", mensaje: e }],
+        })
+    }
+
     pub fn restablecer_plantilla(&self, tipo: TipoDocumento) -> Result<(), ErrorApp> {
         Ok(self.repositorio.borrar_plantilla(tipo)?)
     }
@@ -509,6 +521,17 @@ pub(crate) mod tests {
         assert!(app.impresion.documento_pdf(id, 1).unwrap().starts_with(b"m\xc3\xada:"));
         app.impresion.restablecer_plantilla(TipoDocumento::Factura).unwrap();
         assert_eq!(app.impresion.plantilla(TipoDocumento::Factura).unwrap(), "por defecto");
+    }
+
+    #[test]
+    fn vista_previa_sin_guardar_ni_anotar() {
+        let (app, id) = app_con_factura();
+        assert_eq!(app.impresion.vista_previa(TipoDocumento::Albaran, "prueba", None).unwrap(), b"prueba:ORIGINAL");
+        assert_eq!(app.impresion.vista_previa(TipoDocumento::Factura, "prueba", Some(id)).unwrap(), b"prueba:ORIGINAL");
+        assert_eq!(app.impresion.vista_previa(TipoDocumento::Factura, "prueba", Some(id)).unwrap(), b"prueba:ORIGINAL", "no cuenta como impresión");
+        assert_eq!(app.impresion.plantilla(TipoDocumento::Factura).unwrap(), "por defecto", "no se guarda");
+        assert!(matches!(app.impresion.vista_previa(TipoDocumento::Factura, "mal", None), Err(ErrorApp::Validacion { .. })));
+        assert!(matches!(app.impresion.vista_previa(TipoDocumento::Factura, "prueba", Some(999)), Err(ErrorApp::NoEncontrado { .. })));
     }
 
     #[test]

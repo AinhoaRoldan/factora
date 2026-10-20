@@ -25,14 +25,14 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 16 | Importar datos (desde FactuCont) | ⬜ |
 | 17 | Optimizar ficheros | ✅ |
 | 18 | Copias de seguridad y restauración | ✅ |
-| 19 | Seleccionar impresora / imprimir | ⬜ |
+| 19 | Seleccionar impresora / imprimir | ✅ |
 
 ## Editor de formatos e impresión
 | # | Función | Estado |
 |---|---|---|
-| 20 | Impresión de documentos (factura, albarán, presupuesto, pedido, tique) a PDF | 🟡 |
-| 21 | Formatos personalizables (plantillas) | 🟡 |
-| 22 | Original, copia y duplicado | 🟡 |
+| 20 | Impresión de documentos (factura, albarán, presupuesto, pedido, tique) a PDF | ✅ |
+| 21 | Formatos personalizables (plantillas) | ✅ |
+| 22 | Original, copia y duplicado | ✅ |
 | 23 | Impresión de recibos | ⬜ |
 
 ## Editar
@@ -66,7 +66,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 41 | Facturar ventas en mostrador | ✅ |
 | 42 | Facturar pedidos (a gasto) | ✅ |
 | 43 | Abonos de facturas (rectificativas) | ✅ |
-| 44 | Reimprimir documentos | 🟡 |
+| 44 | Reimprimir documentos | ✅ |
 
 ## Listados
 | # | Función | Estado |
@@ -74,29 +74,29 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 45 | Tarifa de precios | ⬜ |
 | 46 | Listado de existencias | ⬜ |
 | 47 | Inventario valorado | ⬜ |
-| 48 | Listado de documentos | 🟡 |
-| 49 | Ventas por forma de pago | 🟡 |
+| 48 | Listado de documentos | ✅ |
+| 49 | Ventas por forma de pago | ✅ |
 | 50 | Listado de clientes y proveedores | ⬜ |
-| 51 | Liquidación de agentes | 🟡 |
+| 51 | Liquidación de agentes | ✅ |
 | 52 | Liquidación de vendedores | ⬜ |
 | 53 | Recibos y remesas bancarias (SEPA) | ⬜ |
-| 54 | Plazos pagados o pendientes | 🟡 |
+| 54 | Plazos pagados o pendientes | ✅ |
 
 ## Estadística
 | # | Función | Estado |
 |---|---|---|
-| 55 | Consumo de artículos | 🟡 |
-| 56 | Consumo de clientes | 🟡 |
-| 57 | Consumidores de un artículo | 🟡 |
-| 58 | Cálculo del beneficio | 🟡 |
-| 59 | Consultar Veri*factu (registros locales) | 🟡 |
+| 55 | Consumo de artículos | ✅ |
+| 56 | Consumo de clientes | ✅ |
+| 57 | Consumidores de un artículo | ✅ |
+| 58 | Cálculo del beneficio | ✅ |
+| 59 | Consultar Veri*factu (registros locales) | ✅ |
 
 ## Correo-e
 | # | Función | Estado |
 |---|---|---|
-| 60 | Enviar documentos por correo | 🟡 |
-| 61 | Administrador de correo y mensajes pendientes | 🟡 |
-| 62 | Configurar envío y correspondencia de formatos | 🟡 |
+| 60 | Enviar documentos por correo | ✅ |
+| 61 | Administrador de correo y mensajes pendientes | ✅ |
+| 62 | Configurar envío y correspondencia de formatos | ✅ |
 
 ## Otros
 | # | Función | Estado |
@@ -123,8 +123,19 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Veri*factu y fiscal (sin envío)
 | # | Función | Estado |
 |---|---|---|
-| 73 | Registro de facturación encadenado (huella SHA-256) y QR | 🟡 |
+| 73 | Registro de facturación encadenado (huella SHA-256) y QR | ✅ |
 | 74 | Certificados y envío a la AEAT | ➖ |
+
+Fila 19 (diferencia intencionada): no se elige impresora dentro de Factora. Imprimir (Ctrl+P en
+documentos y mostrador) genera el PDF y lo abre con el visor de PDF del sistema, que ofrece su diálogo
+de impresión con todas las impresoras instaladas; así no hay que mantener controladores ni colas de
+impresión propias y el resultado es idéntico en pantalla, en papel y por correo. Original, copia y
+duplicado (fila 22) los decide el backend según las impresiones anteriores; «Reimprimir» (fila 44) saca
+un ejemplar al momento (Ctrl+Mayús+P). Formatos (fila 21): pantalla «Editor de formatos» con la
+plantilla Typst de cada tipo, vista previa sin guardar con un documento real o de ejemplo, guardar
+validado y restablecer. Listados y Estadística (48-58) se construyen con el catálogo de informes y se
+exportan a PDF o CSV; Correo (60-62) tiene bandeja, mensajes libres, configuración SMTP/carpeta,
+firma y plantillas por tipo; Veri*factu (59, 73) muestra los registros, verifica la cadena y el QR.
 
 Fila 38: cálculo, MCP e interfaz hechos; falta el fichero con el diseño de registro de la AEAT (y el PDF de libros
 y modelos, del módulo de impresión).

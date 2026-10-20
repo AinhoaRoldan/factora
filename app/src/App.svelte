@@ -20,6 +20,10 @@
   import { calculadora } from "./lib/calculadora/calculadora.svelte";
   import { navegacion } from "./lib/navegacion.svelte";
   import { sesion } from "./lib/sesion.svelte";
+  import PantallaInformes from "./lib/informes/PantallaInformes.svelte";
+  import PantallaCorreo from "./lib/correo/PantallaCorreo.svelte";
+  import PantallaVerifactu from "./lib/verifactu/PantallaVerifactu.svelte";
+  import PantallaFormatos from "./lib/formatos/PantallaFormatos.svelte";
 
   onMount(() => sesion.cargar());
 
@@ -69,6 +73,14 @@
           <PantallaUtilidades />
         {:else if ruta === "configuracion"}
           <PantallaConfiguracion />
+        {:else if ruta === "listados" || ruta === "estadistica"}
+          <PantallaInformes menu={ruta} />
+        {:else if ruta === "correo"}
+          <PantallaCorreo />
+        {:else if ruta === "verifactu"}
+          <PantallaVerifactu />
+        {:else if ruta === "formatos"}
+          <PantallaFormatos />
         {:else}
           <PantallaClientes />
         {/if}

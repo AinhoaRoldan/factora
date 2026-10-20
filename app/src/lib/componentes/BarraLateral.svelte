@@ -23,11 +23,15 @@
     { id: "mostrador", nombre: "Mostrador", icono: "mostrador", disponible: true },
     { id: "gastos", nombre: "Gastos", icono: "gastos", disponible: true },
     { id: "pedidos", nombre: "Pedidos a proveedor", icono: "pedidos", disponible: true },
-    { id: "informes", nombre: "Informes", icono: "informes", disponible: false },
     { id: "contabilidad", nombre: "Contabilidad", icono: "contabilidad", disponible: true },
     { id: "bancos", nombre: "Bancos", icono: "bancos", disponible: true },
     { id: "utilidades", nombre: "Utilidades", icono: "utilidades", disponible: true },
     { id: "configuracion", nombre: "Configuración", icono: "configuracion", disponible: true },
+    { id: "listados", nombre: "Listados", icono: "informes", disponible: true },
+    { id: "estadistica", nombre: "Estadística", icono: "estadistica", disponible: true },
+    { id: "correo", nombre: "Correo", icono: "correo", disponible: true },
+    { id: "verifactu", nombre: "Veri*factu", icono: "verifactu", disponible: true },
+    { id: "formatos", nombre: "Editor de formatos", icono: "formatos", disponible: true },
   ];
 
   const temas: { valor: PreferenciaTema; nombre: string; icono: NombreIcono }[] = [

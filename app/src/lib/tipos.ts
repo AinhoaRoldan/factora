@@ -1032,3 +1032,114 @@ export function datosDocumentoVacios(tipo: TipoDocumento, fecha: string): DatosD
     recibido: false,
   };
 }
+
+// --- Salida: informes, correo y Veri*factu ---
+
+/** `factora_app::informes::TipoParametro`. */
+export type TipoParametroInforme = "fecha" | "texto" | "tipo_documento" | "booleano" | "cliente" | "articulo";
+
+export interface ParametroInforme {
+  nombre: string;
+  etiqueta: string;
+  tipo: TipoParametroInforme;
+  obligatorio: boolean;
+}
+
+export type MenuInforme = "listados" | "estadistica";
+
+export interface DescripcionInforme {
+  informe: string;
+  nombre: string;
+  menu: MenuInforme;
+  parametros: ParametroInforme[];
+}
+
+/** `factora_app::SolicitudInforme`: `informe` y los parámetros por su nombre. */
+export type SolicitudInforme = { informe: string } & Record<string, string | number | boolean | null>;
+
+export interface ColumnaInforme {
+  titulo: string;
+  numerica: boolean;
+}
+
+/** `factora_core::informes::Informe`: tabla ya formateada. */
+export interface Informe {
+  titulo: string;
+  subtitulo: string;
+  columnas: ColumnaInforme[];
+  filas: string[][];
+  totales: string[] | null;
+}
+
+export type ModoEnvio = "smtp" | "carpeta";
+export type SeguridadCorreo = "start_tls" | "tls" | "ninguna";
+
+export interface ConfiguracionCorreo {
+  modo: ModoEnvio;
+  servidor: string;
+  puerto: number;
+  seguridad: SeguridadCorreo;
+  usuario: string;
+  contrasena: string;
+  remitente_nombre: string;
+  remitente_email: string;
+  carpeta: string;
+  firma: string;
+}
+
+export type EstadoMensaje = "pendiente" | "enviado" | "error";
+
+export interface AdjuntoCorreo {
+  nombre: string;
+  tipo_mime: string;
+  tamano: number;
+}
+
+export interface DatosMensaje {
+  para: string[];
+  cc: string[];
+  asunto: string;
+  cuerpo: string;
+}
+
+export interface MensajeCorreo extends DatosMensaje {
+  id: number;
+  adjuntos: AdjuntoCorreo[];
+  estado: EstadoMensaje;
+  error: string;
+  documento_id: number | null;
+  creado: string;
+  enviado: string | null;
+}
+
+export interface ResultadoEnvio {
+  enviados: number;
+  fallidos: number[];
+}
+
+export interface PlantillaCorreo {
+  asunto: string;
+  cuerpo: string;
+}
+
+export type TipoRegistroVerifactu = "alta" | "anulacion";
+
+export interface RegistroFacturacion {
+  id: number;
+  documento_id: number;
+  tipo: TipoRegistroVerifactu;
+  nif_emisor: string;
+  num_serie: string;
+  fecha_expedicion: string;
+  tipo_factura: string | null;
+  cuota_total: string;
+  importe_total: string;
+  huella_anterior: string;
+  huella: string;
+  fecha_hora: string;
+}
+
+export interface QrVerifactu {
+  url: string;
+  svg: string;
+}

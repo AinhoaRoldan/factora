@@ -49,14 +49,51 @@ pub fn pdf(plantilla: &str, datos: serde_json::Value) -> Result<Vec<u8>, String>
     let motor = TypstEngine::builder().main_file(plantilla).fonts(FUENTES).build();
     let mut entradas = Dict::new();
     entradas.insert("datos".into(), valor(datos));
-    let documento: PagedDocument = motor.compile_with_input(entradas).output.map_err(|e| format!("{e:?}"))?;
+    let documento: PagedDocument = motor.compile_with_input(entradas).output.map_err(|e| explicar(plantilla, &e))?;
     typst_pdf::pdf(&documento, &Default::default()).map_err(|errores| {
         errores.iter().map(|e| e.message.to_string()).collect::<Vec<_>>().join("; ")
     })
 }
 
+/// Errores de compilación legibles para quien edita la plantilla: «línea N: mensaje (pista: …)».
+fn explicar(plantilla: &str, error: &typst_as_lib::TypstAsLibError) -> String {
+    use typst::diag::Severity;
+    let typst_as_lib::TypstAsLibError::TypstSource(diagnosticos) = error else { return error.to_string() };
+    let explicados: Vec<String> = diagnosticos
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(|d| {
+            let mut texto = match linea(plantilla, d.span) {
+                Some(n) => format!("línea {n}: {}", d.message),
+                None => d.message.to_string(),
+            };
+            for pista in &d.hints {
+                texto.push_str(&format!(" (pista: {})", pista.v));
+            }
+            texto
+        })
+        .collect();
+    if explicados.is_empty() { error.to_string() } else { explicados.join("\n") }
+}
+
+/// Línea (desde 1) de la plantilla a la que apunta un diagnóstico.
+fn linea(plantilla: &str, span: typst::syntax::DiagSpan) -> Option<usize> {
+    use typst::syntax::{DiagSpanKind, Source};
+    let fuente = |id| Source::new(id, plantilla.to_string());
+    let (fuente, inicio) = match span.get() {
+        DiagSpanKind::Number { id, num, sub_range } => {
+            let fuente = fuente(id);
+            let inicio = fuente.range(num, sub_range)?.start;
+            (fuente, inicio)
+        }
+        DiagSpanKind::Range { id, range } => (fuente(id), range.start),
+        DiagSpanKind::Detached => return None,
+    };
+    fuente.lines().byte_to_line(inicio).map(|l| l + 1)
+}
+
 /// Código QR en SVG (nivel de corrección M, como pide la AEAT).
-fn qr_svg(texto: &str) -> Result<String, String> {
+pub fn qr_svg(texto: &str) -> Result<String, String> {
     let codigo = qrcode::QrCode::with_error_correction_level(texto, qrcode::EcLevel::M).map_err(|e| e.to_string())?;
     Ok(codigo.render::<qrcode::render::svg::Color<'_>>().quiet_zone(true).build())
 }
@@ -122,5 +159,8 @@ mod tests {
         let datos = DocumentoImprimible::ejemplo(TipoDocumento::Factura);
         let error = MaquetadorTypst.documento("#let x = (", &datos).unwrap_err();
         assert!(!error.is_empty());
+        let error = MaquetadorTypst.documento("= Título\n\n#nofunciona()", &datos).unwrap_err();
+        assert!(error.starts_with("línea 3: "), "{error}");
+        assert!(!error.contains("SourceDiagnostic"), "{error}");
     }
 }

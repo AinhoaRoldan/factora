@@ -11,7 +11,14 @@
     accion: () => void;
   }
 
-  let { id, etiqueta, icono, opciones, atajo }: { id: string; etiqueta: string; icono?: NombreIcono; opciones: Opcion[]; atajo?: string } = $props();
+  let {
+    id,
+    etiqueta,
+    icono,
+    opciones,
+    atajo,
+    arriba = false,
+  }: { id: string; etiqueta: string; icono?: NombreIcono; opciones: Opcion[]; atajo?: string; /** Despliega hacia arriba (botones al pie). */ arriba?: boolean } = $props();
 
   let abierto = $state(false);
   let activo = $state(0);
@@ -105,7 +112,10 @@
       tabindex="-1"
       aria-activedescendant="{id}-opcion-{activo}"
       onkeydown={alPulsarMenu}
-      class="absolute right-0 z-30 mt-1 w-72 rounded-md border border-borde bg-superficie p-1 shadow-panel focus:outline-none"
+      class:bottom-full={arriba}
+      class:mb-1={arriba}
+      class:mt-1={!arriba}
+      class="absolute right-0 z-30 w-72 rounded-md border border-borde bg-superficie p-1 shadow-panel focus:outline-none"
     >
       {#each opciones as opcion, i (opcion.etiqueta)}
         <!-- El teclado lo gestiona el menú mediante aria-activedescendant. -->

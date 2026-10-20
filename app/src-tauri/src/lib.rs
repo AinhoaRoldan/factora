@@ -169,6 +169,9 @@ pub fn run() {
             documentos::siguiente_numero_documento,
             documentos::acciones_documento,
             documentos::facturar_documentos,
+            impresion::vista_previa_plantilla,
+            impresion::abrir_fichero,
+            verifactu::qr_verifactu,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

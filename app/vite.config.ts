@@ -20,5 +20,8 @@ export default defineConfig({
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari15",
     minify: !process.env.TAURI_ENV_DEBUG,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
+    // Aplicación de escritorio: el paquete se carga del disco, no por red, así que un único
+    // fichero grande no penaliza (el aviso de 500 kB está pensado para la web).
+    chunkSizeWarningLimit: 2000,
   },
 });

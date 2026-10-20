@@ -1,0 +1,290 @@
+<script lang="ts">
+  import { onMount, tick } from "svelte";
+  import * as api from "../api";
+  import { avisos } from "../avisos.svelte";
+  import { mensajeError } from "../errores";
+  import { fechaHora } from "../formato";
+  import { formatearFecha, formatearImporte } from "../numeros";
+  import type { QrVerifactu, RegistroFacturacion } from "../tipos";
+  import BarraAtajos from "../componentes/BarraAtajos.svelte";
+  import CampoFecha from "../componentes/CampoFechaCalendario.svelte";
+  import Icono from "../componentes/Icono.svelte";
+  import DialogoQr from "../salida/DialogoQr.svelte";
+
+  // Registros de facturación Veri*factu guardados en local (sin envío a la AEAT): la cadena de
+  // altas y anulaciones con su huella, la verificación de la cadena y el QR de cada factura.
+
+  let desde = $state<string | null>(null);
+  let hasta = $state<string | null>(null);
+  let registros = $state<RegistroFacturacion[]>([]);
+  let seleccionado = $state<number | null>(null);
+  let cargando = $state(true);
+  let error = $state<string | null>(null);
+  /** `null` = sin verificar; lista vacía = cadena íntegra. */
+  let alterados = $state<number[] | null>(null);
+  let verificando = $state(false);
+  let qr = $state<QrVerifactu | null>(null);
+  let tabla = $state<HTMLTableElement>();
+
+  const indice = $derived(registros.findIndex((r) => r.id === seleccionado));
+  const actual = $derived(indice >= 0 ? registros[indice] : null);
+
+  onMount(async () => {
+    await cargar();
+    tabla?.focus();
+  });
+
+  async function cargar() {
+    try {
+      registros = await api.verifactu.registros(desde, hasta);
+      error = null;
+      if (!registros.some((r) => r.id === seleccionado)) seleccionado = registros[registros.length - 1]?.id ?? null;
+      await tick();
+      if (seleccionado !== null) document.getElementById(`registro-${seleccionado}`)?.scrollIntoView({ block: "nearest" });
+    } catch (e) {
+      error = mensajeError(e);
+    } finally {
+      cargando = false;
+    }
+  }
+
+  async function verificar() {
+    if (verificando) return;
+    verificando = true;
+    try {
+      alterados = await api.verifactu.verificar();
+      error = null;
+    } catch (e) {
+      error = mensajeError(e);
+    } finally {
+      verificando = false;
+    }
+  }
+
+  async function verQr() {
+    if (!actual) return;
+    try {
+      qr = await api.verifactu.qr(actual.documento_id);
+      if (!qr) avisos.avisar("Esta factura no tiene registro de alta");
+    } catch (e) {
+      error = mensajeError(e);
+    }
+  }
+
+  /** Huella abreviada: 10 primeros y 6 últimos caracteres. */
+  function abreviar(huella: string): string {
+    return huella.length > 20 ? `${huella.slice(0, 10)}…${huella.slice(-6)}` : huella;
+  }
+
+  function seleccionar(i: number) {
+    if (registros.length === 0) return;
+    seleccionado = registros[Math.max(0, Math.min(registros.length - 1, i))].id;
+    tick().then(() => document.getElementById(`registro-${seleccionado}`)?.scrollIntoView({ block: "nearest" }));
+  }
+
+  function teclado(e: KeyboardEvent) {
+    if (qr || e.defaultPrevented) return;
+    if (e.key === "F5") {
+      e.preventDefault();
+      verificar();
+      return;
+    }
+    if (e.target !== tabla) return;
+    if (e.key === "ArrowDown") seleccionar(indice + 1);
+    else if (e.key === "ArrowUp") seleccionar(indice - 1);
+    else if (e.key === "Home") seleccionar(0);
+    else if (e.key === "End") seleccionar(registros.length - 1);
+    else if (e.key === "Enter") verQr();
+    else return;
+    e.preventDefault();
+  }
+</script>
+
+<svelte:window onkeydown={teclado} />
+
+<div class="flex min-h-0 flex-1 flex-col gap-3 px-6 pt-5 pb-4">
+  <header class="flex items-center gap-3">
+    <h1 class="text-xl font-semibold tracking-tight">Veri*factu</h1>
+    <span class="text-[12px] text-texto-2">Registros de facturación locales (sin envío a la AEAT)</span>
+    <div class="ml-auto flex items-center gap-2">
+      <button type="button" class="boton boton-secundario" disabled={!actual || actual.tipo !== "alta"} title="Ver el QR (Intro)" onclick={verQr}>
+        <Icono nombre="qr" /> Ver QR
+      </button>
+      <button type="button" class="boton boton-primario" disabled={verificando} title="Verificar la cadena (F5)" onclick={verificar}>
+        <Icono nombre="verifactu" /> {verificando ? "Verificando…" : "Verificar cadena"}
+      </button>
+    </div>
+  </header>
+
+  <div class="flex flex-wrap items-center gap-2">
+    <CampoFecha id="verifactu-desde" etiqueta="Desde" clase="w-36" bind:valor={desde} opcional oncambio={() => cargar()} />
+    <span class="text-texto-2">–</span>
+    <CampoFecha id="verifactu-hasta" etiqueta="Hasta" clase="w-36" bind:valor={hasta} opcional oncambio={() => cargar()} />
+    <p class="ml-auto text-[12px] text-texto-2" role="status" aria-live="polite">
+      {#if !cargando}{registros.length} {registros.length === 1 ? "registro" : "registros"}{/if}
+    </p>
+  </div>
+
+  {#if alterados !== null}
+    <div
+      role="status"
+      class={[
+        "flex items-center gap-2 rounded-md border px-4 py-2 text-[13px]",
+        alterados.length === 0 ? "border-estado-cobrada/40 bg-estado-cobrada/10 text-estado-cobrada" : "border-peligro/40 bg-peligro-suave text-peligro",
+      ]}
+    >
+      <Icono nombre={alterados.length === 0 ? "hecho" : "alerta"} />
+      {#if alterados.length === 0}
+        Cadena íntegra: las huellas de todos los registros cuadran y están bien encadenadas.
+      {:else}
+        {alterados.length === 1 ? "Hay 1 registro alterado" : `Hay ${alterados.length} registros alterados`} (marcados en rojo): su huella o su encadenamiento no cuadran.
+      {/if}
+    </div>
+  {/if}
+  {#if error}
+    <div role="alert" class="flex items-center gap-2 rounded-md border border-peligro/40 bg-peligro-suave px-4 py-2 text-[13px] text-peligro">
+      <Icono nombre="alerta" />
+      {error}
+    </div>
+  {/if}
+
+  <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie">
+    <div class="min-h-0 flex-1 overflow-auto">
+      <table
+        bind:this={tabla}
+        role="grid"
+        aria-label="Registros de facturación"
+        aria-activedescendant={seleccionado !== null ? `registro-${seleccionado}` : undefined}
+        tabindex="0"
+        class="tabla w-full table-fixed border-separate border-spacing-0 text-[13px]"
+      >
+        <colgroup><col class="w-16" /><col class="w-28" /><col class="w-32" /><col class="w-16" /><col class="w-28" /><col class="w-28" /><col /><col class="w-40" /></colgroup>
+        <thead>
+          <tr>
+            <th scope="col">Nº</th>
+            <th scope="col">Registro</th>
+            <th scope="col">Factura</th>
+            <th scope="col">Tipo</th>
+            <th scope="col">Expedición</th>
+            <th scope="col" class="derecha">Importe</th>
+            <th scope="col">Huella</th>
+            <th scope="col">Registrado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each registros as r (r.id)}
+            <tr id="registro-{r.id}" aria-selected={r.id === seleccionado} class:alterado={alterados?.includes(r.id)} onclick={() => (seleccionado = r.id)} ondblclick={verQr}>
+              <td class="tabular-nums text-texto-2">{r.id}</td>
+              <td>
+                <span class={["etiqueta", r.tipo === "alta" ? "alta" : "anulacion"]}>{r.tipo === "alta" ? "Alta" : "Anulación"}</span>
+              </td>
+              <td class="font-medium tabular-nums">{r.num_serie}</td>
+              <td class="text-texto-2">{r.tipo_factura ?? ""}</td>
+              <td class="tabular-nums">{formatearFecha(r.fecha_expedicion)}</td>
+              <td class="derecha tabular-nums">{r.tipo === "alta" ? formatearImporte(r.importe_total) : ""}</td>
+              <td class="font-mono text-[12px]" title={r.huella}>{abreviar(r.huella)}</td>
+              <td class="tabular-nums text-texto-2">{fechaHora(r.fecha_hora)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+      {#if !cargando && registros.length === 0}
+        <div class="flex flex-col items-center px-6 py-16 text-center text-texto-2">
+          <Icono nombre="verifactu" tamano={22} />
+          <p class="mt-2 font-medium text-texto">No hay registros en este periodo</p>
+          <p class="mt-1 text-[13px]">Cada factura o tique emitido genera un registro de alta, y cada anulación uno de anulación.</p>
+        </div>
+      {/if}
+    </div>
+    {#if actual}
+      <dl class="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 border-t border-borde bg-fondo/60 px-4 py-2.5 text-[12px]">
+        <dt class="text-texto-2">Huella</dt>
+        <dd><input class="detalle-huella" readonly value={actual.huella} aria-label="Huella" /></dd>
+        <dt class="text-texto-2">Huella anterior</dt>
+        <dd><input class="detalle-huella" readonly value={actual.huella_anterior || "(primer registro)"} aria-label="Huella anterior" /></dd>
+        <dt class="text-texto-2">Emisor · cuota</dt>
+        <dd class="tabular-nums">{actual.nif_emisor} · cuota {formatearImporte(actual.cuota_total)}</dd>
+      </dl>
+    {/if}
+  </div>
+</div>
+
+<BarraAtajos
+  atajos={[
+    { teclas: ["↑", "↓"], accion: "Moverse" },
+    { teclas: ["Intro"], accion: "Ver QR" },
+    { teclas: ["F5"], accion: "Verificar cadena" },
+  ]}
+/>
+
+{#if qr && actual}
+  <DialogoQr {qr} descripcion="la factura {actual.num_serie}" oncerrar={() => { qr = null; tabla?.focus(); }} />
+{/if}
+
+<style>
+  .tabla th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    background: var(--superficie);
+    border-bottom: 1px solid var(--borde);
+    color: var(--texto-secundario);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-align: left;
+    text-transform: uppercase;
+  }
+  .tabla td {
+    height: 2.25rem;
+    padding: 0 0.75rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--borde) 70%, transparent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tabla .derecha {
+    text-align: right;
+  }
+  .tabla tbody tr[aria-selected="true"] td {
+    background: var(--acento-suave);
+  }
+  .tabla:focus {
+    outline: none;
+  }
+  .tabla:focus tbody tr[aria-selected="true"] td:first-child {
+    box-shadow: inset 3px 0 0 var(--acento);
+  }
+  tr.alterado td {
+    color: var(--peligro);
+    background: var(--peligro-suave);
+  }
+  .etiqueta {
+    display: inline-flex;
+    height: 1.375rem;
+    align-items: center;
+    padding: 0 0.5rem;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .alta {
+    background: color-mix(in srgb, var(--estado-emitida) 13%, transparent);
+    color: var(--estado-emitida);
+  }
+  .anulacion {
+    background: color-mix(in srgb, var(--estado-rectificada) 13%, transparent);
+    color: var(--estado-rectificada);
+  }
+  .detalle-huella {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--texto);
+    font-family: ui-monospace, "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    outline: none;
+  }
+</style>
