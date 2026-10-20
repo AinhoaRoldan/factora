@@ -79,3 +79,6 @@ Programa de facturación y gestión para pymes y autónomos (España), multiplat
 - `tools/dbf_schema.py` — vuelca el esquema de ficheros DBF de FactuCont.
 - `tools/chm_extract/` — extractor de CHM en Rust.
 - `tools/factucont.sh` — lanza la demo en Wine.
+- `tools/ayuda_a_texto.py` — convierte la ayuda extraída en un .txt por menú (`re/ayuda_txt/`, fuera de git).
+
+Checklist de tareas: [TAREAS.md](TAREAS.md). Icono: `assets/icon.svg`.
