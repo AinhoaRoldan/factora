@@ -126,6 +126,45 @@
     font-feature-settings: "cv11", "tnum" 0;
   }
 
+  /* Aplicación de escritorio, no página web: solo se selecciona texto en los campos editables. */
+  body {
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+  input,
+  textarea,
+  [contenteditable="true"],
+  .seleccionable {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  img,
+  svg,
+  a {
+    -webkit-user-drag: none;
+  }
+
+  /* Barras de desplazamiento finas con los colores del tema (WebKitGTK pinta las del sistema). */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--texto-secundario) 35%, transparent) padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: color-mix(in srgb, var(--texto-secundario) 60%, transparent);
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
   :focus-visible {
     outline: 2px solid var(--acento);
     outline-offset: 2px;
@@ -163,14 +202,41 @@
   .entrada[aria-invalid="true"]:focus-visible {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--peligro) 25%, transparent);
   }
-  select.entrada {
+  /* Casilla propia: la nativa de WebKitGTK no sigue el tema. */
+  .casilla {
     appearance: none;
-    padding-right: 2rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a918d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    background-position: right 0.5rem center;
-    background-repeat: no-repeat;
-    background-size: 1rem;
+    display: inline-grid;
+    place-content: center;
+    width: 1rem;
+    height: 1rem;
+    border: 1px solid color-mix(in srgb, var(--texto-secundario) 55%, var(--borde));
+    border-radius: 0.25rem;
+    background: var(--superficie);
+    transition: background-color 0.1s, border-color 0.1s;
   }
+  .casilla::before {
+    content: "";
+    width: 0.625rem;
+    height: 0.625rem;
+    background: var(--sobre-acento);
+    clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+    transform: scale(0);
+    transition: transform 0.08s;
+  }
+  .casilla:checked {
+    border-color: var(--acento);
+    background: var(--acento);
+  }
+  .casilla:checked::before {
+    transform: scale(1);
+  }
+  .casilla:hover:not(:checked) {
+    border-color: var(--texto-secundario);
+  }
+  .casilla[aria-invalid="true"] {
+    border-color: var(--peligro);
+  }
+
   textarea.entrada {
     height: auto;
     padding: 0.5rem 0.625rem;

@@ -8,6 +8,9 @@
   import Campo from "../componentes/Campo.svelte";
   import Casilla from "../componentes/Casilla.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import Selector from "../componentes/Selector.svelte";
+
+  const TARIFAS = [1, 2, 3].map((n) => ({ valor: n, etiqueta: `Tarifa ${n}` }));
 
   /** `id` nulo = alta de un cliente nuevo. */
   let {
@@ -55,6 +58,10 @@
     if (errores[campo]) delete errores[campo];
   }
 
+  function esCampoDeDatos(elemento: Element) {
+    return ["INPUT", "TEXTAREA"].includes(elemento.tagName) || elemento.getAttribute("role") === "combobox";
+  }
+
   function aria(campo: CampoCliente, conAyuda = false) {
     return {
       "aria-invalid": errores[campo] ? ("true" as const) : undefined,
@@ -98,6 +105,7 @@
   }
 
   function teclado(e: KeyboardEvent) {
+    if (e.defaultPrevented) return;
     if (e.key === "Escape") {
       e.preventDefault();
       oncerrar();
@@ -106,9 +114,9 @@
       guardar();
     } else if (e.key === "Enter" && !e.shiftKey && !e.altKey && e.target instanceof HTMLElement) {
       // Como en FactuCont, Intro pasa al campo siguiente.
-      if (!["INPUT", "SELECT"].includes(e.target.tagName)) return;
+      if (!esCampoDeDatos(e.target) || e.target.tagName === "TEXTAREA") return;
       e.preventDefault();
-      const campos = enfocables(formulario).filter((c) => ["INPUT", "SELECT", "TEXTAREA"].includes(c.tagName));
+      const campos = enfocables(formulario).filter(esCampoDeDatos);
       campos[campos.indexOf(e.target) + 1]?.focus();
     }
   }
@@ -310,17 +318,14 @@
         <legend>Condiciones</legend>
         <div class="grid grid-cols-6 gap-x-3 gap-y-3">
           <Campo id="cliente-tarifa" etiqueta="Tarifa" error={errores.tarifa} clase="col-span-2">
-            <select
+            <Selector
               id="cliente-tarifa"
-              class="entrada"
-              bind:value={datos.tarifa}
-              onchange={() => limpiar("tarifa")}
-              {...aria("tarifa")}
-            >
-              <option value={1}>Tarifa 1</option>
-              <option value={2}>Tarifa 2</option>
-              <option value={3}>Tarifa 3</option>
-            </select>
+              opciones={TARIFAS}
+              bind:valor={datos.tarifa}
+              invalido={Boolean(errores.tarifa)}
+              describedby={aria("tarifa")["aria-describedby"]}
+              oncambio={() => limpiar("tarifa")}
+            />
           </Campo>
           <div class="col-span-4 flex flex-col gap-2.5 pt-1">
             <Casilla

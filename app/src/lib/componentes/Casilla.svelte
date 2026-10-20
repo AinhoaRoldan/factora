@@ -26,7 +26,7 @@
     onchange={oncambio}
     aria-invalid={error ? "true" : undefined}
     aria-describedby={error || descripcion ? `${id}-mensaje` : undefined}
-    class="mt-0.5 size-4 shrink-0 accent-acento"
+    class="casilla mt-0.5 shrink-0"
   />
   <div class="min-w-0">
     <label for={id} class="text-[13px] font-medium">{etiqueta}</label>

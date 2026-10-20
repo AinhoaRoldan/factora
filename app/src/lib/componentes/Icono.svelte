@@ -26,6 +26,7 @@
     cerrar: '<path d="M6 6l12 12M18 6 6 18"/>',
     alerta: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/>',
     hecho: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+    desplegar: '<path d="m6 9 6 6 6-6"/>',
   } as const;
 
   export type NombreIcono = keyof typeof TRAZOS;
