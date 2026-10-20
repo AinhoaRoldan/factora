@@ -2,6 +2,7 @@
   import Icono, { type NombreIcono } from "./Icono.svelte";
   import { tema, type PreferenciaTema } from "../tema.svelte";
   import { calculadora } from "../calculadora/calculadora.svelte";
+  import { sesion } from "../sesion.svelte";
 
   interface Modulo {
     id: string;
@@ -16,10 +17,12 @@
     { id: "proveedores", nombre: "Proveedores", icono: "proveedores", disponible: true },
     { id: "agentes", nombre: "Agentes", icono: "agentes", disponible: true },
     { id: "listas", nombre: "Listas", icono: "listas", disponible: true },
-    { id: "presupuestos", nombre: "Presupuestos", icono: "presupuestos", disponible: false },
-    { id: "albaranes", nombre: "Albaranes", icono: "albaranes", disponible: false },
-    { id: "facturas", nombre: "Facturas", icono: "facturas", disponible: false },
-    { id: "gastos", nombre: "Gastos", icono: "gastos", disponible: false },
+    { id: "presupuestos", nombre: "Presupuestos", icono: "presupuestos", disponible: true },
+    { id: "albaranes", nombre: "Albaranes", icono: "albaranes", disponible: true },
+    { id: "facturas", nombre: "Facturas", icono: "facturas", disponible: true },
+    { id: "mostrador", nombre: "Mostrador", icono: "mostrador", disponible: true },
+    { id: "gastos", nombre: "Gastos", icono: "gastos", disponible: true },
+    { id: "pedidos", nombre: "Pedidos a proveedor", icono: "pedidos", disponible: true },
     { id: "informes", nombre: "Informes", icono: "informes", disponible: false },
     { id: "contabilidad", nombre: "Contabilidad", icono: "contabilidad", disponible: true },
     { id: "bancos", nombre: "Bancos", icono: "bancos", disponible: true },
@@ -41,6 +44,24 @@
     <img src="/icon.svg" alt="" width="28" height="28" />
     <span class="text-[15px] font-semibold tracking-tight">Factora</span>
   </div>
+
+  {#if sesion.empresa}
+    <div class="mx-2 mb-1 flex items-center gap-2 rounded-md border border-borde bg-fondo px-2.5 py-2">
+      <a href="#empresa" class="min-w-0 flex-1" title="Datos de la empresa" aria-current={activo === "empresa" ? "page" : undefined}>
+        <span class="block truncate text-[13px] font-semibold">{sesion.empresa.nombre}</span>
+        <span class="block text-[11px] text-texto-2 tabular-nums">{sesion.empresa.codigo} · Ejercicio {sesion.empresa.ejercicio}</span>
+      </a>
+      <button
+        type="button"
+        class="grid size-7 shrink-0 place-items-center rounded text-texto-2 hover:bg-superficie hover:text-texto"
+        title="Cambiar de empresa"
+        aria-label="Cambiar de empresa"
+        onclick={() => sesion.cerrar()}
+      >
+        <Icono nombre="cambiar" tamano={15} />
+      </button>
+    </div>
+  {/if}
 
   <nav aria-label="Módulos" class="flex-1 overflow-y-auto px-2 py-2">
     <ul class="flex flex-col gap-0.5">
@@ -74,6 +95,19 @@
     </ul>
   </nav>
 
+  <div class="border-t border-borde px-2 pt-2">
+    <a
+      href="#empresa"
+      aria-current={activo === "empresa" ? "page" : undefined}
+      class={[
+        "flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium",
+        activo === "empresa" ? "bg-acento-suave text-texto" : "text-texto-2 hover:bg-fondo hover:text-texto",
+      ]}
+    >
+      <Icono nombre="empresa" clase={activo === "empresa" ? "text-acento" : ""} />
+      Datos de la empresa
+    </a>
+  </div>
   <div class="px-2 pb-2">
     <button
       type="button"

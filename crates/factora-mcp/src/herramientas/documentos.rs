@@ -1,5 +1,5 @@
 use factora_app::{OpcionesConversion, PropuestaTercero};
-use factora_core::documento::{DatosDocumento, Documento, FiltroDocumentos, Linea, ResumenDocumento, TipoDocumento};
+use factora_core::documento::{Acciones, DatosDocumento, Documento, FiltroDocumentos, Linea, ResumenDocumento, TipoDocumento};
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
@@ -89,7 +89,8 @@ pub struct PorCliente {
 #[tool_router(router = r_documentos, vis = "pub(crate)")]
 impl ServidorFactora {
     #[tool(description = "Lista documentos (presupuesto, albaran, factura, tique, gasto, pedido_proveedor) con filtros \
-        por tipo, serie, ejercicio, tercero, fechas, estado, texto, pendientes de cobro o sin convertir.")]
+        por tipo, serie, ejercicio, tercero, fechas, estado, texto, pendientes de cobro, vencidos o sin convertir. \
+        Cada resumen lleva su `situacion` a fecha de hoy (borrador, emitido, pendiente, vencido, cobrado, anulado, rectificado).")]
     fn documentos_listar(&self, Parameters(filtro): Parameters<FiltroDocumentos>) -> Resultado<Listado<ResumenDocumento>> {
         self.app()?.documentos.listar(&filtro).map(|d| Json(d.into())).map_err(error)
     }
@@ -129,6 +130,18 @@ impl ServidorFactora {
         pedido a proveedor a gasto. Las líneas copiadas no vuelven a mover existencias si el origen ya lo hizo.")]
     fn documentos_convertir(&self, Parameters(p): Parameters<Conversion>) -> Resultado<Documento> {
         self.app()?.documentos.convertir(&p.ids, p.destino, p.opciones).map(Json).map_err(error)
+    }
+
+    #[tool(description = "Operaciones → Facturar albaranes / presupuestos / tiques / pedidos: convierte los documentos \
+        elegidos generando uno por cliente o proveedor (los tiques van todos al `opciones.tercero`). Valida todos antes de grabar.")]
+    fn documentos_facturar(&self, Parameters(p): Parameters<Conversion>) -> Resultado<Listado<Documento>> {
+        self.app()?.documentos.facturar(&p.ids, p.destino, p.opciones).map(|d| Json(d.into())).map_err(error)
+    }
+
+    #[tool(description = "Operaciones permitidas sobre un documento (modificar, borrar, emitir, anular, rectificar, \
+        convertir, marcar plazos, recibir) con el motivo de las que no se pueden hacer.")]
+    fn documentos_acciones(&self, Parameters(p): Parameters<PorId>) -> Resultado<Acciones> {
+        self.app()?.documentos.acciones(p.id).map(Json).map_err(error)
     }
 
     #[tool(description = "Crea una factura rectificativa (serie R) de una factura emitida.")]

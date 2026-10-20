@@ -84,6 +84,11 @@ impl TipoDocumento {
         !matches!(self, Self::Tique)
     }
 
+    /// Lleva control de cobros o pagos (los presupuestos y pedidos a proveedor no).
+    pub fn tiene_cobros(self) -> bool {
+        !matches!(self, Self::Presupuesto | Self::PedidoProveedor)
+    }
+
     /// Tipos a los que se puede convertir este (Operaciones de FactuCont).
     pub fn conversiones(self) -> &'static [Self] {
         match self {
@@ -357,6 +362,21 @@ impl Documento {
         }
     }
 
+    /// Operaciones permitidas sobre el documento en su estado actual (para habilitar la interfaz).
+    pub fn acciones(&self) -> Acciones {
+        let emitido = self.estado == Estado::Emitido;
+        Acciones {
+            bloqueo_modificar: self.modificable().err(),
+            bloqueo_borrar: self.borrable().err(),
+            emitir: self.estado == Estado::Borrador,
+            anular: emitido && self.datos.tipo.es_fiscal(),
+            rectificar: emitido && self.datos.tipo == TipoDocumento::Factura,
+            convertir_a: if emitido && self.destino.is_none() { self.datos.tipo.conversiones().to_vec() } else { Vec::new() },
+            marcar_plazos: self.estado != Estado::Anulado,
+            recibir: self.datos.tipo == TipoDocumento::PedidoProveedor && self.modificable().is_ok(),
+        }
+    }
+
     /// Se puede borrar: no emitido si es fiscal y no convertido.
     pub fn borrable(&self) -> Result<(), String> {
         if self.datos.tipo.es_fiscal() && self.estado != Estado::Borrador {
@@ -401,6 +421,47 @@ impl Documento {
     }
 }
 
+/// Qué se puede hacer con un documento. Los bloqueos llevan el motivo para mostrarlo al usuario.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct Acciones {
+    /// `None` si se pueden cambiar sus datos; si no, el motivo.
+    pub bloqueo_modificar: Option<String>,
+    /// `None` si se puede borrar; si no, el motivo.
+    pub bloqueo_borrar: Option<String>,
+    /// Es un borrador que se puede emitir.
+    pub emitir: bool,
+    pub anular: bool,
+    pub rectificar: bool,
+    /// Tipos en los que se puede convertir ahora (vacío si ya está convertido).
+    pub convertir_a: Vec<TipoDocumento>,
+    /// Se pueden marcar plazos como cobrados o pagados.
+    pub marcar_plazos: bool,
+    /// Pedido a proveedor que se puede marcar como recibido.
+    pub recibir: bool,
+}
+
+/// Situación de un documento en las listas (derivada, no se guarda): el estado combinado con
+/// los cobros, los vencimientos y las rectificativas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum Situacion {
+    Borrador,
+    /// Emitido sin cobros que controlar (presupuestos, pedidos, albaranes ya facturados).
+    #[default]
+    Emitido,
+    /// Con importe pendiente y ningún plazo vencido.
+    Pendiente,
+    /// Algún plazo no pagado ha vencido.
+    Vencido,
+    /// Cobrado (o pagado, en compras) por completo.
+    Cobrado,
+    Anulado,
+    /// Factura con una rectificativa vigente.
+    Rectificado,
+}
+
 pub fn numero_visible(serie: &str, ejercicio: i32, numero: Option<u32>) -> String {
     let Some(numero) = numero else { return "(borrador)".into() };
     let base = format!("{:02}{:05}", ejercicio.rem_euclid(100), numero);
@@ -425,6 +486,9 @@ pub struct FiltroDocumentos {
     pub pendientes: bool,
     /// Solo los que no se han convertido en otro documento (albaranes sin facturar…).
     pub sin_convertir: bool,
+    /// Solo los que tienen algún plazo vencido sin pagar. Depende de la fecha de hoy, así que lo
+    /// aplica el caso de uso, no el repositorio.
+    pub vencidos: bool,
 }
 
 impl FiltroDocumentos {
@@ -469,6 +533,33 @@ pub struct ResumenDocumento {
     pub pendiente: Decimal,
     pub estado: Estado,
     pub convertido: bool,
+    /// Vencimiento del primer plazo sin pagar.
+    pub vencimiento_pendiente: Option<NaiveDate>,
+    /// Factura rectificada por otra no anulada.
+    pub rectificada: bool,
+    /// Factura que rectifica esta (si es rectificativa).
+    pub rectifica: Option<i64>,
+    /// Calculada por el caso de uso con la fecha de hoy ([`ResumenDocumento::con_situacion`]).
+    pub situacion: Situacion,
+}
+
+impl ResumenDocumento {
+    /// Completa la situación a fecha `hoy`.
+    pub fn con_situacion(mut self, hoy: NaiveDate) -> Self {
+        self.situacion = match self.estado {
+            Estado::Borrador => Situacion::Borrador,
+            Estado::Anulado => Situacion::Anulado,
+            Estado::Emitido if self.rectificada => Situacion::Rectificado,
+            // Lo que se convierte en otro documento cobra a través de él (salvo que ya estuviera cobrado).
+            Estado::Emitido if !self.tipo.tiene_cobros() || (self.convertido && !self.pendiente.is_zero()) => {
+                Situacion::Emitido
+            }
+            Estado::Emitido if self.pendiente.is_zero() => Situacion::Cobrado,
+            Estado::Emitido if self.vencimiento_pendiente.is_some_and(|v| v < hoy) => Situacion::Vencido,
+            Estado::Emitido => Situacion::Pendiente,
+        };
+        self
+    }
 }
 
 impl From<&Documento> for ResumenDocumento {
@@ -489,6 +580,10 @@ impl From<&Documento> for ResumenDocumento {
             pendiente: d.pendiente,
             estado: d.estado,
             convertido: d.destino.is_some(),
+            vencimiento_pendiente: d.datos.plazos.iter().filter(|p| !p.pagado).map(|p| p.vencimiento).min(),
+            rectificada: false,
+            rectifica: d.rectifica,
+            situacion: Situacion::default(),
         }
     }
 }
@@ -573,6 +668,51 @@ mod tests {
         let borrador = Documento { estado: Estado::Borrador, numero: None, ..f };
         assert!(borrador.modificable().is_ok());
         assert!(borrador.borrable().is_ok());
+    }
+
+    #[test]
+    fn acciones_segun_el_estado() {
+        let borrador = Documento { estado: Estado::Borrador, numero: None, ..documento(TipoDocumento::Factura, Estado::Borrador, vec![]) };
+        let a = borrador.acciones();
+        assert!(a.emitir && a.bloqueo_modificar.is_none() && a.bloqueo_borrar.is_none());
+        assert!(!a.anular && !a.rectificar && a.convertir_a.is_empty());
+
+        let emitida = documento(TipoDocumento::Factura, Estado::Emitido, vec![]).acciones();
+        assert!(emitida.bloqueo_modificar.unwrap().contains("rectificativa"));
+        assert!(emitida.anular && emitida.rectificar && emitida.marcar_plazos && !emitida.emitir);
+
+        let mut albaran = documento(TipoDocumento::Albaran, Estado::Emitido, vec![]);
+        assert_eq!(albaran.acciones().convertir_a, [TipoDocumento::Factura]);
+        albaran.destino = Some(9);
+        assert!(albaran.acciones().convertir_a.is_empty());
+        assert!(!albaran.acciones().anular);
+
+        let pedido = documento(TipoDocumento::PedidoProveedor, Estado::Emitido, vec![]).acciones();
+        assert!(pedido.recibir);
+        assert!(!documento(TipoDocumento::Factura, Estado::Anulado, vec![]).acciones().marcar_plazos);
+    }
+
+    #[test]
+    fn situacion_para_las_listas() {
+        let hoy = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        let mut f = documento(TipoDocumento::Factura, Estado::Emitido, vec![linea(None, dec!(1), dec!(100))]);
+        f.datos.plazos = vec![crate::plazos::Plazo { numero: 1, vencimiento: fecha(), importe: f.totales.total, pagado: false }];
+        let r = ResumenDocumento::from(&f);
+        assert_eq!(r.vencimiento_pendiente, Some(fecha()));
+        assert_eq!(r.clone().con_situacion(fecha()).situacion, Situacion::Pendiente, "vence hoy: aún no está vencida");
+        assert_eq!(r.clone().con_situacion(hoy).situacion, Situacion::Vencido);
+        let cobrada = ResumenDocumento { pendiente: Decimal::ZERO, ..r.clone() };
+        assert_eq!(cobrada.con_situacion(hoy).situacion, Situacion::Cobrado);
+        let rectificada = ResumenDocumento { rectificada: true, ..r.clone() };
+        assert_eq!(rectificada.con_situacion(hoy).situacion, Situacion::Rectificado);
+        let anulada = ResumenDocumento { estado: Estado::Anulado, ..r.clone() };
+        assert_eq!(anulada.con_situacion(hoy).situacion, Situacion::Anulado);
+        let borrador = ResumenDocumento { estado: Estado::Borrador, ..r.clone() };
+        assert_eq!(borrador.con_situacion(hoy).situacion, Situacion::Borrador);
+        let facturado = ResumenDocumento { tipo: TipoDocumento::Albaran, convertido: true, ..r.clone() };
+        assert_eq!(facturado.con_situacion(hoy).situacion, Situacion::Emitido, "se cobra en la factura");
+        let presupuesto = ResumenDocumento { tipo: TipoDocumento::Presupuesto, ..r };
+        assert_eq!(presupuesto.con_situacion(hoy).situacion, Situacion::Emitido);
     }
 
     #[test]

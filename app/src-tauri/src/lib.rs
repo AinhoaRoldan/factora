@@ -165,6 +165,9 @@ pub fn run() {
             configuracion::restablecer_configuracion,
             configuracion::normalizar_codigo_barras,
             configuracion::svg_codigo_barras,
+            documentos::siguiente_numero_documento,
+            documentos::acciones_documento,
+            documentos::facturar_documentos,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

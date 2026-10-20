@@ -7,20 +7,20 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Ficheros
 | # | Función | Estado |
 |---|---|---|
-| 1 | Empresas: alta, datos, selección, varias empresas | 🟡 |
+| 1 | Empresas: alta, datos, selección, varias empresas | ✅ |
 | 2 | Artículos (familias, 3 tarifas con margen, IVA, existencias, mínimos, proveedor) | ✅ |
 | 3 | Clientes | ✅ |
 | 4 | Proveedores | ✅ |
 | 5 | Agentes y vendedores (comisiones, rutas) | ✅ |
-| 6 | Facturas de ingresos | 🟡 |
-| 7 | Albaranes | 🟡 |
-| 8 | Presupuestos | 🟡 |
-| 9 | Ventas en mostrador (tiques) | 🟡 |
+| 6 | Facturas de ingresos | ✅ |
+| 7 | Albaranes | ✅ |
+| 8 | Presupuestos | ✅ |
+| 9 | Ventas en mostrador (tiques) | ✅ |
 | 10 | Gastos (facturas recibidas, epígrafes, deducible) | 🟡 |
-| 11 | Pedidos a proveedores (recepción) | 🟡 |
+| 11 | Pedidos a proveedores (recepción) | ✅ |
 | 12 | Bienes de inversión (amortización) | ✅ |
 | 13 | Bancos: cuentas, movimientos, saldo, extracto | ✅ |
-| 14 | Series de documentos | 🟡 |
+| 14 | Series de documentos | ✅ |
 | 15 | Formas de pago y plazos, cobros | 🟡 |
 | 16 | Importar datos (desde FactuCont) | ⬜ |
 | 17 | Optimizar ficheros | ✅ |
@@ -61,11 +61,11 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Operaciones
 | # | Función | Estado |
 |---|---|---|
-| 39 | Facturar albaranes | 🟡 |
-| 40 | Facturar presupuestos | 🟡 |
-| 41 | Facturar ventas en mostrador | 🟡 |
-| 42 | Facturar pedidos (a gasto) | 🟡 |
-| 43 | Abonos de facturas (rectificativas) | 🟡 |
+| 39 | Facturar albaranes | ✅ |
+| 40 | Facturar presupuestos | ✅ |
+| 41 | Facturar ventas en mostrador | ✅ |
+| 42 | Facturar pedidos (a gasto) | ✅ |
+| 43 | Abonos de facturas (rectificativas) | ✅ |
 | 44 | Reimprimir documentos | ⬜ |
 
 ## Listados

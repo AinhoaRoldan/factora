@@ -48,6 +48,22 @@
     archivar: '<rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M4.5 8.5v10A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5v-10M10 12.5h4"/>',
     codigo_barras: '<path d="M4 5v14M7 5v14M9.5 5v14M13 5v14M15.5 5v14M18 5v14M20 5v14"/>',
     candado: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    mostrador:
+      '<path d="M4 10h16l-1 10H5z"/><path d="M7 10V4h10v6M10 7h4M9 14h.01M12 14h.01M15 14h.01M9 17h6"/>',
+    pedidos:
+      '<path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.3h8.7a1.5 1.5 0 0 0 1.5-1.2L21 8H6"/><circle cx="9.5" cy="20" r="1"/><circle cx="17" cy="20" r="1"/>',
+    empresa:
+      '<path d="M4 21V5.5A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5V21M15 10h3.5A1.5 1.5 0 0 1 20 11.5V21M2.5 21h19"/><path d="M8 8h3M8 12h3M8 16h3"/>',
+    convertir: '<path d="M4 12h14M13 6l6 6-6 6"/>',
+    rectificar: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    anular: '<circle cx="12" cy="12" r="8.5"/><path d="m6 6 12 12"/>',
+    emitir: '<path d="M4 12.5 9.5 18 20 6.5"/>',
+    cambiar: '<path d="M7 4 3.5 7.5 7 11M3.5 7.5H17M17 13l3.5 3.5L17 20M20.5 16.5H7"/>',
+    comentario: '<path d="M5 7h14M5 12h14M5 17h9"/>',
+    izquierda: '<path d="m15 6-6 6 6 6"/>',
+    derecha: '<path d="m9 6 6 6-6 6"/>',
+    cobrar: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5v5M18 9.5v5"/>',
+    lista: '<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>',
   } as const;
 
   export type NombreIcono = keyof typeof TRAZOS;

@@ -283,6 +283,14 @@
     background: var(--peligro-hover);
   }
 
+  /* Teclas dentro de botones de color (Guardar, Emitir…). */
+  .boton-primario kbd,
+  .boton-peligro kbd {
+    background: transparent;
+    border-color: color-mix(in srgb, currentColor 45%, transparent);
+    color: inherit;
+  }
+
   kbd,
   .tecla {
     display: inline-block;
