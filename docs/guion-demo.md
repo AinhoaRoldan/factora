@@ -22,7 +22,7 @@ Después de cada bloque, avisar para que se haga un volcado de los `.dbf` genera
 6. Un agente con comisión.
 
 ## Bloque C — Facturación y cálculo (el más importante)
-7. Factura en serie normal con 3 líneas de tipos de IVA distintos, descuento por línea
+7. ✅ (ver hallazgos) Factura en serie normal con 3 líneas de tipos de IVA distintos, descuento por línea
    y descuento general. → bases, redondeos, orden descuento/retención.
 8. Misma factura con "IVA incluido". → ¿cómo redondea? ¿el precio incluye el RE?
 9. ~~Factura en una **segunda serie**~~ ✅ prefijo de 3 caracteres dentro de NUMERO (ver hallazgos).

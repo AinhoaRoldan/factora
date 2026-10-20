@@ -105,3 +105,34 @@ Herramientas: `tools/dbf_schema.py` (esquema), `tools/dbf_dump.py` (registros).
 - La factura queda grabada aunque falle el registro (habrá que ver cómo reintenta).
 
 **Cálculo**: 2 × 50,00 a 21 % → base 100,00, IVA 21,00, total 121,00 (correcto, sin sorpresas).
+
+## 2026-10-20 — Paso 7: cálculo de totales con 3 tipos de IVA y descuentos
+
+Factura `2600002` (serie general). Datos de entrada y resultado de FactuCont:
+
+| Línea | Cant. | Precio | Dto. | IVA | Importe exacto | Redondeado |
+|---|---|---|---|---|---|---|
+| A | 1 | 0,005 | 0 | 21 | 0,005 | 0,01 |
+| B | 1 | 0,005 | 0 | 21 | 0,005 | 0,01 |
+| C | 3 | 10,333 | 7,5 | 21 | 28,674075 | 28,67 |
+| D | 1,5 | 19,99 | 0 | 10 | 29,985 | 29,99 |
+| E | 7 | 0,155 | 3 | 4 | 1,05245 | 1,05 |
+
+Sin descuento general: bases 28,69 / 29,99 / 1,05; IVA 6,02 / 3,00 / 0,04; total 68,79.
+Con descuento general 5 %: bases **27,26 / 28,49 / 1,00**; IVA **5,72 / 2,85 / 0,04**; total **65,36**.
+
+**Reglas confirmadas**
+1. Importe de línea = cantidad × precio × (1 − dto/100), **redondeado a 2 decimales por línea**,
+   mitad hacia arriba (0,005 → 0,01). Agrupar sin redondear daría 28,68 en vez de 28,69.
+2. El redondeo es decimal exacto: 1,5 × 19,99 = 29,985 → 29,99 (en coma flotante saldría 29,98).
+3. Base del grupo de IVA = suma de importes de línea ya redondeados.
+4. Descuento general: se aplica a la **base de cada grupo ya redondeada** y se vuelve a redondear
+   (28,69 × 0,95 = 27,2555 → 27,26). Sobre importes sin redondear daría 27,25.
+5. Cuota de IVA = base del grupo (ya con descuento general) × tipo, redondeada a 2 decimales.
+6. Total = Σ (base + cuota IVA + cuota RE) − retención.
+7. Se almacena: `BASEn` **neto de descuento general**, `IVAn` tipo, `DESCUENTO` (%) en cabecera.
+   En `CONTENI` solo cantidad, precio, dto e IVA de cada línea; el importe de línea no se guarda.
+8. La rejilla admite precio con 3+ decimales y descuento con decimales (7,5 %).
+
+**Pendiente**: orden respecto a la retención (paso con cliente que retiene) y RE (cliente con recargo).
+Este caso se usará como test de referencia del motor de cálculo de Factora (tarea 2.1).
