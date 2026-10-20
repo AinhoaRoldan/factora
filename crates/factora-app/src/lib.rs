@@ -7,6 +7,7 @@
 
 mod calculo;
 mod clientes;
+mod correo;
 mod documentos;
 mod empresa;
 mod error;
@@ -23,6 +24,7 @@ use factora_core::calculo::RecargoVigente;
 
 pub use calculo::ServicioCalculo;
 pub use clientes::{RepositorioClientes, ServicioClientes};
+pub use correo::{EnviadorCorreo, RepositorioCorreo, ResultadoEnvio, ServicioCorreo};
 pub use documentos::{OpcionesConversion, PropuestaTercero, RepositorioDocumentos, ServicioDocumentos};
 pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioEmpresa};
 pub use error::{ErrorApp, ErrorRepositorio};
@@ -37,12 +39,24 @@ pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
 /// Todos los puertos de persistencia de una empresa. Un adaptador (p. ej. la base SQLite)
 /// implementa cada trait; al añadir un módulo nuevo se añade aquí su repositorio.
 pub trait Repositorios:
-    RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + RepositorioImpresion + RepositorioVerifactu + 'static
+    RepositorioEmpresa
+    + RepositorioClientes
+    + RepositorioDocumentos
+    + RepositorioImpresion
+    + RepositorioVerifactu
+    + RepositorioCorreo
+    + 'static
 {
 }
 
 impl<T> Repositorios for T where
-    T: RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + RepositorioImpresion + RepositorioVerifactu + 'static
+    T: RepositorioEmpresa
+    + RepositorioClientes
+    + RepositorioDocumentos
+    + RepositorioImpresion
+    + RepositorioVerifactu
+    + RepositorioCorreo
+    + 'static
 {
 }
 
@@ -56,6 +70,7 @@ pub struct Aplicacion {
     pub impresion: ServicioImpresion,
     pub verifactu: ServicioVerifactu,
     pub informes: ServicioInformes,
+    pub correo: ServicioCorreo,
 }
 
 impl Aplicacion {
@@ -68,6 +83,8 @@ impl Aplicacion {
         let recargos = Arc::new(RecargoVigente);
         let verifactu =
             ServicioVerifactu::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone());
+        let impresion =
+            ServicioImpresion::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), repositorios.clone());
         Self {
             empresa: ServicioEmpresa::new(repositorios.clone()),
             clientes: ServicioClientes::new(repositorios.clone()),
@@ -76,14 +93,17 @@ impl Aplicacion {
                 repositorios.clone(),
                 repositorios.clone(),
                 recargos.clone(),
-                reloj,
+                reloj.clone(),
             )
             .con_registro_fiscal(Arc::new(verifactu.clone())),
-            impresion: ServicioImpresion::new(
+            impresion: impresion.clone(),
+            correo: ServicioCorreo::new(
                 repositorios.clone(),
                 repositorios.clone(),
                 repositorios.clone(),
                 repositorios.clone(),
+                impresion,
+                reloj.clone(),
             ),
             informes: ServicioInformes::new(repositorios),
             verifactu,
@@ -94,6 +114,13 @@ impl Aplicacion {
     /// Inyecta el maquetador de PDF (lo hacen los adaptadores de escritorio y MCP).
     pub fn con_maquetador(mut self, maquetador: Arc<dyn Maquetador>) -> Self {
         self.impresion = self.impresion.con_maquetador(maquetador);
+        self.correo = self.correo.con_impresion(self.impresion.clone());
+        self
+    }
+
+    /// Inyecta el transporte de correo (SMTP o carpeta).
+    pub fn con_enviador_correo(mut self, enviador: Arc<dyn EnviadorCorreo>) -> Self {
+        self.correo = self.correo.con_enviador(enviador);
         self
     }
 }

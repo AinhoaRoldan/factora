@@ -3,7 +3,7 @@ use std::sync::Arc;
 use factora_core::empresa::{self, DatosEmpresa, ResumenEmpresa};
 
 use crate::error::{ErrorApp, ErrorRepositorio};
-use crate::{Aplicacion, Maquetador};
+use crate::{Aplicacion, EnviadorCorreo, Maquetador};
 
 /// Puerto: datos de la empresa abierta (uno por base de datos).
 pub trait RepositorioEmpresa: Send + Sync {
@@ -49,11 +49,12 @@ pub trait AlmacenEmpresas: Send + Sync {
 pub struct GestorEmpresas {
     almacen: Arc<dyn AlmacenEmpresas>,
     maquetador: Option<Arc<dyn Maquetador>>,
+    enviador: Option<Arc<dyn EnviadorCorreo>>,
 }
 
 impl GestorEmpresas {
     pub fn new(almacen: Arc<dyn AlmacenEmpresas>) -> Self {
-        Self { almacen, maquetador: None }
+        Self { almacen, maquetador: None, enviador: None }
     }
 
     /// Maquetador de PDF que se inyecta en cada empresa que se abre o crea.
@@ -61,11 +62,19 @@ impl GestorEmpresas {
         Self { maquetador: Some(maquetador), ..self }
     }
 
-    fn preparar(&self, app: Aplicacion) -> Aplicacion {
-        match &self.maquetador {
-            Some(m) => app.con_maquetador(m.clone()),
-            None => app,
+    /// Transporte de correo que se inyecta en cada empresa que se abre o crea.
+    pub fn con_enviador_correo(self, enviador: Arc<dyn EnviadorCorreo>) -> Self {
+        Self { enviador: Some(enviador), ..self }
+    }
+
+    fn preparar(&self, mut app: Aplicacion) -> Aplicacion {
+        if let Some(m) = &self.maquetador {
+            app = app.con_maquetador(m.clone());
         }
+        if let Some(e) = &self.enviador {
+            app = app.con_enviador_correo(e.clone());
+        }
+        app
     }
 
     pub fn listar(&self) -> Result<Vec<ResumenEmpresa>, ErrorApp> {

@@ -7,6 +7,7 @@
 
 pub mod calculo;
 pub mod cliente;
+pub mod correo;
 pub mod dinero;
 pub mod documento;
 pub mod empresa;

@@ -30,7 +30,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("factora-mcp: empresas en {}", directorio.display());
 
     let empresas = GestorEmpresas::new(Arc::new(AlmacenSqlite::new(&directorio)?))
-        .con_maquetador(Arc::new(factora_print::MaquetadorTypst));
+        .con_maquetador(Arc::new(factora_print::MaquetadorTypst))
+        .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre));
     let codigo = match opciones.empresa {
         Some(codigo) => Some(codigo),
         None => match empresas.listar().map_err(|e| e.to_string())?.as_slice() {

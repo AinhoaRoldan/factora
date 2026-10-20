@@ -2,6 +2,7 @@
 
 mod almacen;
 mod clientes;
+mod correo;
 mod documentos;
 mod empresa;
 mod impresion;
@@ -21,6 +22,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0003_documentos.sql"),
     include_str!("../migraciones/0008_impresion.sql"),
     include_str!("../migraciones/0009_verifactu.sql"),
+    include_str!("../migraciones/0010_correo.sql"),
 ];
 
 /// Conexión compartida a la base de datos de una empresa.

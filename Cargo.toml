@@ -11,6 +11,7 @@ license = "UNLICENSED"
 [workspace.dependencies]
 factora-core = { path = "crates/factora-core" }
 factora-app = { path = "crates/factora-app" }
+factora-correo = { path = "crates/factora-correo" }
 factora-db = { path = "crates/factora-db" }
 factora-print = { path = "crates/factora-print" }
 chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }

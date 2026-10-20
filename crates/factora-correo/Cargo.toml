@@ -1,0 +1,15 @@
+[package]
+name = "factora-correo"
+description = "Adaptador de correo de Factora: envío SMTP o a carpeta (.eml) con lettre."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+factora-app.workspace = true
+factora-core.workspace = true
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "hostname", "file-transport", "rustls-tls"] }
+
+[dev-dependencies]
+chrono.workspace = true
+tempfile = "3"

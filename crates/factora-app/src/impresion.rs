@@ -374,7 +374,7 @@ impl DocumentoImprimible {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use chrono::NaiveDate;
     use factora_core::calculo::{Condiciones, RecargoVigente, calcular};
     use factora_core::documento::{DatosDocumento, Linea, Tercero};
@@ -466,7 +466,7 @@ mod tests {
     }
 
     /// Maquetador falso: devuelve como "PDF" los ejemplares, y falla con plantillas que digan "mal".
-    struct MaquetadorFalso;
+    pub(crate) struct MaquetadorFalso;
 
     impl Maquetador for MaquetadorFalso {
         fn plantilla_por_defecto(&self, _: TipoDocumento) -> &'static str {

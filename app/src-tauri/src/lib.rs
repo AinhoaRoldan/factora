@@ -13,7 +13,7 @@ use factora_app::GestorEmpresas;
 use factora_db::AlmacenSqlite;
 use tauri::Manager;
 
-use crate::comandos::{clientes, documentos, empresas, impresion, informes, verifactu};
+use crate::comandos::{clientes, correo, documentos, empresas, impresion, informes, verifactu};
 use crate::estado::Estado;
 
 /// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
@@ -30,7 +30,9 @@ pub fn run() {
             let almacen = AlmacenSqlite::new(&directorio)
                 .map_err(|e| format!("no se puede preparar el directorio de empresas {}: {e}", directorio.display()))?;
             let ultima = directorio.join("ultima-empresa");
-            let empresas = GestorEmpresas::new(Arc::new(almacen)).con_maquetador(Arc::new(factora_print::MaquetadorTypst));
+            let empresas = GestorEmpresas::new(Arc::new(almacen))
+                .con_maquetador(Arc::new(factora_print::MaquetadorTypst))
+                .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre));
             app.manage(Estado::new(empresas, ultima));
             Ok(())
         })
@@ -70,6 +72,15 @@ pub fn run() {
             verifactu::verificar_verifactu,
             informes::generar_informe,
             informes::exportar_informe,
+            correo::configuracion_correo,
+            correo::configurar_correo,
+            correo::enviar_documento_correo,
+            correo::redactar_correo,
+            correo::mensajes_correo,
+            correo::enviar_pendientes_correo,
+            correo::borrar_mensaje_correo,
+            correo::plantilla_correo,
+            correo::guardar_plantilla_correo,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

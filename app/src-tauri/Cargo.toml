@@ -16,6 +16,7 @@ tauri-build = { version = "2.7", features = [] }
 chrono.workspace = true
 factora-app.workspace = true
 factora-core.workspace = true
+factora-correo.workspace = true
 factora-db.workspace = true
 factora-print.workspace = true
 serde.workspace = true

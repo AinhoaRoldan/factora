@@ -4,13 +4,14 @@
 use std::sync::Mutex;
 
 use factora_core::cliente::{Cliente, DatosCliente};
+use factora_core::correo::{ConfiguracionCorreo, EstadoMensaje, Mensaje, PlantillaCorreo};
 use factora_core::documento::{Documento, FiltroDocumentos, ResumenDocumento, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 use factora_core::verifactu::{RegistroFacturacion, TipoRegistro};
 
 use crate::{
-    ErrorRepositorio, RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa, RepositorioImpresion,
-    RepositorioVerifactu,
+    ErrorRepositorio, RepositorioClientes, RepositorioCorreo, RepositorioDocumentos, RepositorioEmpresa,
+    RepositorioImpresion, RepositorioVerifactu,
 };
 
 #[derive(Default)]
@@ -21,6 +22,9 @@ pub struct RepositoriosEnMemoria {
     plantillas: Mutex<Vec<(TipoDocumento, String)>>,
     impresiones: Mutex<Vec<i64>>,
     registros: Mutex<Vec<RegistroFacturacion>>,
+    correo: Mutex<Option<ConfiguracionCorreo>>,
+    plantillas_correo: Mutex<Vec<(TipoDocumento, PlantillaCorreo)>>,
+    mensajes: Mutex<Vec<Mensaje>>,
 }
 
 impl RepositorioEmpresa for RepositoriosEnMemoria {
@@ -167,5 +171,47 @@ impl RepositorioVerifactu for RepositoriosEnMemoria {
     fn registro_alta(&self, documento_id: i64) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
         let registros = self.registros.lock().unwrap();
         Ok(registros.iter().find(|r| r.documento_id == documento_id && r.tipo == TipoRegistro::Alta).cloned())
+    }
+}
+
+impl RepositorioCorreo for RepositoriosEnMemoria {
+    fn configuracion_correo(&self) -> Result<Option<ConfiguracionCorreo>, ErrorRepositorio> {
+        Ok(self.correo.lock().unwrap().clone())
+    }
+    fn guardar_configuracion_correo(&self, configuracion: &ConfiguracionCorreo) -> Result<(), ErrorRepositorio> {
+        *self.correo.lock().unwrap() = Some(configuracion.clone());
+        Ok(())
+    }
+    fn plantilla_correo(&self, tipo: TipoDocumento) -> Result<Option<PlantillaCorreo>, ErrorRepositorio> {
+        Ok(self.plantillas_correo.lock().unwrap().iter().find(|(t, _)| *t == tipo).map(|(_, p)| p.clone()))
+    }
+    fn guardar_plantilla_correo(&self, tipo: TipoDocumento, plantilla: Option<&PlantillaCorreo>) -> Result<(), ErrorRepositorio> {
+        let mut plantillas = self.plantillas_correo.lock().unwrap();
+        plantillas.retain(|(t, _)| *t != tipo);
+        plantillas.extend(plantilla.map(|p| (tipo, p.clone())));
+        Ok(())
+    }
+    fn mensajes(&self, estado: Option<&EstadoMensaje>) -> Result<Vec<Mensaje>, ErrorRepositorio> {
+        let mensajes = self.mensajes.lock().unwrap();
+        Ok(mensajes.iter().rev().filter(|m| estado.is_none_or(|e| *e == m.estado)).cloned().collect())
+    }
+    fn mensaje(&self, id: i64) -> Result<Option<Mensaje>, ErrorRepositorio> {
+        Ok(self.mensajes.lock().unwrap().iter().find(|m| m.id == id).cloned())
+    }
+    fn guardar_mensaje(&self, mensaje: &mut Mensaje) -> Result<(), ErrorRepositorio> {
+        let mut mensajes = self.mensajes.lock().unwrap();
+        if mensaje.id == 0 {
+            mensaje.id = mensajes.len() as i64 + 1;
+            mensajes.push(mensaje.clone());
+        } else if let Some(m) = mensajes.iter_mut().find(|m| m.id == mensaje.id) {
+            *m = mensaje.clone();
+        }
+        Ok(())
+    }
+    fn borrar_mensaje(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+        let mut mensajes = self.mensajes.lock().unwrap();
+        let antes = mensajes.len();
+        mensajes.retain(|m| m.id != id);
+        Ok(mensajes.len() != antes)
     }
 }
