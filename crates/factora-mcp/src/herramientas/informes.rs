@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 
-use factora_app::SolicitudInforme;
+use factora_app::{DescripcionInforme, SolicitudInforme};
 use factora_core::informes::Informe;
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
 
+use super::Listado;
 use crate::servidor::{Resultado, ServidorFactora, error};
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -34,6 +35,11 @@ fn escribir(ruta: &PathBuf, contenido: &[u8]) -> Result<Json<Fichero>, String> {
 
 #[tool_router(router = r_informes, vis = "pub(crate)")]
 impl ServidorFactora {
+    #[tool(description = "Catálogo de listados y estadísticas disponibles, con sus parámetros.")]
+    fn informes_catalogo(&self) -> Resultado<Listado<DescripcionInforme>> {
+        Ok(Json(self.app()?.informes.catalogo().into()))
+    }
+
     #[tool(description = "Genera un listado o estadística como tabla: documentos, ventas_forma_pago, cobros, pagos, \
         consumo_articulos, consumo_clientes, consumidores_articulo, beneficio, liquidacion_agentes.")]
     fn informes_generar(&self, Parameters(p): Parameters<Peticion>) -> Resultado<Informe> {

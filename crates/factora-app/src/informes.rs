@@ -85,6 +85,100 @@ pub enum SolicitudInforme {
     },
 }
 
+/// Menú de FactuCont en el que aparece un informe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum MenuInforme {
+    Listados,
+    Estadistica,
+}
+
+/// Tipo de un parámetro de informe, para que la interfaz construya el formulario.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum TipoParametro {
+    Fecha,
+    Texto,
+    TipoDocumento,
+    /// Sí / no / indiferente.
+    Booleano,
+    /// Id de un cliente.
+    Cliente,
+    /// Código de un artículo.
+    Articulo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct ParametroInforme {
+    /// Nombre del campo en `SolicitudInforme` (p. ej. "desde").
+    pub nombre: String,
+    pub etiqueta: String,
+    pub tipo: TipoParametro,
+    pub obligatorio: bool,
+}
+
+/// Descripción de un informe disponible: el valor de `informe` en `SolicitudInforme`, su nombre
+/// visible, su menú y sus parámetros. Al añadir una variante a `SolicitudInforme` se describe aquí.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct DescripcionInforme {
+    pub informe: String,
+    pub nombre: String,
+    pub menu: MenuInforme,
+    pub parametros: Vec<ParametroInforme>,
+}
+
+fn parametro(nombre: &str, etiqueta: &str, tipo: TipoParametro, obligatorio: bool) -> ParametroInforme {
+    ParametroInforme { nombre: nombre.into(), etiqueta: etiqueta.into(), tipo, obligatorio }
+}
+
+fn periodo() -> Vec<ParametroInforme> {
+    vec![parametro("desde", "Desde", TipoParametro::Fecha, false), parametro("hasta", "Hasta", TipoParametro::Fecha, false)]
+}
+
+/// Catálogo de informes disponibles.
+pub fn catalogo() -> Vec<DescripcionInforme> {
+    use MenuInforme::{Estadistica, Listados};
+    let informe = |id: &str, nombre: &str, menu, mut extra: Vec<ParametroInforme>, con_periodo: bool| {
+        let mut parametros = Vec::new();
+        parametros.append(&mut extra);
+        if con_periodo {
+            parametros.extend(periodo());
+        }
+        DescripcionInforme { informe: id.into(), nombre: nombre.into(), menu, parametros }
+    };
+    vec![
+        informe(
+            "documentos",
+            "Listado de documentos",
+            Listados,
+            vec![
+                parametro("tipo", "Tipo de documento", TipoParametro::TipoDocumento, true),
+                parametro("serie", "Serie", TipoParametro::Texto, false),
+                parametro("tercero_id", "Cliente", TipoParametro::Cliente, false),
+            ],
+            true,
+        ),
+        informe("ventas_forma_pago", "Ventas por forma de pago", Listados, vec![], true),
+        informe("cobros", "Cobros (plazos de ventas)", Listados, vec![parametro("pagados", "Pagados", TipoParametro::Booleano, false)], true),
+        informe("pagos", "Pagos (plazos de gastos)", Listados, vec![parametro("pagados", "Pagados", TipoParametro::Booleano, false)], true),
+        informe("liquidacion_agentes", "Liquidación de agentes", Listados, vec![], true),
+        informe("consumo_articulos", "Consumo de artículos", Estadistica, vec![], true),
+        informe("consumo_clientes", "Consumo de clientes", Estadistica, vec![], true),
+        informe(
+            "consumidores_articulo",
+            "Consumidores de un artículo",
+            Estadistica,
+            vec![parametro("codigo", "Artículo", TipoParametro::Articulo, true)],
+            true,
+        ),
+        informe("beneficio", "Cálculo del beneficio", Estadistica, vec![], true),
+    ]
+}
+
 #[derive(Clone)]
 pub struct ServicioInformes {
     documentos: Arc<dyn RepositorioDocumentos>,
@@ -93,6 +187,10 @@ pub struct ServicioInformes {
 impl ServicioInformes {
     pub fn new(documentos: Arc<dyn RepositorioDocumentos>) -> Self {
         Self { documentos }
+    }
+
+    pub fn catalogo(&self) -> Vec<DescripcionInforme> {
+        catalogo()
     }
 
     pub fn generar(&self, solicitud: &SolicitudInforme) -> Result<Informe, ErrorApp> {
@@ -209,6 +307,22 @@ mod tests {
             app.documentos.crear(d, true).unwrap();
         }
         app
+    }
+
+    #[test]
+    fn el_catalogo_describe_cada_variante() {
+        // Cada informe del catálogo se puede pedir con sus parámetros obligatorios.
+        for d in catalogo() {
+            let mut solicitud = serde_json::json!({"informe": d.informe});
+            for p in d.parametros.iter().filter(|p| p.obligatorio) {
+                solicitud[&p.nombre] = match p.tipo {
+                    TipoParametro::TipoDocumento => "factura".into(),
+                    _ => "A".into(),
+                };
+            }
+            let solicitud: SolicitudInforme = serde_json::from_value(solicitud).unwrap_or_else(|e| panic!("{}: {e}", d.informe));
+            assert!(app().informes.generar(&solicitud).is_ok(), "{}", d.informe);
+        }
     }
 
     #[test]

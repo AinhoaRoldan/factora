@@ -74,6 +74,7 @@ pub fn run() {
             impresion::restablecer_plantilla_impresion,
             verifactu::registros_verifactu,
             verifactu::verificar_verifactu,
+            informes::catalogo_informes,
             informes::generar_informe,
             informes::exportar_informe,
             correo::configuracion_correo,

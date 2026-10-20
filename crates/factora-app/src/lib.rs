@@ -64,7 +64,9 @@ pub use articulos::{RepositorioArticulos, ServicioArticulos};
 pub use catalogos::{RepositorioFormasPago, RepositorioListas, ServicioFormasPago, ServicioListas};
 pub use edicion::{ResultadoEdicion, ServicioEdicion};
 pub use fiscal::{Exportacion, FicheroExportado, RepositorioFiscal, ServicioFiscal};
-pub use informes::{ServicioInformes, SolicitudInforme};
+pub use informes::{
+    DescripcionInforme, MenuInforme, ParametroInforme, ServicioInformes, SolicitudInforme, TipoParametro,
+};
 pub use proveedores::{RepositorioProveedores, ServicioProveedores};
 pub use reglas::ReglaDocumentos;
 pub use reloj::{Reloj, RelojFijo, RelojSistema};

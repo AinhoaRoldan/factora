@@ -18,4 +18,5 @@ schemars = { version = "1", optional = true, features = ["chrono04", "rust_decim
 esquema = ["dep:schemars", "factora-core/esquema"]
 
 [dev-dependencies]
+serde_json.workspace = true
 rust_decimal_macros.workspace = true

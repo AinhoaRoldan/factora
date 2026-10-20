@@ -1,9 +1,14 @@
-use factora_app::SolicitudInforme;
+use factora_app::{DescripcionInforme, SolicitudInforme};
 use factora_core::informes::Informe;
 use tauri::State;
 
 use super::Resultado;
 use crate::estado::Estado;
+
+#[tauri::command]
+pub fn catalogo_informes(estado: State<'_, Estado>) -> Resultado<Vec<DescripcionInforme>> {
+    Ok(estado.app()?.informes.catalogo())
+}
 
 #[tauri::command]
 pub fn generar_informe(estado: State<'_, Estado>, solicitud: SolicitudInforme) -> Resultado<Informe> {
