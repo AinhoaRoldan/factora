@@ -73,3 +73,35 @@ Herramientas: `tools/dbf_schema.py` (esquema), `tools/dbf_dump.py` (registros).
 **Wine**
 - Las subventanas no aparecían hasta pulsar el icono en la barra de tareas.
   Aplicado `UseTakeFocus=N` en el registro del prefijo (pendiente de confirmar que lo arregla).
+
+## 2026-10-20 — Paso 9: segunda serie (manejado en Xvfb con Wine 9.0)
+
+**Entorno**
+- Con Wine 11 (sistema) las subventanas y desplegables se mostraban tarde o nunca, también
+  en Xvfb sin gestor de ventanas: no era culpa de Cinnamon/Muffin.
+- Con **Wine 9.0 portable** (Kron4ek) todo responde al instante. Nuevo prefijo win32
+  `~/.wine-factucont9` (copia de `C:\Binarema` + claves de registro Borland/Binarema).
+  **Este prefijo es ahora el de referencia**; el antiguo (`~/.wine-factucont`) queda sin uso.
+- Control automático con `tools/xctl.py` sobre `DISPLAY=:99`.
+
+**Series — RESUELTO**
+- La serie va **dentro de `NUMERO`** (C10): 3 caracteres de serie alineados a la izquierda
+  + 7 de número alineado a la derecha. Serie general = 3 espacios.
+  `"   2600001"` (general), `"B  2600001"` (serie B).
+- Todas las series comparten fichero (`INGRESO1.dbf`). **El sufijo `1` de los ficheros no es la serie**
+  (sigue pendiente: ¿ejercicio? ¿versión?).
+- Líneas: `RFALIN` = tipo + NUMERO completo + línea → `"FB  2600001" + "0001"`.
+- Cada serie numera por separado: la primera factura de B propuso `2600001`.
+- Crear serie: desplegable Serie → "nueva serie…" → diálogo de hasta 3 letras/números.
+  El diálogo indica **"R = Serie rectificativa"** (la letra R está reservada para rectificativas).
+- Una serie recién creada aparece vacía y solo persiste al grabar un documento en ella (confirmado).
+
+**Veri*factu — al grabar la factura**
+- La factura se graba en local y a continuación FactuCont intenta registrarla en Veri*factu.
+- Sin certificado: diálogo de error "NO SE HA EFECTUADO EL REGISTRO EN VERI*FACTU — es necesario
+  activar un CERTIFICADO DE USUARIO válido (Otros | Configurar FactuCont… | Certificado de Usuario)".
+  → El envío lo hace el propio programa con el certificado del usuario (no un servicio intermedio).
+- Sin registro, `VF_ESTADO` queda vacío y `RECTIFICA` vacío.
+- La factura queda grabada aunque falle el registro (habrá que ver cómo reintenta).
+
+**Cálculo**: 2 × 50,00 a 21 % → base 100,00, IVA 21,00, total 121,00 (correcto, sin sorpresas).
