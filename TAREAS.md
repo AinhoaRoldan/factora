@@ -13,17 +13,17 @@ Detalle de cada fase en [PLAN.md](PLAN.md). Marca `[x]` al terminar; `[~]` = en 
 - [ ] 0.5 Verificar la normativa (Veri*factu, diseños de registro AEAT) contra fuentes oficiales y revisar la especificación y cerrar el alcance del MVP
 
 ## Fase 1 — Esqueleto
-- [ ] 1.1 Workspace Rust (`crates/core`, `db`, `fiscal`, `print`, `import`, `mcp`) + app Tauri 2 + Svelte 5 + Tailwind, diseño SOLID (casos de uso tras traits)
-- [ ] 1.2 Tokens de diseño (paleta claro/oscuro) e icono en todos los tamaños
+- [x] 1.1 Workspace Rust (`crates/core`, `db`, `fiscal`, `print`, `import`, `mcp`) + app Tauri 2 + Svelte 5 + Tailwind, diseño SOLID (casos de uso tras traits). Los crates fiscal/print/import se crearán al llegar a sus módulos
+- [x] 1.2 Tokens de diseño (paleta claro/oscuro) e icono en todos los tamaños
 - [ ] 1.3 CI: build y tests en Linux y Windows
 - [ ] 1.4 SQLite + migraciones: empresa, ejercicios, series de numeración
-- [ ] 1.5 Maestros: clientes, proveedores, artículos, agentes, formas de pago, tipos de IVA/RE/IRPF, bancos
+- [~] 1.5 Maestros (hecho: clientes): clientes, proveedores, artículos, agentes, formas de pago, tipos de IVA/RE/IRPF, bancos
 - [ ] 1.6 Componente genérico "fichero": lista, búsqueda, editor, atajos de teclado
 - [ ] 1.7 Selector de empresa/ejercicio y copias de seguridad básicas
-- [ ] 1.8 Servidor MCP `factora-mcp`: herramientas para empresas, maestros y documentos; tests end-to-end vía MCP
+- [~] 1.8 Servidor MCP (hecho: clientes, cálculo y plazos) `factora-mcp`: herramientas para empresas, maestros y documentos; tests end-to-end vía MCP
 
 ## Fase 2 — Facturación
-- [ ] 2.1 Motor de cálculo de documentos (bases por IVA, RE, IRPF, descuentos) con tests exhaustivos
+- [x] 2.1 Motor de cálculo de documentos (bases por IVA, RE, IRPF, descuentos) con tests exhaustivos
 - [ ] 2.2 Presupuestos, pedidos, albaranes, ventas en mostrador
 - [ ] 2.3 Facturas: emisión, numeración por series, inmutabilidad
 - [ ] 2.4 Conversión de documentos (facturar albaranes/presupuestos/pedidos/mostrador)

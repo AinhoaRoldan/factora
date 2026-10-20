@@ -90,3 +90,13 @@ Programa de facturación y gestión para pymes y autónomos (España), multiplat
 - `tools/ayuda_a_texto.py` — convierte la ayuda extraída en un .txt por menú (`re/ayuda_txt/`, fuera de git).
 
 Checklist de tareas: [TAREAS.md](TAREAS.md). Icono: `assets/icon.svg`.
+
+## Servidor MCP (`crates/factora-mcp`)
+
+- Arranque: `cargo run -q -p factora-mcp -- [--db RUTA]` (o `FACTORA_DB`). Sin ruta usa la misma
+  base de datos que la app de escritorio (`<datos de usuario>/es.factora.app/factora.sqlite`), en
+  modo WAL para que ambas puedan tenerla abierta a la vez.
+- Registrado para Claude Code en `.mcp.json` (servidor `factora`).
+- Herramientas: `clientes_listar`, `clientes_obtener`, `clientes_siguiente_codigo`,
+  `clientes_crear`, `clientes_actualizar`, `clientes_borrar`, `documento_calcular`, `plazos_generar`.
+  Cada caso de uso nuevo se publica aquí y se prueba en `tests/extremo_a_extremo.rs`.

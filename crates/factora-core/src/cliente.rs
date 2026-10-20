@@ -11,6 +11,7 @@ use crate::nif;
 /// Datos editables de un cliente.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct DatosCliente {
     /// Código visible, único por empresa (p. ej. "000001").
     pub codigo: String,
@@ -38,6 +39,7 @@ pub struct DatosCliente {
 
 /// Cliente guardado.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct Cliente {
     pub id: i64,
     #[serde(flatten)]

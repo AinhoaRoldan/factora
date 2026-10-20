@@ -1,0 +1,21 @@
+[package]
+name = "factora-mcp"
+description = "Servidor MCP de Factora: expone los casos de uso para que un agente maneje y pruebe la aplicación."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+factora-app.workspace = true
+factora-core = { workspace = true, features = ["esquema"] }
+factora-db.workspace = true
+rmcp = { version = "3.6", features = ["server", "transport-io", "macros"] }
+rust_decimal.workspace = true
+schemars = "1"
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std"] }
+
+[dev-dependencies]
+rmcp = { version = "3.6", features = ["client"] }

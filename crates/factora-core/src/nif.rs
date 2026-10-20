@@ -9,6 +9,7 @@ const LETRAS_ENTIDAD: &str = "ABCDEFGHJNPQRSUVW";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub enum TipoNif {
     PersonaFisica,
     Extranjero,

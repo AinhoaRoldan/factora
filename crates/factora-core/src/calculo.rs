@@ -20,6 +20,7 @@ use crate::dinero::{con_descuento, porcentaje, redondear};
 
 /// Una línea de documento a efectos de cálculo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct LineaCalculo {
     pub cantidad: Decimal,
     pub precio: Decimal,
@@ -36,6 +37,7 @@ pub struct LineaCalculo {
 /// Condiciones del documento que afectan al cálculo.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct Condiciones {
     /// Descuento general en %.
     pub descuento_general: Decimal,
@@ -80,6 +82,7 @@ impl TablaRecargo for RecargoVigente {
 
 /// Totales de un tipo de IVA.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct GrupoIva {
     pub iva: Decimal,
     pub base: Decimal,
@@ -90,6 +93,7 @@ pub struct GrupoIva {
 
 /// Resultado del cálculo de un documento.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct Totales {
     /// Importe redondeado de cada línea, en el mismo orden (cero en comentarios).
     pub importes_linea: Vec<Decimal>,

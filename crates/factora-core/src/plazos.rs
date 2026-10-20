@@ -14,6 +14,7 @@ use crate::dinero::redondear;
 /// Momento de un vencimiento, contado desde la fecha del documento.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "unidad", content = "cantidad", rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub enum Vencimiento {
     /// Días exactos.
     Dias(u32),
@@ -32,6 +33,7 @@ impl Vencimiento {
 
 /// Forma de pago: nombre visible y vencimientos de sus plazos.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct FormaPago {
     pub nombre: String,
     pub vencimientos: Vec<Vencimiento>,
@@ -50,6 +52,7 @@ impl FormaPago {
 
 /// Un plazo de cobro.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct Plazo {
     pub numero: u32,
     pub vencimiento: NaiveDate,

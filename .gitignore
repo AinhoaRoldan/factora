@@ -16,3 +16,6 @@ dist/
 /re/logs/
 Cargo.lock.bak
 *.sqlite
+
+# Tauri: esquemas generados en cada compilación
+/app/src-tauri/gen/schemas/

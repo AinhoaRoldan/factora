@@ -1,0 +1,20 @@
+[package]
+name = "factora-desktop"
+description = "Aplicación de escritorio de Factora: adaptador Tauri sobre los casos de uso."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "factora_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.7", features = [] }
+
+[dependencies]
+factora-app.workspace = true
+factora-core.workspace = true
+factora-db.workspace = true
+serde.workspace = true
+tauri = { version = "2.12", features = [] }

@@ -4,6 +4,7 @@ mod clientes;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use factora_app::{Aplicacion, ErrorRepositorio};
 use rusqlite::Connection;
@@ -18,8 +19,14 @@ pub struct BaseDatos {
 
 impl BaseDatos {
     /// Abre (o crea) la base de datos y aplica las migraciones pendientes.
+    /// Usa WAL para que la interfaz y el servidor MCP puedan abrir el mismo fichero a la vez.
     pub fn abrir(ruta: impl AsRef<Path>) -> Result<Self, ErrorRepositorio> {
-        Self::preparar(Connection::open(ruta).map_err(error)?)
+        let conexion = Connection::open(ruta).map_err(error)?;
+        conexion.busy_timeout(Duration::from_secs(5)).map_err(error)?;
+        conexion
+            .pragma_update_and_check(None, "journal_mode", "WAL", |f| f.get::<_, String>(0))
+            .map_err(error)?;
+        Self::preparar(conexion)
     }
 
     /// Base de datos temporal, para pruebas.
@@ -61,6 +68,20 @@ fn error(e: rusqlite::Error) -> ErrorRepositorio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fichero_en_modo_wal_y_reabrible() {
+        let ruta = std::env::temp_dir().join(format!("factora-test-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&ruta);
+        drop(BaseDatos::abrir(&ruta).unwrap());
+        let base = BaseDatos::abrir(&ruta).unwrap();
+        let modo: String = base.conexion().pragma_query_value(None, "journal_mode", |f| f.get(0)).unwrap();
+        assert_eq!(modo, "wal");
+        drop(base);
+        for sufijo in ["", "-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{sufijo}", ruta.display()));
+        }
+    }
 
     #[test]
     fn migrar_es_idempotente() {
