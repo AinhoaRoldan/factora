@@ -42,6 +42,19 @@ pub struct NuevaPlantilla {
     pub contenido: String,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct VistaPrevia {
+    pub tipo: TipoDocumento,
+    /// Código Typst que se quiere probar (no se guarda).
+    pub contenido: String,
+    /// Documento cuyos datos se usan; si falta, un documento de ejemplo del tipo.
+    #[serde(default)]
+    pub id: Option<i64>,
+    /// Fichero PDF de salida; por defecto uno temporal.
+    #[serde(default)]
+    pub ruta: Option<PathBuf>,
+}
+
 #[tool_router(router = r_impresion, vis = "pub(crate)")]
 impl ServidorFactora {
     #[tool(description = "Genera el PDF de un documento con la plantilla de la empresa y lo guarda en `ruta`.")]
@@ -72,5 +85,13 @@ impl ServidorFactora {
     fn impresion_plantilla_restablecer(&self, Parameters(p): Parameters<PorTipo>) -> Result<String, String> {
         self.app()?.impresion.restablecer_plantilla(p.tipo).map_err(error)?;
         Ok("plantilla restablecida".into())
+    }
+
+    #[tool(description = "Vista previa de una plantilla Typst sin guardarla: genera el PDF con un documento real (`id`) o de ejemplo y lo guarda en `ruta`. No anota la impresión.")]
+    fn impresion_vista_previa(&self, Parameters(p): Parameters<VistaPrevia>) -> Resultado<PdfGenerado> {
+        let pdf = self.app()?.impresion.vista_previa(p.tipo, &p.contenido, p.id).map_err(error)?;
+        let ruta = p.ruta.unwrap_or_else(|| std::env::temp_dir().join(format!("factora-vista-previa-{}.pdf", std::process::id())));
+        std::fs::write(&ruta, &pdf).map_err(|e| format!("no se pudo escribir {}: {e}", ruta.display()))?;
+        Ok(Json(PdfGenerado { ruta: ruta.display().to_string(), bytes: pdf.len() }))
     }
 }

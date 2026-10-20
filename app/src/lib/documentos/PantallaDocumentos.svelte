@@ -18,6 +18,7 @@
   import DialogoRectificar from "./DialogoRectificar.svelte";
   import DialogoSerie from "./DialogoSerie.svelte";
   import EditorDocumento from "./EditorDocumento.svelte";
+  import SalidaDocumento from "../salida/SalidaDocumento.svelte";
   import { TIPOS, numeroVisible, textoSituacion } from "./configuracion";
 
   // Fichero de documentos de un tipo (facturas, albaranes…): serie, filtros, lista con situación
@@ -64,7 +65,8 @@
 
   const indice = $derived(lista.findIndex((d) => d.id === seleccionado));
   const actual = $derived(indice >= 0 ? lista[indice] : null);
-  const ocupado = $derived(editando !== undefined || dialogo !== null);
+  let salidaAbierta = $state(false);
+  const ocupado = $derived(editando !== undefined || dialogo !== null || salidaAbierta);
   const serieDeTrabajo = $derived(serie === TODAS ? (actual?.serie ?? "") : serie);
 
   const opcionesSerie = $derived([
@@ -94,6 +96,7 @@
     ...(tipo === "factura" ? [{ teclas: ["F7"], accion: "Rectificar" }, { teclas: ["F8"], accion: "Anular" }] : []),
     { teclas: ["Alt+↓"], accion: "Series" },
     { teclas: ["Ctrl+F", "/"], accion: "Buscar" },
+    { teclas: ["Ctrl+P"], accion: "Imprimir" },
   ]);
 
   onMount(() => {
@@ -323,6 +326,14 @@
   <header class="flex items-center gap-3">
     <h1 class="text-xl font-semibold tracking-tight">{titulo}</h1>
     <div class="ml-auto flex items-center gap-2">
+      <SalidaDocumento
+        id={actual?.id ?? null}
+        descripcion="{config.articulo} {config.singular} {actual?.numero_visible ?? ''}"
+        fiscal={tipo === "factura" || tipo === "tique"}
+        desactivado={editando !== undefined || dialogo !== null}
+        idBase="{tipo}-salida"
+        bind:abierto={salidaAbierta}
+      />
       {#if acciones?.emitir}
         <button type="button" class="boton boton-secundario" onclick={emitir}><Icono nombre="emitir" /> Emitir</button>
       {/if}

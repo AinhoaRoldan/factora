@@ -21,3 +21,16 @@ export async function elegirCarpetaFactuCont(): Promise<string | null> {
   const elegida = await open({ title: "Carpeta de datos de FactuCont (contiene EMPRESA.dbf)", multiple: false, directory: true });
   return typeof elegida === "string" ? elegida : null;
 }
+
+/** Carpeta elegida por el usuario, o null si se cancela. */
+export async function elegirCarpeta(titulo: string): Promise<string | null> {
+  const elegido = await open({ title: titulo, multiple: false, directory: true });
+  return typeof elegido === "string" ? elegido : null;
+}
+
+/** Fichero donde exportar un informe en PDF o CSV, o null si se cancela. */
+export async function elegirDestinoInforme(nombre: string, formato: "pdf" | "csv"): Promise<string | null> {
+  const filtro =
+    formato === "pdf" ? { name: "Documento PDF", extensions: ["pdf"] } : { name: "Hoja de cálculo (CSV)", extensions: ["csv"] };
+  return save({ title: "Exportar informe", defaultPath: `${nombre}.${formato}`, filters: [filtro] });
+}

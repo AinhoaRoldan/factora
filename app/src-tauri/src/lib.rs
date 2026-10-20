@@ -172,6 +172,9 @@ pub fn run() {
             documentos::facturar_documentos,
             importacion::analizar_factucont,
             importacion::importar_factucont,
+            impresion::vista_previa_plantilla,
+            impresion::abrir_fichero,
+            verifactu::qr_verifactu,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

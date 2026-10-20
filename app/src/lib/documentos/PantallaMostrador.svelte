@@ -13,6 +13,7 @@
   import Segmentado from "../componentes/Segmentado.svelte";
   import Selector from "../componentes/Selector.svelte";
   import DialogoFacturar from "./DialogoFacturar.svelte";
+  import SalidaDocumento from "../salida/SalidaDocumento.svelte";
   import { MEDIOS_MOSTRADOR, numeroVisible } from "./configuracion";
 
   // Ventas en mostrador como un TPV: líneas rápidas (precios con IVA incluido), total en grande,
@@ -29,6 +30,9 @@
   let tiquesHoy = $state<ResumenDocumento[]>([]);
   let facturando = $state(false);
   let entradaDescripcion: HTMLInputElement;
+  let salidaAbierta = $state(false);
+  /** Último tique cobrado hoy: el que se imprime o envía desde la cabecera. */
+  const ultimoTique = $derived(tiquesHoy.reduce<ResumenDocumento | null>((a, t) => (a === null || t.id > a.id ? t : a), null));
 
   const total = $derived(totales?.total ?? "0");
   const cambio = $derived(entregado && !esCero(entregado) ? restarImportes(entregado, total) : null);
@@ -125,7 +129,7 @@
   }
 
   function teclado(e: KeyboardEvent) {
-    if (facturando) return;
+    if (facturando || salidaAbierta) return;
     if (e.key === "F12") {
       e.preventDefault();
       cobrar();
@@ -156,6 +160,15 @@
     <header class="flex items-center gap-3">
       <h1 class="text-xl font-semibold tracking-tight">Mostrador</h1>
       <div class="ml-auto flex items-center gap-2">
+        <SalidaDocumento
+          id={ultimoTique?.id ?? null}
+          descripcion="el tique {ultimoTique?.numero_visible ?? ''}"
+          fiscal
+          desactivado={facturando}
+          idBase="tpv-salida"
+          etiqueta="Imprimir último"
+          bind:abierto={salidaAbierta}
+        />
         <button type="button" class="boton boton-secundario" onclick={() => navegacion.ir("tiques")}>
           <Icono nombre="lista" /> Tiques
         </button>
@@ -299,6 +312,7 @@
     { teclas: ["F2"], accion: "Entregado" },
     { teclas: ["F12"], accion: "Cobrar" },
     { teclas: ["F9"], accion: "Facturar tiques" },
+    { teclas: ["Ctrl+P"], accion: "Imprimir el último tique" },
   ]}
 />
 
