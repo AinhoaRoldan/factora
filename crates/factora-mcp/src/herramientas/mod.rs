@@ -19,6 +19,8 @@ mod informes;
 mod proveedores;
 mod utilidades;
 mod verifactu;
+mod variantes;
+mod trazabilidad;
 
 use serde::{Deserialize, Serialize};
 

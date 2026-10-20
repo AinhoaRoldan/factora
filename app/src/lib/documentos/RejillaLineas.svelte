@@ -1,6 +1,12 @@
+<script lang="ts" module>
+  const OPCIONALES = ["talla", "color", "lote", "caducidad"] as const;
+  /** Columnas de tallas y colores y de trazabilidad, visibles solo si la empresa las usa. */
+  export type ColumnasVariantes = Partial<Record<(typeof OPCIONALES)[number], boolean>>;
+</script>
+
 <script lang="ts">
   import { tick } from "svelte";
-  import { formatearImporte, formatearPorcentaje } from "../numeros";
+  import { formatearFecha, formatearImporte, formatearPorcentaje, leerFecha } from "../numeros";
   import { lineaVacia, type Linea } from "../tipos";
   import CampoNumero from "../componentes/CampoNumero.svelte";
   import Icono from "../componentes/Icono.svelte";
@@ -10,8 +16,8 @@
   // una línea, Alt+Ins un comentario, Ctrl+Supr borra la línea, ↑↓ cambian de línea en la misma
   // columna e Intro pasa a la celda siguiente. Los importes los calcula el backend.
 
-  const COLUMNAS = ["codigo", "descripcion", "cantidad", "precio", "descuento", "iva"] as const;
-  type Columna = (typeof COLUMNAS)[number];
+  const BASICAS = ["codigo", "descripcion", "cantidad", "precio", "descuento", "iva"] as const;
+  type Columna = (typeof BASICAS)[number] | (typeof OPCIONALES)[number];
 
   let {
     lineas = $bindable(),
@@ -21,6 +27,8 @@
     soloLectura = false,
     invalida = false,
     oncambio,
+    variantes = {},
+    resolverCodigo,
   }: {
     lineas: Linea[];
     /** Importe de cada línea (de `calcular_totales`), en el mismo orden. */
@@ -30,7 +38,25 @@
     soloLectura?: boolean;
     invalida?: boolean;
     oncambio?: () => void;
+    variantes?: ColumnasVariantes;
+    /** Reconoce el código tecleado o leído con el lector (artículo, talla y color); `null` si no es de ningún artículo. */
+    resolverCodigo?: (codigo: string) => Promise<Partial<Linea> | null>;
   } = $props();
+
+  async function resolver(linea: Linea) {
+    if (!resolverCodigo || soloLectura) return;
+    const leido = linea.codigo.trim();
+    const datos = leido ? await resolverCodigo(leido).catch(() => null) : null;
+    if (linea.codigo.trim() !== leido) return;
+    if (datos) Object.assign(linea, datos);
+    else linea.articulo_id = null;
+    cambiado();
+  }
+
+  const extra = $derived(OPCIONALES.filter((c) => variantes[c]));
+  const COLUMNAS: Columna[] = $derived([BASICAS[0], BASICAS[1], ...extra, ...BASICAS.slice(2)]);
+  const ANCHOS: Record<(typeof OPCIONALES)[number], string> = { talla: "w-16", color: "w-28", lote: "w-24", caducidad: "w-28" };
+  const TITULOS: Record<(typeof OPCIONALES)[number], string> = { talla: "Talla", color: "Color", lote: "Lote", caducidad: "Caducidad" };
 
   let contenedor: HTMLDivElement;
   let filaActiva = $state(0);
@@ -135,6 +161,7 @@
       <col class="w-9" />
       <col class="w-28" />
       <col />
+      {#each extra as c (c)}<col class={ANCHOS[c]} />{/each}
       <col class="w-24" />
       <col class="w-28" />
       <col class="w-20" />
@@ -147,6 +174,7 @@
         <th scope="col" class="text-right">#</th>
         <th scope="col">Código</th>
         <th scope="col">Descripción</th>
+        {#each extra as c (c)}<th scope="col">{TITULOS[c]}</th>{/each}
         <th scope="col" class="text-right">Cantidad</th>
         <th scope="col" class="text-right">Precio</th>
         <th scope="col" class="text-right">Dto. %</th>
@@ -160,7 +188,7 @@
         <tr class:activa={i === filaActiva} class:comentario={linea.comentario}>
           <td class="text-right text-[12px] tabular-nums text-texto-2">{i + 1}</td>
           {#if linea.comentario}
-            <td colspan="6" data-fila={i} data-col="texto">
+            <td colspan={6 + extra.length} data-fila={i} data-col="texto">
               <div class="flex items-center gap-2">
                 <Icono nombre="comentario" tamano={14} clase="text-texto-2" />
                 <input
@@ -182,6 +210,7 @@
                 bind:value={linea.codigo}
                 readonly={soloLectura}
                 oninput={cambiado}
+                onchange={() => resolver(linea)}
               />
             </td>
             <td data-fila={i} data-col="descripcion">
@@ -194,6 +223,34 @@
                 oninput={cambiado}
               />
             </td>
+            {#each extra as c (c)}
+              <td data-fila={i} data-col={c}>
+                {#if c === "caducidad"}
+                  <input
+                    class="celda tabular-nums"
+                    aria-label="Caducidad del lote de la línea {i + 1}"
+                    placeholder="dd/mm/aaaa"
+                    value={formatearFecha(linea.caducidad ?? null)}
+                    readonly={soloLectura}
+                    onchange={(e) => {
+                      const texto = e.currentTarget.value.trim();
+                      linea.caducidad = texto ? leerFecha(texto) : null;
+                      e.currentTarget.value = formatearFecha(linea.caducidad ?? null);
+                      cambiado();
+                    }}
+                  />
+                {:else}
+                  <input
+                    class={["celda", c !== "color" && "uppercase"]}
+                    aria-label="{TITULOS[c]} de la línea {i + 1}"
+                    maxlength={c === "talla" ? 4 : c === "lote" ? 10 : 20}
+                    bind:value={() => linea[c] ?? "", (v) => (linea[c] = v)}
+                    readonly={soloLectura}
+                    oninput={cambiado}
+                  />
+                {/if}
+              </td>
+            {/each}
             <td data-fila={i} data-col="cantidad">
               <CampoNumero clase="celda" etiqueta="Cantidad de la línea {i + 1}" bind:valor={linea.cantidad} soloLectura={soloLectura} oncambio={cambiado} />
             </td>

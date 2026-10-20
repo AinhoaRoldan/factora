@@ -46,6 +46,7 @@ pub struct RepositoriosEnMemoria {
     cerrados: Mutex<Vec<EjercicioCerrado>>,
     /// Copias pedidas a `MantenimientoBase` (destino y datos).
     pub copias: Mutex<Vec<(Option<PathBuf>, DatosCopia)>>,
+    variantes: variantes::VariantesEnMemoria,
 }
 
 pub fn fecha_de(anio: i32, mes: u32, dia: u32) -> NaiveDate {
@@ -640,5 +641,79 @@ impl MantenimientoBase for RepositoriosEnMemoria {
     }
     fn optimizar(&self) -> Result<InformeOptimizacion, ErrorRepositorio> {
         Ok(InformeOptimizacion { integra: true, mensajes: vec!["ok".into()], tamano_antes: 0, tamano_despues: 0, paginas_libres: 0 })
+    }
+}
+
+/// Repositorios en memoria de tallas, colores y lotes.
+mod variantes {
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    use factora_core::trazabilidad::LoteDefinido;
+    use factora_core::variantes::{ConfiguracionVariantes, VariantesArticulo};
+
+    use super::RepositoriosEnMemoria;
+    use crate::{ErrorRepositorio, RepositorioLotes, RepositorioVariantes};
+
+    #[derive(Default)]
+    pub struct VariantesEnMemoria {
+        configuracion: Mutex<Option<ConfiguracionVariantes>>,
+        articulos: Mutex<BTreeMap<i64, VariantesArticulo>>,
+        trazables: Mutex<Vec<i64>>,
+        lotes: Mutex<Vec<LoteDefinido>>,
+    }
+
+    impl RepositorioVariantes for RepositoriosEnMemoria {
+        fn obtener_configuracion_variantes(&self) -> Result<Option<ConfiguracionVariantes>, ErrorRepositorio> {
+            Ok(self.variantes.configuracion.lock().unwrap().clone())
+        }
+        fn guardar_configuracion_variantes(&self, configuracion: &ConfiguracionVariantes) -> Result<(), ErrorRepositorio> {
+            *self.variantes.configuracion.lock().unwrap() = Some(configuracion.clone());
+            Ok(())
+        }
+        fn variantes_articulo(&self, articulo_id: i64) -> Result<Option<VariantesArticulo>, ErrorRepositorio> {
+            Ok(self.variantes.articulos.lock().unwrap().get(&articulo_id).cloned())
+        }
+        fn todas_variantes_articulos(&self) -> Result<Vec<(i64, VariantesArticulo)>, ErrorRepositorio> {
+            Ok(self.variantes.articulos.lock().unwrap().iter().map(|(id, v)| (*id, v.clone())).collect())
+        }
+        fn guardar_variantes_articulo(&self, articulo_id: i64, variantes: &VariantesArticulo) -> Result<(), ErrorRepositorio> {
+            self.variantes.articulos.lock().unwrap().insert(articulo_id, variantes.clone());
+            Ok(())
+        }
+        fn borrar_variantes_articulo(&self, articulo_id: i64) -> Result<(), ErrorRepositorio> {
+            self.variantes.articulos.lock().unwrap().remove(&articulo_id);
+            Ok(())
+        }
+    }
+
+    impl RepositorioLotes for RepositoriosEnMemoria {
+        fn articulos_con_trazabilidad(&self) -> Result<Vec<i64>, ErrorRepositorio> {
+            Ok(self.variantes.trazables.lock().unwrap().clone())
+        }
+        fn fijar_trazabilidad_articulo(&self, articulo_id: i64, activa: bool) -> Result<(), ErrorRepositorio> {
+            let mut trazables = self.variantes.trazables.lock().unwrap();
+            trazables.retain(|id| *id != articulo_id);
+            if activa {
+                trazables.push(articulo_id);
+            }
+            Ok(())
+        }
+        fn lotes_definidos(&self, articulo_id: Option<i64>) -> Result<Vec<LoteDefinido>, ErrorRepositorio> {
+            let lotes = self.variantes.lotes.lock().unwrap();
+            Ok(lotes.iter().filter(|l| articulo_id.is_none_or(|a| l.articulo_id == a)).cloned().collect())
+        }
+        fn guardar_lote(&self, lote: &LoteDefinido) -> Result<(), ErrorRepositorio> {
+            let mut lotes = self.variantes.lotes.lock().unwrap();
+            lotes.retain(|l| !(l.articulo_id == lote.articulo_id && l.lote == lote.lote));
+            lotes.push(lote.clone());
+            Ok(())
+        }
+        fn borrar_lote(&self, articulo_id: i64, lote: &str) -> Result<bool, ErrorRepositorio> {
+            let mut lotes = self.variantes.lotes.lock().unwrap();
+            let antes = lotes.len();
+            lotes.retain(|l| !(l.articulo_id == articulo_id && l.lote == lote));
+            Ok(lotes.len() != antes)
+        }
     }
 }

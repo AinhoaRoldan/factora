@@ -7,7 +7,7 @@ use factora_core::documento::{FiltroDocumentos, Lado, TipoDocumento};
 use factora_core::informes::{self, CosteMedioCompras, Informe};
 use serde::{Deserialize, Serialize};
 
-use crate::RepositorioDocumentos;
+use crate::{FiltroExistenciasVariantes, RepositorioDocumentos, ServicioTrazabilidad, ServicioVariantes};
 use crate::error::ErrorApp;
 
 /// Informe pedido y sus parámetros. Las fechas acotan la fecha del documento (o el vencimiento
@@ -83,6 +83,34 @@ pub enum SolicitudInforme {
         #[serde(default)]
         hasta: Option<NaiveDate>,
     },
+    /// Existencias con desglose por talla y color.
+    ExistenciasVariantes {
+        #[serde(default)]
+        familia: Option<String>,
+        #[serde(default)]
+        bajo_minimos: Option<bool>,
+    },
+    /// Consumo de artículos con desglose por talla y color.
+    ConsumoVariantes {
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+    },
+    /// Existencias por lote (de un artículo o de todos).
+    ExistenciasLotes {
+        #[serde(default)]
+        codigo: Option<String>,
+    },
+    /// Lotes con existencias que caducan hasta una fecha (por omisión, en 30 días).
+    CaducidadLotes {
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+        #[serde(default)]
+        familia: Option<String>,
+    },
+    /// Entradas y salidas de un lote de un artículo.
+    TrazarLote { codigo: String, lote: String },
 }
 
 /// Menú de FactuCont en el que aparece un informe.
@@ -176,17 +204,54 @@ pub fn catalogo() -> Vec<DescripcionInforme> {
             true,
         ),
         informe("beneficio", "Cálculo del beneficio", Estadistica, vec![], true),
+        informe(
+            "existencias_variantes",
+            "Existencias por talla y color",
+            Listados,
+            vec![
+                parametro("familia", "Familia", TipoParametro::Texto, false),
+                parametro("bajo_minimos", "Bajo mínimos", TipoParametro::Booleano, false),
+            ],
+            false,
+        ),
+        informe("consumo_variantes", "Consumo por talla y color", Estadistica, vec![], true),
+        informe("existencias_lotes", "Existencias por lote", Listados, vec![parametro("codigo", "Artículo", TipoParametro::Articulo, false)], false),
+        informe(
+            "caducidad_lotes",
+            "Caducidad de lotes",
+            Listados,
+            vec![parametro("hasta", "Caducan hasta", TipoParametro::Fecha, false), parametro("familia", "Familia", TipoParametro::Texto, false)],
+            false,
+        ),
+        informe(
+            "trazar_lote",
+            "Trazar un lote",
+            Estadistica,
+            vec![parametro("codigo", "Artículo", TipoParametro::Articulo, true), parametro("lote", "Lote", TipoParametro::Texto, true)],
+            false,
+        ),
     ]
 }
 
 #[derive(Clone)]
 pub struct ServicioInformes {
     documentos: Arc<dyn RepositorioDocumentos>,
+    variantes: Option<(ServicioVariantes, ServicioTrazabilidad)>,
 }
 
 impl ServicioInformes {
     pub fn new(documentos: Arc<dyn RepositorioDocumentos>) -> Self {
-        Self { documentos }
+        Self { documentos, variantes: None }
+    }
+
+    /// Añade los informes de tallas y colores y de trazabilidad.
+    pub fn con_variantes(mut self, variantes: ServicioVariantes, trazabilidad: ServicioTrazabilidad) -> Self {
+        self.variantes = Some((variantes, trazabilidad));
+        self
+    }
+
+    fn variantes(&self) -> Result<&(ServicioVariantes, ServicioTrazabilidad), ErrorApp> {
+        self.variantes.as_ref().ok_or_else(|| ErrorApp::NoPermitido { mensaje: "informes de variantes no disponibles".into() })
     }
 
     pub fn catalogo(&self) -> Vec<DescripcionInforme> {
@@ -241,6 +306,14 @@ impl ServicioInformes {
                 let docs = self.documentos.documentos(&periodo(desde, hasta))?;
                 informe_agentes(&informes::liquidacion_agentes(&docs), *desde, *hasta)
             }
+            S::ExistenciasVariantes { familia, bajo_minimos } => {
+                let filtro = FiltroExistenciasVariantes { articulo_id: None, familia: familia.clone(), bajo_minimos: bajo_minimos.unwrap_or(false) };
+                self.variantes()?.0.informe_existencias(&filtro)?
+            }
+            S::ConsumoVariantes { desde, hasta } => self.variantes()?.0.informe_consumo(*desde, *hasta)?,
+            S::ExistenciasLotes { codigo } => self.variantes()?.1.informe_existencias(codigo.as_deref())?,
+            S::CaducidadLotes { hasta, familia } => self.variantes()?.1.informe_caducidades(*hasta, familia.as_deref())?,
+            S::TrazarLote { codigo, lote } => self.variantes()?.1.informe_traza(codigo, lote)?,
         })
     }
 }

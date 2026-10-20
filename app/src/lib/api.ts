@@ -265,3 +265,30 @@ export const documentos = {
   calcularTotales: (lineas: Linea[], condiciones: Condiciones) =>
     llamar<Totales>("calcular_totales", { lineas, condiciones }),
 };
+
+export const variantes = {
+  configuracion: () => llamar<T.ConfiguracionVariantes>("obtener_configuracion_variantes"),
+  configurar: (configuracion: T.ConfiguracionVariantes) =>
+    llamar<T.ConfiguracionVariantes>("actualizar_configuracion_variantes", { configuracion }),
+  delArticulo: (articuloId: number) => llamar<T.VariantesArticulo>("obtener_variantes_articulo", { articuloId }),
+  guardarDelArticulo: (articuloId: number, variantes: T.VariantesArticulo) =>
+    llamar<T.VariantesArticulo>("guardar_variantes_articulo", { articuloId, variantes }),
+  existencias: (filtro: T.FiltroExistenciasVariantes) =>
+    llamar<T.ExistenciaVariante[]>("existencias_variantes", { filtro }),
+  componerCodigo: (articuloId: number, talla: string, color: string) =>
+    llamar<string>("componer_codigo_variante", { articuloId, talla, color }),
+  leerCodigo: (codigo: string) => llamar<T.LecturaCodigo | null>("leer_codigo_variante", { codigo }),
+};
+
+export const lotes = {
+  /** Sin `activa`, consulta; con ella, la cambia. Devuelve si el artículo lleva trazabilidad. */
+  trazabilidad: (articuloId: number, activa: boolean | null = null) =>
+    llamar<boolean>("trazabilidad_articulo", { articuloId, activa }),
+  listar: (articuloId: number | null) => llamar<T.ExistenciaLote[]>("listar_lotes", { articuloId }),
+  guardar: (lote: T.LoteDefinido) => llamar<T.LoteDefinido>("guardar_lote", { lote }),
+  borrar: (articuloId: number, lote: string) => llamar<void>("borrar_lote", { articuloId, lote }),
+  siguiente: (articuloId: number) => llamar<string>("siguiente_lote", { articuloId }),
+  caducidades: (hasta: T.Fecha | null, familia: string | null) =>
+    llamar<T.ExistenciaLote[]>("caducidades_lotes", { hasta, familia }),
+  trazar: (codigo: string, lote: string) => llamar<T.TrazaLote>("trazar_lote", { codigo, lote }),
+};

@@ -11,6 +11,8 @@
   import PantallaBancos from "./lib/bancos/PantallaBancos.svelte";
   import PantallaUtilidades from "./lib/utilidades/PantallaUtilidades.svelte";
   import PantallaConfiguracion from "./lib/configuracion/PantallaConfiguracion.svelte";
+  import PantallaVariantes from "./lib/variantes/PantallaVariantes.svelte";
+  import PantallaTrazabilidad from "./lib/trazabilidad/PantallaTrazabilidad.svelte";
   import PantallaDocumentos from "./lib/documentos/PantallaDocumentos.svelte";
   import PantallaMostrador from "./lib/documentos/PantallaMostrador.svelte";
   import { RUTAS_DOCUMENTOS } from "./lib/documentos/configuracion";
@@ -69,6 +71,10 @@
           <PantallaUtilidades />
         {:else if ruta === "configuracion"}
           <PantallaConfiguracion />
+        {:else if ruta === "variantes"}
+          <PantallaVariantes />
+        {:else if ruta === "trazabilidad"}
+          <PantallaTrazabilidad />
         {:else}
           <PantallaClientes />
         {/if}

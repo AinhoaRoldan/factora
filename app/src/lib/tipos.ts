@@ -885,6 +885,12 @@ export interface Linea {
   iva: string;
   comentario: boolean;
   mueve_stock: boolean;
+  /** Talla (empresas con tallas); el backend la omite si está vacía. */
+  talla?: string;
+  color?: string;
+  /** Lote (empresas con trazabilidad). */
+  lote?: string;
+  caducidad?: Fecha | null;
 }
 
 /** `factora_core::calculo::Condiciones`. */
@@ -1031,4 +1037,130 @@ export function datosDocumentoVacios(tipo: TipoDocumento, fecha: string): DatosD
     deducible: true,
     recibido: false,
   };
+}
+
+// ------------------------------------------------------------ Tallas y colores · trazabilidad
+
+/** `factora_core::variantes::PatronColor`. */
+export type PatronColor = "liso" | "listas_horizontales" | "listas_verticales" | "cuadros" | "estampado";
+
+export interface Talla {
+  nombre: string;
+  /** Equivalencia en los códigos de barras compuestos. */
+  codigo: string;
+}
+
+export interface Color {
+  nombre: string;
+  /** `#RRGGBB`. */
+  principal: string;
+  secundario: string;
+  patron: PatronColor;
+  codigo: string;
+}
+
+export interface PatronCodigoBarras {
+  nombre: string;
+  /** A = artículo, T = talla, C = color; las cifras son fijas. */
+  plantilla: string;
+}
+
+/** `factora_core::variantes::ConfiguracionVariantes`. */
+export interface ConfiguracionVariantes {
+  usar_tallas: boolean;
+  usar_colores: boolean;
+  usar_trazabilidad: boolean;
+  tallas: Talla[];
+  colores: Color[];
+  patrones: PatronCodigoBarras[];
+}
+
+export interface Combinacion {
+  talla: string;
+  color: string;
+  existencias_iniciales: string;
+  existencias_minimas: string;
+}
+
+export interface VariantesArticulo {
+  tallas: string[];
+  colores: string[];
+  combinaciones: Combinacion[];
+}
+
+export interface FiltroExistenciasVariantes {
+  articulo_id: number | null;
+  familia: string | null;
+  bajo_minimos: boolean;
+}
+
+export interface ExistenciaVariante {
+  articulo_id: number;
+  codigo: string;
+  descripcion: string;
+  familia: string;
+  talla: string;
+  color: string;
+  iniciales: string;
+  entradas: string;
+  salidas: string;
+  existencias: string;
+  minimas: string;
+  fuera_de_uso: boolean;
+}
+
+export interface LecturaCodigo {
+  articulo_id: number;
+  codigo: string;
+  descripcion: string;
+  talla: string;
+  color: string;
+  patron: string;
+}
+
+export type EstadoLote = "vigente" | "caducado" | "obsoleto";
+
+export interface LoteDefinido {
+  articulo_id: number;
+  lote: string;
+  caducidad: Fecha | null;
+  existencias_iniciales: string;
+}
+
+export interface ExistenciaLote {
+  articulo_id: number;
+  codigo: string;
+  descripcion: string;
+  familia: string;
+  lote: string;
+  caducidad: Fecha | null;
+  iniciales: string;
+  entradas: string;
+  salidas: string;
+  existencias: string;
+  estado: EstadoLote;
+  definido: boolean;
+}
+
+export interface MovimientoLote {
+  documento_id: number;
+  tipo: TipoDocumento;
+  numero: string;
+  fecha: Fecha;
+  lado: "venta" | "compra";
+  tercero_id: number | null;
+  tercero: string;
+  nif: string;
+  cantidad: string;
+}
+
+export interface TrazaLote {
+  articulo_id: number | null;
+  codigo: string;
+  descripcion: string;
+  lote: string;
+  caducidad: Fecha | null;
+  entradas: string;
+  salidas: string;
+  movimientos: MovimientoLote[];
 }

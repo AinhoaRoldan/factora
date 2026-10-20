@@ -15,6 +15,7 @@ mod fiscal;
 mod impresion;
 mod proveedores;
 mod verifactu;
+mod variantes;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -42,6 +43,7 @@ const MIGRACIONES: &[(&str, &str)] = &[
     migracion!("0008_impresion"),
     migracion!("0009_verifactu"),
     migracion!("0010_correo"),
+    migracion!("0012_variantes"),
 ];
 
 /// Conexión compartida a la base de datos de una empresa.

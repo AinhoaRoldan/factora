@@ -15,7 +15,7 @@ use tauri::Manager;
 
 use crate::comandos::{
     agentes, articulos, bancos, catalogos, clientes, configuracion, correo, documentos, edicion, empresas, fiscal,
-    impresion, informes, proveedores, utilidades, verifactu,
+    impresion, informes, proveedores, utilidades, verifactu, variantes,
 };
 use crate::estado::Estado;
 
@@ -169,6 +169,20 @@ pub fn run() {
             documentos::siguiente_numero_documento,
             documentos::acciones_documento,
             documentos::facturar_documentos,
+            variantes::obtener_configuracion_variantes,
+            variantes::actualizar_configuracion_variantes,
+            variantes::obtener_variantes_articulo,
+            variantes::guardar_variantes_articulo,
+            variantes::existencias_variantes,
+            variantes::componer_codigo_variante,
+            variantes::leer_codigo_variante,
+            variantes::trazabilidad_articulo,
+            variantes::listar_lotes,
+            variantes::guardar_lote,
+            variantes::borrar_lote,
+            variantes::siguiente_lote,
+            variantes::caducidades_lotes,
+            variantes::trazar_lote,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

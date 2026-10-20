@@ -13,6 +13,7 @@
     type Cliente,
     type DatosDocumento,
     type Documento,
+    type Linea,
     type PropuestaTercero,
     type ResumenDocumento,
     type TipoDocumento,
@@ -30,7 +31,7 @@
   import BuscadorCliente from "./BuscadorCliente.svelte";
   import DialogoAnular from "./DialogoAnular.svelte";
   import DialogoRectificar from "./DialogoRectificar.svelte";
-  import RejillaLineas from "./RejillaLineas.svelte";
+  import RejillaLineas, { type ColumnasVariantes } from "./RejillaLineas.svelte";
   import { FORMAS_PAGO, TIPOS, numeroVisible, textoSituacion } from "./configuracion";
 
   // Editor de un documento (presupuesto, albarán, factura, tique, gasto o pedido) en un panel
@@ -78,6 +79,18 @@
   let conversion = $state<TipoDocumento | null>(null);
   let errorBorrado = $state<string | null>(null);
   let panel: HTMLDivElement;
+  // Columnas de talla, color y lote de la rejilla (si la empresa usa tallas, colores o lotes).
+  let columnasVariantes = $state<ColumnasVariantes>({});
+
+  /** Con tallas, colores o lotes, el código enlaza la línea con el artículo (y un código compuesto trae talla y color). */
+  async function resolverCodigo(codigo: string): Promise<Partial<Linea> | null> {
+    const l = await api.variantes.leerCodigo(codigo);
+    if (!l) return null;
+    const linea: Partial<Linea> = { articulo_id: l.articulo_id, codigo: l.codigo, talla: l.talla, color: l.color };
+    const actual = datos.lineas.find((x) => x.codigo.trim() === codigo);
+    if (actual && !actual.descripcion.trim()) linea.descripcion = l.descripcion;
+    return linea;
+  }
 
   const soloLectura = $derived(acciones?.bloqueo_modificar != null);
   const esNuevo = $derived(id === null);
@@ -110,6 +123,12 @@
   ]);
 
   onMount(async () => {
+    api.variantes
+      .configuracion()
+      .then((c) => {
+        columnasVariantes = { talla: c.usar_tallas, color: c.usar_colores, lote: c.usar_trazabilidad, caducidad: c.usar_trazabilidad && config.compra };
+      })
+      .catch(() => {});
     try {
       if (id === null) {
         datos = datosDocumentoVacios(tipo, hoyIso());
@@ -632,6 +651,8 @@
           bind:lineas={datos.lineas}
           importes={totales?.importes_linea ?? []}
           tiposIva={sesion.tiposIva}
+          variantes={columnasVariantes}
+          resolverCodigo={Object.values(columnasVariantes).some(Boolean) ? resolverCodigo : undefined}
           exento={datos.condiciones.exento}
           soloLectura={soloLectura}
           invalida={Boolean(errores.lineas)}

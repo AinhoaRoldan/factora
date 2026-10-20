@@ -28,3 +28,5 @@ pub mod plazos;
 pub mod proveedor;
 pub mod validacion;
 pub mod verifactu;
+pub mod variantes;
+pub mod trazabilidad;
