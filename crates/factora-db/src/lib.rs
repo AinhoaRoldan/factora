@@ -1,11 +1,14 @@
 //! Persistencia de Factora en SQLite: un fichero por empresa.
 
 mod almacen;
+mod bancos;
 mod clientes;
+mod configuracion;
+mod copias;
 mod documentos;
 mod empresa;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -17,34 +20,38 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0001_clientes.sql"),
     include_str!("../migraciones/0002_empresa.sql"),
     include_str!("../migraciones/0003_documentos.sql"),
+    include_str!("../migraciones/0006_bancos_utilidades.sql"),
 ];
 
 /// Conexión compartida a la base de datos de una empresa.
 pub struct BaseDatos {
     conexion: Mutex<Connection>,
+    /// Fichero de la base (`None` en memoria); las copias van por omisión junto a él.
+    ruta: Option<PathBuf>,
 }
 
 impl BaseDatos {
     /// Abre (o crea) la base de datos y aplica las migraciones pendientes.
     /// Usa WAL para que la interfaz y el servidor MCP puedan abrir el mismo fichero a la vez.
     pub fn abrir(ruta: impl AsRef<Path>) -> Result<Self, ErrorRepositorio> {
-        let conexion = Connection::open(ruta).map_err(error)?;
+        let ruta = ruta.as_ref().to_path_buf();
+        let conexion = Connection::open(&ruta).map_err(error)?;
         conexion.busy_timeout(Duration::from_secs(5)).map_err(error)?;
         conexion
             .pragma_update_and_check(None, "journal_mode", "WAL", |f| f.get::<_, String>(0))
             .map_err(error)?;
-        Self::preparar(conexion)
+        Self::preparar(conexion, Some(ruta))
     }
 
     /// Base de datos temporal, para pruebas.
     pub fn en_memoria() -> Result<Self, ErrorRepositorio> {
-        Self::preparar(Connection::open_in_memory().map_err(error)?)
+        Self::preparar(Connection::open_in_memory().map_err(error)?, None)
     }
 
-    fn preparar(mut conexion: Connection) -> Result<Self, ErrorRepositorio> {
+    fn preparar(mut conexion: Connection, ruta: Option<PathBuf>) -> Result<Self, ErrorRepositorio> {
         conexion.pragma_update(None, "foreign_keys", true).map_err(error)?;
         migrar(&mut conexion)?;
-        Ok(Self { conexion: Mutex::new(conexion) })
+        Ok(Self { conexion: Mutex::new(conexion), ruta })
     }
 
     fn conexion(&self) -> MutexGuard<'_, Connection> {
@@ -53,6 +60,7 @@ impl BaseDatos {
 }
 
 pub use almacen::AlmacenSqlite;
+pub use copias::DIRECTORIO_COPIAS;
 
 /// Raíz de composición: conecta los casos de uso con los repositorios SQLite.
 pub fn aplicacion(base: BaseDatos) -> Aplicacion {

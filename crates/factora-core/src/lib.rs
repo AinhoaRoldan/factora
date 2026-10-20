@@ -5,10 +5,14 @@
 //! `docs/hallazgos-demo.md`), salvo donde Factora corrige un defecto de forma intencionada;
 //! esos casos están marcados como **diferencia intencionada** en la documentación.
 
+pub mod banco;
 pub mod calculo;
 pub mod cliente;
+pub mod codigo_barras;
+pub mod configuracion;
 pub mod dinero;
 pub mod documento;
+pub mod ejercicio;
 pub mod empresa;
 pub mod iban;
 pub mod nif;

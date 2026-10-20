@@ -13,6 +13,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{ErrorApp, ErrorRepositorio};
+use crate::reglas::ReglaDocumentos;
 use crate::reloj::Reloj;
 use crate::{RepositorioClientes, RepositorioEmpresa};
 
@@ -64,6 +65,7 @@ pub struct ServicioDocumentos {
     empresa: Arc<dyn RepositorioEmpresa>,
     recargos: Arc<dyn TablaRecargo + Send + Sync>,
     reloj: Arc<dyn Reloj>,
+    reglas: Vec<Arc<dyn ReglaDocumentos>>,
 }
 
 impl ServicioDocumentos {
@@ -74,7 +76,13 @@ impl ServicioDocumentos {
         recargos: Arc<dyn TablaRecargo + Send + Sync>,
         reloj: Arc<dyn Reloj>,
     ) -> Self {
-        Self { documentos, clientes, empresa, recargos, reloj }
+        Self { documentos, clientes, empresa, recargos, reloj, reglas: Vec::new() }
+    }
+
+    /// Añade una regla que se comprueba antes de guardar o borrar cualquier documento.
+    pub fn con_regla(mut self, regla: Arc<dyn ReglaDocumentos>) -> Self {
+        self.reglas.push(regla);
+        self
     }
 
     pub fn listar(&self, filtro: &FiltroDocumentos) -> Result<Vec<ResumenDocumento>, ErrorApp> {
@@ -131,6 +139,7 @@ impl ServicioDocumentos {
             return Err(no_permitido("la serie R está reservada para las facturas rectificativas"));
         }
         let mut doc = self.nuevo_documento(datos, if emitir { Estado::Emitido } else { Estado::Borrador })?;
+        self.comprobar_reglas(None, Some(&doc))?;
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
         Ok(doc)
     }
@@ -138,6 +147,7 @@ impl ServicioDocumentos {
     /// Sustituye los datos de un documento modificable. Conserva número y plazos pagados.
     pub fn actualizar(&self, id: i64, datos: DatosDocumento) -> Result<Documento, ErrorApp> {
         let mut doc = self.obtener(id)?;
+        let anterior = doc.clone();
         doc.modificable().map_err(no_permitido)?;
         if datos.tipo != doc.datos.tipo {
             return Err(no_permitido("no se puede cambiar el tipo de un documento: conviértelo"));
@@ -154,6 +164,7 @@ impl ServicioDocumentos {
         doc.datos = datos;
         cuadrar_plazos(&doc)?;
         doc.pendiente = plazos::pendiente(&doc.datos.plazos);
+        self.comprobar_reglas(Some(&anterior), Some(&doc))?;
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
         Ok(doc)
     }
@@ -167,6 +178,7 @@ impl ServicioDocumentos {
         doc.datos = doc.datos.clone().validar(true)?;
         doc.estado = Estado::Emitido;
         doc.numero = Some(self.siguiente_numero(doc.datos.tipo, &doc.datos.serie, doc.ejercicio)?);
+        self.comprobar_reglas(None, Some(&doc))?;
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
         Ok(doc)
     }
@@ -174,6 +186,7 @@ impl ServicioDocumentos {
     pub fn borrar(&self, id: i64) -> Result<(), ErrorApp> {
         let doc = self.obtener(id)?;
         doc.borrable().map_err(no_permitido)?;
+        self.comprobar_reglas(Some(&doc), None)?;
         // Los orígenes vuelven a quedar pendientes de convertir (sin el estado incoherente de FactuCont).
         self.documentos.borrar_documento(id)?;
         Ok(())
@@ -191,6 +204,7 @@ impl ServicioDocumentos {
         doc.estado = Estado::Anulado;
         doc.motivo = motivo.trim().to_string();
         doc.pendiente = Decimal::ZERO;
+        self.comprobar_reglas(None, Some(&doc))?;
         let mut afectados = vec![doc];
         afectados.extend(self.liberar_origenes(&afectados[0])?);
         self.documentos.guardar_documentos(&mut afectados)?;
@@ -246,6 +260,7 @@ impl ServicioDocumentos {
         let datos = self.preparar(datos, true)?;
 
         let mut nuevo = self.nuevo_documento(datos, Estado::Emitido)?;
+        self.comprobar_reglas(None, Some(&nuevo))?;
         nuevo.origenes = origenes.iter().map(|o| o.id).collect();
         for o in &mut origenes {
             o.destino = Some(0);
@@ -273,6 +288,7 @@ impl ServicioDocumentos {
         datos.notas = format!("Rectifica la factura {} de {}", original.numero_visible(), original.datos.fecha.format("%d/%m/%Y"));
         let datos = self.preparar(datos, true)?;
         let mut doc = self.nuevo_documento(datos, Estado::Emitido)?;
+        self.comprobar_reglas(None, Some(&doc))?;
         doc.rectifica = Some(original.id);
         doc.motivo = motivo.trim().to_string();
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
@@ -305,8 +321,13 @@ impl ServicioDocumentos {
         }
         doc.modificable().map_err(no_permitido)?;
         doc.datos.recibido = recibido;
+        self.comprobar_reglas(None, Some(&doc))?;
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
         Ok(doc)
+    }
+
+    fn comprobar_reglas(&self, anterior: Option<&Documento>, nuevo: Option<&Documento>) -> Result<(), ErrorApp> {
+        self.reglas.iter().try_for_each(|r| r.comprobar(anterior, nuevo))
     }
 
     fn empresa(&self) -> Result<factora_core::empresa::DatosEmpresa, ErrorApp> {
