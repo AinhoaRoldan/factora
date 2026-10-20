@@ -4,7 +4,7 @@
 use std::sync::Mutex;
 
 use factora_core::cliente::{Cliente, DatosCliente};
-use factora_core::documento::{Documento, FiltroDocumentos, ResumenDocumento, TipoDocumento};
+use factora_core::documento::{Documento, Estado, FiltroDocumentos, ResumenDocumento, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 
 use crate::{ErrorRepositorio, RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa};
@@ -63,7 +63,13 @@ impl RepositorioClientes for RepositoriosEnMemoria {
 
 impl RepositorioDocumentos for RepositoriosEnMemoria {
     fn listar_documentos(&self, filtro: &FiltroDocumentos) -> Result<Vec<ResumenDocumento>, ErrorRepositorio> {
-        Ok(self.documentos(filtro)?.iter().map(ResumenDocumento::from).collect())
+        let todos = self.documentos.lock().unwrap().clone();
+        let rectificada = |id: i64| todos.iter().any(|r| r.rectifica == Some(id) && r.estado != Estado::Anulado);
+        Ok(self
+            .documentos(filtro)?
+            .iter()
+            .map(|d| ResumenDocumento { rectificada: rectificada(d.id), ..ResumenDocumento::from(d) })
+            .collect())
     }
     fn documentos(&self, filtro: &FiltroDocumentos) -> Result<Vec<Documento>, ErrorRepositorio> {
         Ok(self.documentos.lock().unwrap().iter().filter(|d| filtro.admite(d)).cloned().collect())

@@ -60,6 +60,9 @@ pub fn run() {
             documentos::series_documento,
             documentos::propuesta_cliente,
             documentos::calcular_totales,
+            documentos::siguiente_numero_documento,
+            documentos::acciones_documento,
+            documentos::facturar_documentos,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

@@ -86,3 +86,45 @@ async fn numeracion_y_propuesta_de_cliente() {
     assert_eq!(p["tercero"]["nif"], "75546719E");
     assert_eq!(p["condiciones"]["retencion"], "0");
 }
+
+#[tokio::test]
+async fn facturar_agrupa_por_cliente_y_acciones() {
+    let s = sesion_con_cliente().await;
+    s.ok("clientes_crear", json!({"datos": {"nombre": "Cliente 2", "nif": "B12345674"}})).await;
+    let mut ids = Vec::new();
+    for cliente in [1, 2, 1] {
+        let a = s
+            .ok("documentos_crear", json!({"datos": {"tipo": "albaran", "fecha": "2026-10-20", "tercero": {"id": cliente},
+                "lineas": [linea("Caja", "1", "10")]}}))
+            .await;
+        ids.push(a["id"].clone());
+    }
+    assert_eq!(s.ok("documentos_acciones", json!({"id": ids[0]})).await["convertir_a"], json!(["factura"]));
+    let facturas = s.ok("documentos_facturar", json!({"ids": ids, "destino": "factura"})).await;
+    assert_eq!(facturas["total"], 2);
+    assert_eq!(facturas["elementos"][0]["origenes"].as_array().unwrap().len(), 2);
+    let acciones = s.ok("documentos_acciones", json!({"id": facturas["elementos"][0]["id"]})).await;
+    assert_eq!(acciones["rectificar"], true);
+    assert!(acciones["bloqueo_modificar"].as_str().unwrap().contains("rectificativa"));
+}
+
+#[tokio::test]
+async fn situacion_y_filtro_de_vencidos() {
+    let s = sesion_con_cliente().await;
+    let forma = json!({"nombre": "30 días", "vencimientos": [{"unidad": "meses", "cantidad": 1}]});
+    let vieja = s
+        .ok("documentos_crear", json!({"datos": {"tipo": "factura", "fecha": "2020-01-10", "tercero": {"id": 1},
+            "lineas": [linea("Antigua", "1", "10")], "forma_pago": forma}}))
+        .await;
+    s.ok("documentos_crear", json!({"datos": {"tipo": "factura", "fecha": "2099-01-10", "tercero": {"id": 1},
+        "lineas": [linea("Futura", "1", "10")], "forma_pago": forma}}))
+        .await;
+    let vencidas = s.ok("documentos_listar", json!({"vencidos": true})).await;
+    assert_eq!(vencidas["total"], 1);
+    assert_eq!(vencidas["elementos"][0]["id"], vieja["id"]);
+    assert_eq!(vencidas["elementos"][0]["situacion"], "vencido");
+    assert_eq!(vencidas["elementos"][0]["vencimiento_pendiente"], "2020-02-10");
+    s.ok("documentos_marcar_plazo", json!({"id": vieja["id"], "numero": 1, "pagado": true})).await;
+    let todas = s.ok("documentos_listar", json!({"tipo": "factura", "ejercicio": 2020})).await;
+    assert_eq!(todas["elementos"][0]["situacion"], "cobrado");
+}

@@ -1,6 +1,6 @@
 use factora_app::{OpcionesConversion, PropuestaTercero};
 use factora_core::calculo::{Condiciones, LineaCalculo, Totales};
-use factora_core::documento::{DatosDocumento, Documento, FiltroDocumentos, Linea, ResumenDocumento, TipoDocumento};
+use factora_core::documento::{Acciones, DatosDocumento, Documento, FiltroDocumentos, Linea, ResumenDocumento, TipoDocumento};
 use tauri::State;
 
 use super::Resultado;
@@ -80,4 +80,24 @@ pub fn propuesta_cliente(estado: State<'_, Estado>, cliente_id: i64) -> Resultad
 #[tauri::command]
 pub fn calcular_totales(estado: State<'_, Estado>, lineas: Vec<LineaCalculo>, condiciones: Condiciones) -> Resultado<Totales> {
     Ok(estado.app()?.calculo.totales(&lineas, &condiciones))
+}
+
+#[tauri::command]
+pub fn siguiente_numero_documento(estado: State<'_, Estado>, tipo: TipoDocumento, serie: String, ejercicio: i32) -> Resultado<u32> {
+    estado.app()?.documentos.siguiente_numero(tipo, &serie, ejercicio)
+}
+
+#[tauri::command]
+pub fn acciones_documento(estado: State<'_, Estado>, id: i64) -> Resultado<Acciones> {
+    estado.app()?.documentos.acciones(id)
+}
+
+#[tauri::command]
+pub fn facturar_documentos(
+    estado: State<'_, Estado>,
+    ids: Vec<i64>,
+    destino: TipoDocumento,
+    opciones: OpcionesConversion,
+) -> Resultado<Vec<Documento>> {
+    estado.app()?.documentos.facturar(&ids, destino, opciones)
 }

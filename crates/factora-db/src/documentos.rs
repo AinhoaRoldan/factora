@@ -94,6 +94,10 @@ fn resumen(fila: &Row<'_>) -> rusqlite::Result<ResumenDocumento> {
         pendiente: decimal(fila, "pendiente")?,
         estado: enum_desde(fila, "estado")?,
         convertido: fila.get::<_, Option<i64>>("destino")?.is_some(),
+        vencimiento_pendiente: fecha_opcional(fila, "vencimiento_pendiente")?,
+        rectificada: fila.get("rectificada")?,
+        rectifica: fila.get("rectifica")?,
+        situacion: Default::default(),
     })
 }
 
@@ -259,7 +263,10 @@ impl RepositorioDocumentos for BaseDatos {
         let conexion = self.conexion();
         let mut consulta = conexion
             .prepare(&format!(
-                "SELECT * FROM documentos WHERE {condicion} ORDER BY fecha DESC, ejercicio DESC, serie, numero DESC, id DESC"
+                "SELECT d.*,
+                    (SELECT MIN(p.vencimiento) FROM plazos p WHERE p.documento_id = d.id AND NOT p.pagado) AS vencimiento_pendiente,
+                    EXISTS (SELECT 1 FROM documentos r WHERE r.rectifica = d.id AND r.estado <> 'anulado') AS rectificada
+                 FROM documentos d WHERE {condicion} ORDER BY fecha DESC, ejercicio DESC, serie, numero DESC, id DESC"
             ))
             .map_err(error)?;
         let filas = consulta.query_map(rusqlite::params_from_iter(valores), resumen).map_err(error)?;
@@ -427,5 +434,27 @@ mod tests {
         assert_eq!(facturas(FiltroDocumentos { texto: "núñez".into(), ..Default::default() }).len(), 4);
         assert_eq!(base.series(TipoDocumento::Factura).unwrap(), ["", "B"]);
         assert_eq!(base.documentos(&FiltroDocumentos::de(TipoDocumento::Albaran)).unwrap()[0].datos.lineas.len(), 2);
+    }
+
+    #[test]
+    fn resumen_con_primer_vencimiento_pendiente_y_rectificada() {
+        let base = BaseDatos::en_memoria().unwrap();
+        let mut f = [documento(TipoDocumento::Factura, Some(1))];
+        f[0].datos.plazos[0].pagado = true;
+        base.guardar_documentos(&mut f).unwrap();
+        let resumen = || base.listar_documentos(&FiltroDocumentos::de(TipoDocumento::Factura)).unwrap().remove(0);
+        assert_eq!(resumen().vencimiento_pendiente, Some(f[0].datos.plazos[1].vencimiento));
+        assert!(!resumen().rectificada);
+
+        let mut r = documento(TipoDocumento::Factura, Some(1));
+        r.datos.serie = "R".into();
+        r.rectifica = Some(f[0].id);
+        base.guardar_documentos(std::slice::from_mut(&mut r)).unwrap();
+        let original = base.listar_documentos(&FiltroDocumentos { serie: Some(String::new()), ..FiltroDocumentos::de(TipoDocumento::Factura) }).unwrap();
+        assert!(original[0].rectificada);
+        r.estado = Estado::Anulado;
+        base.guardar_documentos(std::slice::from_mut(&mut r)).unwrap();
+        let original = base.listar_documentos(&FiltroDocumentos { serie: Some(String::new()), ..FiltroDocumentos::de(TipoDocumento::Factura) }).unwrap();
+        assert!(!original[0].rectificada, "una rectificativa anulada no cuenta");
     }
 }

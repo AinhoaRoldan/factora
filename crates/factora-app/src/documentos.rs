@@ -5,10 +5,10 @@ use std::sync::Arc;
 use chrono::NaiveDate;
 use factora_core::calculo::{Condiciones, TablaRecargo, calcular};
 use factora_core::documento::{
-    self, DatosDocumento, Documento, Estado, FiltroDocumentos, Lado, Linea, ResumenDocumento, SERIE_RECTIFICATIVAS,
-    Tercero, TipoDocumento,
+    self, Acciones, DatosDocumento, Documento, Estado, FiltroDocumentos, Lado, Linea, ResumenDocumento,
+    SERIE_RECTIFICATIVAS, Situacion, Tercero, TipoDocumento,
 };
-use factora_core::plazos::{self, FormaPago, Plazo};
+use factora_core::plazos::{self, FormaPago, Plazo, Vencimiento};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -77,8 +77,21 @@ impl ServicioDocumentos {
         Self { documentos, clientes, empresa, recargos, reloj }
     }
 
+    /// Resúmenes con su situación a fecha de hoy (y el filtro de vencidos, que depende de ella).
     pub fn listar(&self, filtro: &FiltroDocumentos) -> Result<Vec<ResumenDocumento>, ErrorApp> {
-        Ok(self.documentos.listar_documentos(filtro)?)
+        let hoy = self.reloj.hoy();
+        Ok(self
+            .documentos
+            .listar_documentos(filtro)?
+            .into_iter()
+            .map(|r| r.con_situacion(hoy))
+            .filter(|r| !filtro.vencidos || r.situacion == Situacion::Vencido)
+            .collect())
+    }
+
+    /// Operaciones permitidas sobre un documento (y el motivo de las que no).
+    pub fn acciones(&self, id: i64) -> Result<Acciones, ErrorApp> {
+        Ok(self.obtener(id)?.acciones())
     }
 
     pub fn documentos(&self, filtro: &FiltroDocumentos) -> Result<Vec<Documento>, ErrorApp> {
@@ -256,6 +269,53 @@ impl ServicioDocumentos {
         Ok(lote.swap_remove(0))
     }
 
+    /// *Operaciones → Facturar…*: convierte los documentos elegidos generando un documento por
+    /// cliente o proveedor (los tiques, anónimos, van todos al tercero de `opciones`).
+    /// Se validan todos los grupos antes de grabar ninguno.
+    pub fn facturar(&self, ids: &[i64], destino: TipoDocumento, opciones: OpcionesConversion) -> Result<Vec<Documento>, ErrorApp> {
+        if ids.is_empty() {
+            return Err(validacion("origenes", "elige al menos un documento"));
+        }
+        // Clave del grupo: (id, NIF) del tercero; `None` para los tiques, que van todos juntos.
+        type Clave = Option<(Option<i64>, String)>;
+        let mut grupos: Vec<(Clave, Vec<i64>)> = Vec::new();
+        for &id in ids {
+            let d = self.obtener(id)?;
+            let clave = (d.datos.tipo != TipoDocumento::Tique).then(|| (d.datos.tercero.id, d.datos.tercero.nif.clone()));
+            match grupos.iter_mut().find(|(c, _)| *c == clave) {
+                Some((_, ids)) => ids.push(id),
+                None => grupos.push((clave, vec![id])),
+            }
+        }
+        for (_, ids) in &grupos {
+            self.comprobar_conversion(ids, destino, &opciones)?;
+        }
+        grupos.iter().map(|(_, ids)| self.convertir(ids, destino, opciones.clone())).collect()
+    }
+
+    /// Las mismas comprobaciones que [`Self::convertir`], sin grabar nada.
+    fn comprobar_conversion(&self, ids: &[i64], destino: TipoDocumento, opciones: &OpcionesConversion) -> Result<(), ErrorApp> {
+        let origenes = ids.iter().map(|&id| self.obtener(id)).collect::<Result<Vec<_>, _>>()?;
+        let primero = &origenes[0];
+        let tipo = primero.datos.tipo;
+        if !tipo.conversiones().contains(&destino) {
+            return Err(no_permitido(format!("un {} no se puede convertir en {}", tipo.nombre(), destino.nombre())));
+        }
+        if tipo == TipoDocumento::Tique && opciones.tercero.is_none() {
+            return Err(validacion("tercero", "indica el cliente de la factura"));
+        }
+        for o in &origenes {
+            if o.datos.tipo != tipo || o.estado != Estado::Emitido || o.destino.is_some() || o.datos.serie != primero.datos.serie {
+                return Err(no_permitido(format!(
+                    "el {} {} no se puede facturar con los demás (otro tipo o serie, no emitido o ya convertido)",
+                    o.datos.tipo.nombre(),
+                    o.numero_visible()
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Crea una factura rectificativa (serie R) de una factura emitida. Sin líneas la anula entera.
     pub fn rectificar(&self, id: i64, motivo: &str, lineas: Option<Vec<Linea>>) -> Result<Documento, ErrorApp> {
         let original = self.obtener(id)?;
@@ -335,7 +395,8 @@ impl ServicioDocumentos {
         let totales = calcular(&datos.lineas_calculo(), &datos.condiciones, self.recargos.as_ref());
         if datos.plazos.is_empty() {
             datos.plazos = plazos::generar(totales.total, datos.fecha, &forma_pago(&datos));
-            if datos.tipo == TipoDocumento::Tique && datos.forma_pago.is_none() {
+            // Un tique al contado (efectivo, tarjeta…) se cobra en el acto.
+            if datos.tipo == TipoDocumento::Tique && forma_pago(&datos).vencimientos.iter().all(|v| *v == Vencimiento::Dias(0)) {
                 datos.plazos.iter_mut().for_each(|p| p.pagado = true);
             }
         }
@@ -520,6 +581,59 @@ mod tests {
         let f = app.documentos.convertir(&[t.id], TipoDocumento::Factura, opciones).unwrap();
         assert_eq!(f.datos.tercero.nombre, "Cliente 1");
         assert!(f.movimientos_stock().is_empty());
+    }
+
+    #[test]
+    fn tique_con_tarjeta_tambien_se_cobra_en_el_acto() {
+        let app = app();
+        let mut t = DatosDocumento::nuevo(TipoDocumento::Tique, fecha(20, 10));
+        t.lineas = vec![linea(None, dec!(1), dec!(5))];
+        t.forma_pago = Some(FormaPago { nombre: "Tarjeta".into(), vencimientos: vec![Vencimiento::Dias(0)] });
+        assert_eq!(app.documentos.crear(t, true).unwrap().pendiente, dec!(0));
+    }
+
+    #[test]
+    fn facturar_genera_una_factura_por_cliente() {
+        let app = app();
+        app.clientes.crear(DatosCliente { nombre: "Cliente 2".into(), nif: "B12345674".into(), ..Default::default() }).unwrap();
+        let a1 = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(10))]), true).unwrap();
+        let mut d2 = datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(20))]);
+        d2.tercero.id = Some(2);
+        let a2 = app.documentos.crear(d2, true).unwrap();
+        let a3 = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(30))]), true).unwrap();
+
+        let facturas = app.documentos.facturar(&[a1.id, a2.id, a3.id], TipoDocumento::Factura, OpcionesConversion::default()).unwrap();
+        assert_eq!(facturas.len(), 2);
+        assert_eq!(facturas[0].origenes, [a1.id, a3.id]);
+        assert_eq!(facturas[1].datos.tercero.nombre, "Cliente 2");
+        assert_eq!(facturas.iter().map(|f| f.numero).collect::<Vec<_>>(), [Some(1), Some(2)]);
+
+        // Si un grupo no se puede convertir no se graba ninguno.
+        let a4 = app.documentos.crear(datos(TipoDocumento::Albaran, vec![linea(None, dec!(1), dec!(1))]), true).unwrap();
+        assert!(app.documentos.facturar(&[a4.id, a2.id], TipoDocumento::Factura, OpcionesConversion::default()).is_err());
+        assert_eq!(app.documentos.obtener(a4.id).unwrap().destino, None);
+        let t = app.documentos.crear(DatosDocumento { lineas: vec![linea(None, dec!(1), dec!(1))], ..DatosDocumento::nuevo(TipoDocumento::Tique, fecha(20, 10)) }, true).unwrap();
+        assert!(matches!(app.documentos.facturar(&[t.id], TipoDocumento::Factura, OpcionesConversion::default()), Err(ErrorApp::Validacion { .. })));
+    }
+
+    #[test]
+    fn listar_calcula_situacion_y_filtra_vencidos() {
+        let app = app();
+        let mut d = datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(100))]);
+        d.fecha = fecha(1, 8);
+        d.forma_pago = Some(FormaPago::a_meses("30 días", &[1]));
+        let vencida = app.documentos.crear(d, true).unwrap();
+        let al_dia = app.documentos.crear(datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(10))]), true).unwrap();
+        let r = app.documentos.rectificar(al_dia.id, "Error", None).unwrap();
+
+        let lista = app.documentos.listar(&FiltroDocumentos::de(TipoDocumento::Factura)).unwrap();
+        let situacion = |id: i64| lista.iter().find(|r| r.id == id).unwrap().situacion;
+        assert_eq!(situacion(vencida.id), Situacion::Vencido);
+        assert_eq!(situacion(al_dia.id), Situacion::Rectificado);
+        assert_eq!(situacion(r.id), Situacion::Pendiente);
+        let vencidas = app.documentos.listar(&FiltroDocumentos { vencidos: true, ..Default::default() }).unwrap();
+        assert_eq!(vencidas.iter().map(|r| r.id).collect::<Vec<_>>(), [vencida.id]);
+        assert!(app.documentos.acciones(vencida.id).unwrap().rectificar);
     }
 
     #[test]
