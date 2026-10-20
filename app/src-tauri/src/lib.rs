@@ -13,7 +13,7 @@ use factora_app::GestorEmpresas;
 use factora_db::AlmacenSqlite;
 use tauri::Manager;
 
-use crate::comandos::{clientes, documentos, empresas};
+use crate::comandos::{clientes, documentos, empresas, fiscal};
 use crate::estado::Estado;
 
 /// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
@@ -60,6 +60,29 @@ pub fn run() {
             documentos::series_documento,
             documentos::propuesta_cliente,
             documentos::calcular_totales,
+            fiscal::libro_fiscal,
+            fiscal::modelo_303,
+            fiscal::guardar_303,
+            fiscal::modelo_130,
+            fiscal::guardar_130,
+            fiscal::liquidaciones_fiscales,
+            fiscal::borrar_liquidacion,
+            fiscal::modelo_111,
+            fiscal::modelo_115,
+            fiscal::modelo_347,
+            fiscal::terceros_superan,
+            fiscal::modelo_390,
+            fiscal::modelo_180,
+            fiscal::modelo_190,
+            fiscal::reordenar_gastos,
+            fiscal::ruta_exportacion,
+            fiscal::exportar_libro_fiscal,
+            fiscal::listar_bienes,
+            fiscal::crear_bien,
+            fiscal::actualizar_bien,
+            fiscal::borrar_bien,
+            fiscal::cuadro_bien,
+            fiscal::libro_bienes,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

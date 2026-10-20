@@ -13,8 +13,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
+chrono.workspace = true
 factora-app.workspace = true
 factora-core.workspace = true
 factora-db.workspace = true
+rust_decimal.workspace = true
 serde.workspace = true
 tauri = { version = "2.12", features = [] }

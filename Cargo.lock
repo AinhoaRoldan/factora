@@ -820,9 +820,11 @@ dependencies = [
 name = "factora-desktop"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "factora-app",
  "factora-core",
  "factora-db",
+ "rust_decimal",
  "serde",
  "tauri",
  "tauri-build",

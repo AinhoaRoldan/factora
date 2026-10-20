@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use chrono::NaiveDate;
+use factora_core::dinero::redondear;
 use factora_core::documento::{Documento, Estado, FiltroDocumentos, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 use factora_core::fiscal::bienes::{Bien, LibroBienes};
@@ -165,7 +166,7 @@ impl ServicioFiscal {
         let iva_bienes: Vec<IvaBien> = bienes
             .iter()
             .filter(|b| b.datos.gasto_id.is_none() && periodo.contiene(b.datos.fecha_adquisicion))
-            .map(|b| IvaBien { base: b.datos.valor_adquisicion, cuota: b.datos.cuota_iva() })
+            .map(|b| IvaBien { base: redondear(b.datos.valor_adquisicion), cuota: b.datos.cuota_iva() })
             .collect();
         let entrada = EntradaIva {
             periodo,
