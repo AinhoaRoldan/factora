@@ -26,6 +26,27 @@ pub fn con_descuento(importe: Decimal, pct: Decimal) -> Decimal {
     importe - porcentaje(importe, pct)
 }
 
+/// Formato español con separador de miles y coma decimal: 1234.5 → "1.234,50".
+/// Respeta los decimales del valor (los importes redondeados llevan siempre dos).
+pub fn formato_es(valor: Decimal) -> String {
+    let texto = valor.abs().to_string();
+    let (entera, decimal) = texto.split_once('.').unwrap_or((&texto, ""));
+    let mut miles = String::with_capacity(entera.len() + entera.len() / 3);
+    for (i, c) in entera.chars().enumerate() {
+        if i > 0 && (entera.len() - i) % 3 == 0 {
+            miles.push('.');
+        }
+        miles.push(c);
+    }
+    let signo = if valor.is_sign_negative() && !valor.is_zero() { "-" } else { "" };
+    if decimal.is_empty() { format!("{signo}{miles}") } else { format!("{signo}{miles},{decimal}") }
+}
+
+/// Importe en euros con formato español: "1.234,50 €".
+pub fn euros(valor: Decimal) -> String {
+    format!("{} €", formato_es(redondear(valor)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -47,6 +68,16 @@ mod tests {
     #[test]
     fn redondea_negativos_alejandose_de_cero() {
         assert_eq!(redondear(dec!(-0.005)), dec!(-0.01));
+    }
+
+    #[test]
+    fn formato_espanol() {
+        assert_eq!(formato_es(dec!(1234.5)), "1.234,5");
+        assert_eq!(euros(dec!(1234.5)), "1.234,50 €");
+        assert_eq!(euros(dec!(-121)), "-121,00 €");
+        assert_eq!(formato_es(dec!(1000000)), "1.000.000");
+        assert_eq!(formato_es(dec!(0.155)), "0,155");
+        assert_eq!(euros(dec!(0)), "0,00 €");
     }
 
     #[test]

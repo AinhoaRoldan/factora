@@ -19,3 +19,4 @@ Cargo.lock.bak
 
 # Tauri: esquemas generados en cada compilación
 /app/src-tauri/gen/schemas/
+/.claude/

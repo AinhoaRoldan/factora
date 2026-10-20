@@ -1,0 +1,15 @@
+[package]
+name = "factora-print"
+description = "Adaptador de impresión de Factora: genera PDF con plantillas Typst."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+factora-app.workspace = true
+factora-core.workspace = true
+serde_json.workspace = true
+typst = "0.15"
+typst-as-lib = "0.17"
+typst-layout = "0.15"
+typst-pdf = "0.15"

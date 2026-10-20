@@ -13,7 +13,7 @@ use factora_app::GestorEmpresas;
 use factora_db::AlmacenSqlite;
 use tauri::Manager;
 
-use crate::comandos::{clientes, documentos, empresas};
+use crate::comandos::{clientes, documentos, empresas, impresion};
 use crate::estado::Estado;
 
 /// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
@@ -21,6 +21,7 @@ const VARIABLE_DATOS: &str = "FACTORA_DATOS";
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let datos = app.path().app_data_dir()?;
             let directorio = std::env::var_os(VARIABLE_DATOS)
@@ -29,7 +30,8 @@ pub fn run() {
             let almacen = AlmacenSqlite::new(&directorio)
                 .map_err(|e| format!("no se puede preparar el directorio de empresas {}: {e}", directorio.display()))?;
             let ultima = directorio.join("ultima-empresa");
-            app.manage(Estado::new(GestorEmpresas::new(Arc::new(almacen)), ultima));
+            let empresas = GestorEmpresas::new(Arc::new(almacen)).con_maquetador(Arc::new(factora_print::MaquetadorTypst));
+            app.manage(Estado::new(empresas, ultima));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -60,6 +62,10 @@ pub fn run() {
             documentos::series_documento,
             documentos::propuesta_cliente,
             documentos::calcular_totales,
+            impresion::imprimir_documento,
+            impresion::plantilla_impresion,
+            impresion::guardar_plantilla_impresion,
+            impresion::restablecer_plantilla_impresion,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

@@ -31,7 +31,8 @@ pub struct Sesion {
 /// Servidor sin ninguna empresa abierta.
 pub async fn sin_empresa() -> Sesion {
     let directorio = tempfile::tempdir().unwrap();
-    let empresas = GestorEmpresas::new(Arc::new(AlmacenSqlite::new(directorio.path()).unwrap()));
+    let empresas = GestorEmpresas::new(Arc::new(AlmacenSqlite::new(directorio.path()).unwrap()))
+        .con_maquetador(Arc::new(factora_print::MaquetadorTypst));
     let (transporte_servidor, transporte_cliente) = tokio::io::duplex(1 << 20);
     let servidor = ServidorFactora::new(empresas, None);
     tokio::spawn(async move { servidor.serve(transporte_servidor).await.unwrap().waiting().await });

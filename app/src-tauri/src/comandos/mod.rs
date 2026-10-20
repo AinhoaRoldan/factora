@@ -3,6 +3,7 @@
 pub mod clientes;
 pub mod documentos;
 pub mod empresas;
+pub mod impresion;
 
 use factora_app::ErrorApp;
 

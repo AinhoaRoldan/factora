@@ -10,7 +10,7 @@ use rusqlite::{Connection, OptionalExtension, Row, named_params, params};
 
 use crate::{BaseDatos, conversion, decimal, error, json, texto_json};
 
-fn texto_enum<T: serde::Serialize>(valor: &T) -> String {
+pub(crate) fn texto_enum<T: serde::Serialize>(valor: &T) -> String {
     serde_json::to_value(valor).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
 }
 

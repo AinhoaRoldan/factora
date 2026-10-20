@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use factora_core::empresa::{self, DatosEmpresa, ResumenEmpresa};
 
-use crate::Aplicacion;
 use crate::error::{ErrorApp, ErrorRepositorio};
+use crate::{Aplicacion, Maquetador};
 
 /// Puerto: datos de la empresa abierta (uno por base de datos).
 pub trait RepositorioEmpresa: Send + Sync {
@@ -48,11 +48,24 @@ pub trait AlmacenEmpresas: Send + Sync {
 #[derive(Clone)]
 pub struct GestorEmpresas {
     almacen: Arc<dyn AlmacenEmpresas>,
+    maquetador: Option<Arc<dyn Maquetador>>,
 }
 
 impl GestorEmpresas {
     pub fn new(almacen: Arc<dyn AlmacenEmpresas>) -> Self {
-        Self { almacen }
+        Self { almacen, maquetador: None }
+    }
+
+    /// Maquetador de PDF que se inyecta en cada empresa que se abre o crea.
+    pub fn con_maquetador(self, maquetador: Arc<dyn Maquetador>) -> Self {
+        Self { maquetador: Some(maquetador), ..self }
+    }
+
+    fn preparar(&self, app: Aplicacion) -> Aplicacion {
+        match &self.maquetador {
+            Some(m) => app.con_maquetador(m.clone()),
+            None => app,
+        }
     }
 
     pub fn listar(&self) -> Result<Vec<ResumenEmpresa>, ErrorApp> {
@@ -72,14 +85,14 @@ impl GestorEmpresas {
         if self.almacen.existe(&datos.codigo)? {
             return Err(ErrorApp::Duplicado { entidad: "empresa", campo: "codigo", valor: datos.codigo });
         }
-        Ok(self.almacen.crear(&datos)?)
+        Ok(self.preparar(self.almacen.crear(&datos)?))
     }
 
     pub fn abrir(&self, codigo: &str) -> Result<Aplicacion, ErrorApp> {
         if !empresa::es_codigo_empresa(codigo) || !self.almacen.existe(codigo)? {
             return Err(ErrorApp::NoEncontrado { entidad: "empresa", id: codigo.parse().unwrap_or_default() });
         }
-        Ok(self.almacen.abrir(codigo)?)
+        Ok(self.preparar(self.almacen.abrir(codigo)?))
     }
 }
 

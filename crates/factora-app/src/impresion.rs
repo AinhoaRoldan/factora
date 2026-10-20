@@ -1,0 +1,498 @@
+//! Impresión de documentos: prepara los datos (ya formateados en español) y los entrega a un
+//! [`Maquetador`] (adaptador: Typst en `factora-print`) junto con la plantilla de la empresa.
+
+use std::sync::Arc;
+
+use factora_core::dinero::{euros, formato_es};
+use factora_core::documento::{Documento, Estado, TipoDocumento};
+use factora_core::empresa::DatosEmpresa;
+use factora_core::iban;
+use factora_core::impresion::{self, Ejemplar};
+use serde::Serialize;
+
+use crate::error::{ErrorApp, ErrorRepositorio};
+use crate::{RepositorioDocumentos, RepositorioEmpresa};
+
+/// Puerto: convierte datos y plantilla en un PDF.
+pub trait Maquetador: Send + Sync {
+    /// Plantilla incorporada para un tipo de documento.
+    fn plantilla_por_defecto(&self, tipo: TipoDocumento) -> &'static str;
+    /// Genera el PDF. `plantilla` es el código fuente de la plantilla a usar.
+    fn documento(&self, plantilla: &str, datos: &DocumentoImprimible) -> Result<Vec<u8>, String>;
+}
+
+/// Puerto: plantillas personalizadas y contador de impresiones.
+pub trait RepositorioImpresion: Send + Sync {
+    fn plantilla(&self, tipo: TipoDocumento) -> Result<Option<String>, ErrorRepositorio>;
+    fn guardar_plantilla(&self, tipo: TipoDocumento, contenido: &str) -> Result<(), ErrorRepositorio>;
+    fn borrar_plantilla(&self, tipo: TipoDocumento) -> Result<(), ErrorRepositorio>;
+    fn impresiones(&self, documento_id: i64) -> Result<u32, ErrorRepositorio>;
+    fn anotar_impresion(&self, documento_id: i64) -> Result<(), ErrorRepositorio>;
+}
+
+/// Maquetador ausente: el adaptador de escritorio o MCP debe inyectar uno real.
+struct SinMaquetador;
+
+impl Maquetador for SinMaquetador {
+    fn plantilla_por_defecto(&self, _: TipoDocumento) -> &'static str {
+        ""
+    }
+    fn documento(&self, _: &str, _: &DocumentoImprimible) -> Result<Vec<u8>, String> {
+        Err("la impresión no está disponible en este programa".into())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct EmpresaImprimible {
+    pub nombre: String,
+    pub nif: String,
+    pub direccion: String,
+    pub poblacion: String,
+    pub telefono: String,
+    pub email: String,
+    pub web: String,
+    pub iban: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct TerceroImprimible {
+    pub nombre: String,
+    pub nif: String,
+    pub direccion: String,
+    pub poblacion: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct LineaImprimible {
+    pub codigo: String,
+    pub descripcion: String,
+    pub comentario: bool,
+    pub cantidad: String,
+    pub precio: String,
+    pub descuento: String,
+    pub iva: String,
+    pub importe: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct GrupoImprimible {
+    pub iva: String,
+    pub base: String,
+    pub cuota_iva: String,
+    pub recargo: String,
+    pub cuota_recargo: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct PlazoImprimible {
+    pub vencimiento: String,
+    pub importe: String,
+    pub pagado: bool,
+}
+
+/// Datos que recibe la plantilla. Todos los importes van ya formateados ("1.234,50 €").
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct DocumentoImprimible {
+    /// "FACTURA", "ALBARÁN", "FACTURA RECTIFICATIVA"…
+    pub titulo: String,
+    pub numero: String,
+    pub fecha: String,
+    pub fecha_operacion: Option<String>,
+    pub empresa: EmpresaImprimible,
+    pub tercero: TerceroImprimible,
+    pub lineas: Vec<LineaImprimible>,
+    pub hay_descuentos: bool,
+    pub grupos: Vec<GrupoImprimible>,
+    pub hay_recargo: bool,
+    pub descuento_general: Option<String>,
+    pub base_imponible: String,
+    pub cuota_iva: String,
+    pub cuota_recargo: String,
+    pub retencion: Option<String>,
+    pub total: String,
+    pub forma_pago: Option<String>,
+    pub plazos: Vec<PlazoImprimible>,
+    pub notas: String,
+    /// "Rectifica la factura … Motivo: …" o "ANULADA: motivo".
+    pub aviso: Option<String>,
+    /// Una página por ejemplar: "ORIGINAL", "COPIA", "DUPLICADO".
+    pub ejemplares: Vec<String>,
+}
+
+fn fecha(f: chrono::NaiveDate) -> String {
+    f.format("%d/%m/%Y").to_string()
+}
+
+/// Precio con al menos dos decimales (10 → "10,00", 0,155 → "0,155").
+fn precio(p: rust_decimal::Decimal) -> String {
+    let mut p = p.normalize();
+    if p.scale() < 2 {
+        p.rescale(2);
+    }
+    formato_es(p)
+}
+
+fn porcentaje(p: rust_decimal::Decimal) -> String {
+    format!("{} %", formato_es(p.normalize()))
+}
+
+/// Prepara los datos de impresión de un documento (función pura, probada aparte).
+pub fn imprimible(doc: &Documento, empresa: &DatosEmpresa, ejemplares: &[Ejemplar], rectificada: Option<&Documento>) -> DocumentoImprimible {
+    let d = &doc.datos;
+    let t = &doc.totales;
+    let titulo = match (d.tipo, doc.rectifica.is_some()) {
+        (TipoDocumento::Factura, true) => "FACTURA RECTIFICATIVA",
+        (TipoDocumento::Factura, false) => "FACTURA",
+        (TipoDocumento::Tique, _) => "FACTURA SIMPLIFICADA",
+        (TipoDocumento::Albaran, _) => "ALBARÁN",
+        (TipoDocumento::Presupuesto, _) => "PRESUPUESTO",
+        (TipoDocumento::PedidoProveedor, _) => "PEDIDO",
+        (TipoDocumento::Gasto, _) => "FACTURA RECIBIDA",
+    };
+    let aviso = match (doc.estado, rectificada) {
+        (Estado::Anulado, _) => Some(format!("ANULADA: {}", doc.motivo)),
+        (_, Some(original)) => Some(format!(
+            "Rectifica la factura {} de {}. Motivo: {}",
+            original.numero_visible(),
+            fecha(original.datos.fecha),
+            doc.motivo
+        )),
+        _ => None,
+    };
+    let poblacion = |cp: &str, poblacion: &str, provincia: &str| {
+        let mut texto = [cp, poblacion].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ");
+        if !provincia.is_empty() && provincia != poblacion {
+            texto = format!("{texto} ({provincia})");
+        }
+        texto
+    };
+    DocumentoImprimible {
+        titulo: titulo.into(),
+        numero: doc.numero_visible(),
+        fecha: fecha(d.fecha),
+        fecha_operacion: d.fecha_operacion.filter(|f| *f != d.fecha).map(fecha),
+        empresa: EmpresaImprimible {
+            nombre: empresa.nombre_facturacion().into(),
+            nif: empresa.nif.clone(),
+            direccion: empresa.direccion.clone(),
+            poblacion: poblacion(&empresa.codigo_postal, &empresa.poblacion, &empresa.provincia),
+            telefono: empresa.telefono.clone(),
+            email: empresa.email.clone(),
+            web: empresa.web.clone(),
+            iban: if empresa.iban.is_empty() { String::new() } else { iban::agrupado(&empresa.iban) },
+        },
+        tercero: TerceroImprimible {
+            nombre: d.tercero.nombre.clone(),
+            nif: d.tercero.nif.clone(),
+            direccion: d.tercero.direccion.clone(),
+            poblacion: poblacion(&d.tercero.codigo_postal, &d.tercero.poblacion, &d.tercero.provincia),
+        },
+        lineas: d
+            .lineas
+            .iter()
+            .zip(&t.importes_linea)
+            .map(|(l, importe)| LineaImprimible {
+                codigo: l.codigo.clone(),
+                descripcion: l.descripcion.clone(),
+                comentario: l.comentario,
+                cantidad: if l.comentario { String::new() } else { formato_es(l.cantidad.normalize()) },
+                precio: if l.comentario { String::new() } else { precio(l.precio) },
+                descuento: if l.comentario || l.descuento.is_zero() { String::new() } else { porcentaje(l.descuento) },
+                iva: if l.comentario { String::new() } else { porcentaje(l.iva) },
+                importe: if l.comentario { String::new() } else { euros(*importe) },
+            })
+            .collect(),
+        hay_descuentos: d.lineas.iter().any(|l| !l.descuento.is_zero()),
+        grupos: t
+            .grupos
+            .iter()
+            .map(|g| GrupoImprimible {
+                iva: porcentaje(g.iva),
+                base: euros(g.base),
+                cuota_iva: euros(g.cuota_iva),
+                recargo: porcentaje(g.recargo),
+                cuota_recargo: euros(g.cuota_recargo),
+            })
+            .collect(),
+        hay_recargo: t.grupos.iter().any(|g| !g.cuota_recargo.is_zero()),
+        descuento_general: (!d.condiciones.descuento_general.is_zero()).then(|| porcentaje(d.condiciones.descuento_general)),
+        base_imponible: euros(t.base_imponible),
+        cuota_iva: euros(t.cuota_iva),
+        cuota_recargo: euros(t.cuota_recargo),
+        retencion: (!t.retencion.is_zero())
+            .then(|| format!("Retención IRPF {}: -{}", porcentaje(d.condiciones.retencion), euros(t.retencion))),
+        total: euros(t.total),
+        forma_pago: d.forma_pago.as_ref().map(|f| f.nombre.clone()),
+        plazos: if d.plazos.len() > 1 || d.forma_pago.is_some() {
+            d.plazos
+                .iter()
+                .map(|p| PlazoImprimible { vencimiento: fecha(p.vencimiento), importe: euros(p.importe), pagado: p.pagado })
+                .collect()
+        } else {
+            Vec::new()
+        },
+        notas: d.notas.clone(),
+        aviso,
+        ejemplares: ejemplares.iter().map(|e| e.texto().to_string()).collect(),
+    }
+}
+
+/// Casos de uso de impresión.
+#[derive(Clone)]
+pub struct ServicioImpresion {
+    documentos: Arc<dyn RepositorioDocumentos>,
+    empresa: Arc<dyn RepositorioEmpresa>,
+    repositorio: Arc<dyn RepositorioImpresion>,
+    maquetador: Arc<dyn Maquetador>,
+}
+
+impl ServicioImpresion {
+    pub fn new(
+        documentos: Arc<dyn RepositorioDocumentos>,
+        empresa: Arc<dyn RepositorioEmpresa>,
+        repositorio: Arc<dyn RepositorioImpresion>,
+    ) -> Self {
+        Self { documentos, empresa, repositorio, maquetador: Arc::new(SinMaquetador) }
+    }
+
+    pub fn con_maquetador(self, maquetador: Arc<dyn Maquetador>) -> Self {
+        Self { maquetador, ..self }
+    }
+
+    /// Datos que se enviarían a la plantilla (para depurar plantillas por MCP).
+    pub fn datos(&self, id: i64, copias: u32) -> Result<DocumentoImprimible, ErrorApp> {
+        let doc = self.documento(id)?;
+        let ejemplares = impresion::ejemplares(copias, self.repositorio.impresiones(id)?);
+        self.preparar(&doc, &ejemplares)
+    }
+
+    /// PDF del documento con `copias` ejemplares; anota la impresión (las siguientes serán duplicados).
+    pub fn documento_pdf(&self, id: i64, copias: u32) -> Result<Vec<u8>, ErrorApp> {
+        let doc = self.documento(id)?;
+        let ejemplares = impresion::ejemplares(copias, self.repositorio.impresiones(id)?);
+        let datos = self.preparar(&doc, &ejemplares)?;
+        let pdf = self.maquetador.documento(&self.plantilla(doc.datos.tipo)?, &datos).map_err(error_impresion)?;
+        if doc.estado != Estado::Borrador {
+            self.repositorio.anotar_impresion(id)?;
+        }
+        Ok(pdf)
+    }
+
+    /// Plantilla en uso para un tipo (personalizada o, si no hay, la incorporada).
+    pub fn plantilla(&self, tipo: TipoDocumento) -> Result<String, ErrorApp> {
+        Ok(self.repositorio.plantilla(tipo)?.unwrap_or_else(|| self.maquetador.plantilla_por_defecto(tipo).to_string()))
+    }
+
+    /// Guarda una plantilla personalizada tras comprobar que genera un PDF con un documento de ejemplo.
+    pub fn guardar_plantilla(&self, tipo: TipoDocumento, contenido: &str) -> Result<(), ErrorApp> {
+        let ejemplo = DocumentoImprimible::ejemplo(tipo);
+        self.maquetador.documento(contenido, &ejemplo).map_err(|e| ErrorApp::Validacion {
+            errores: vec![factora_core::validacion::ErrorCampo { campo: "plantilla", mensaje: e }],
+        })?;
+        Ok(self.repositorio.guardar_plantilla(tipo, contenido)?)
+    }
+
+    pub fn restablecer_plantilla(&self, tipo: TipoDocumento) -> Result<(), ErrorApp> {
+        Ok(self.repositorio.borrar_plantilla(tipo)?)
+    }
+
+    fn documento(&self, id: i64) -> Result<Documento, ErrorApp> {
+        self.documentos.obtener_documento(id)?.ok_or(ErrorApp::NoEncontrado { entidad: "documento", id })
+    }
+
+    fn preparar(&self, doc: &Documento, ejemplares: &[Ejemplar]) -> Result<DocumentoImprimible, ErrorApp> {
+        let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
+        let rectificada = doc.rectifica.map(|id| self.documento(id)).transpose()?;
+        Ok(imprimible(doc, &empresa, ejemplares, rectificada.as_ref()))
+    }
+}
+
+fn error_impresion(mensaje: String) -> ErrorApp {
+    ErrorApp::NoPermitido { mensaje: format!("no se pudo generar el PDF: {mensaje}") }
+}
+
+impl DocumentoImprimible {
+    /// Documento de ejemplo para validar plantillas.
+    pub fn ejemplo(tipo: TipoDocumento) -> Self {
+        use chrono::NaiveDate;
+        use factora_core::calculo::{Condiciones, RecargoVigente, calcular};
+        use factora_core::documento::{DatosDocumento, Linea, Tercero};
+        use rust_decimal::Decimal;
+
+        let mut datos = DatosDocumento::nuevo(tipo, NaiveDate::from_ymd_opt(2026, 1, 15).unwrap_or_default());
+        datos.tercero = Tercero { nombre: "Cliente de ejemplo".into(), nif: "75546719E".into(), ..Default::default() };
+        datos.lineas = vec![Linea {
+            codigo: "EJ1".into(),
+            descripcion: "Artículo de ejemplo".into(),
+            cantidad: Decimal::from(2),
+            precio: Decimal::from(10),
+            iva: Decimal::from(21),
+            ..Default::default()
+        }];
+        let totales = calcular(&datos.lineas_calculo(), &Condiciones::default(), &RecargoVigente);
+        let doc = Documento {
+            id: 0,
+            ejercicio: 2026,
+            numero: Some(1),
+            estado: Estado::Emitido,
+            pendiente: totales.total,
+            totales,
+            datos,
+            origenes: Vec::new(),
+            destino: None,
+            rectifica: None,
+            motivo: String::new(),
+        };
+        let empresa = DatosEmpresa { nombre: "Empresa de ejemplo".into(), nif: "12345671F".into(), ..Default::default() };
+        imprimible(&doc, &empresa, &[Ejemplar::Original], None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+    use factora_core::calculo::{Condiciones, RecargoVigente, calcular};
+    use factora_core::documento::{DatosDocumento, Linea, Tercero};
+    use factora_core::plazos::FormaPago;
+    use rust_decimal_macros::dec;
+
+    use super::*;
+
+    fn factura() -> Documento {
+        let mut datos = DatosDocumento::nuevo(TipoDocumento::Factura, NaiveDate::from_ymd_opt(2026, 10, 20).unwrap());
+        datos.tercero = Tercero {
+            nombre: "Cliente 1".into(),
+            nif: "75546719E".into(),
+            codigo_postal: "21240".into(),
+            poblacion: "Aroche".into(),
+            provincia: "Huelva".into(),
+            ..Default::default()
+        };
+        datos.condiciones = Condiciones { retencion: dec!(15), descuento_general: dec!(5), ..Default::default() };
+        datos.lineas = vec![
+            Linea::comentario("Obra calle Mayor"),
+            Linea { descripcion: "Tornillo".into(), cantidad: dec!(1500), precio: dec!(0.155), descuento: dec!(3), iva: dec!(21), ..Default::default() },
+        ];
+        datos.forma_pago = Some(FormaPago::a_meses("30/60 días", &[1, 2]));
+        let totales = calcular(&datos.lineas_calculo(), &datos.condiciones, &RecargoVigente);
+        datos.plazos = factora_core::plazos::generar(totales.total, datos.fecha, datos.forma_pago.as_ref().unwrap());
+        Documento {
+            id: 1,
+            ejercicio: 2026,
+            numero: Some(7),
+            estado: Estado::Emitido,
+            pendiente: totales.total,
+            totales,
+            datos,
+            origenes: vec![],
+            destino: None,
+            rectifica: None,
+            motivo: String::new(),
+        }
+    }
+
+    fn empresa() -> DatosEmpresa {
+        DatosEmpresa {
+            nombre: "ACME".into(),
+            nif: "12345671F".into(),
+            iban: "ES9121000418450200051332".into(),
+            codigo_postal: "21240".into(),
+            poblacion: "Aroche".into(),
+            provincia: "Huelva".into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn formatea_en_espanol_para_la_plantilla() {
+        let d = imprimible(&factura(), &empresa(), &[Ejemplar::Original, Ejemplar::Copia], None);
+        assert_eq!((d.titulo.as_str(), d.numero.as_str(), d.fecha.as_str()), ("FACTURA", "2600007", "20/10/2026"));
+        assert_eq!(d.empresa.iban, "ES91 2100 0418 4502 0005 1332");
+        assert_eq!(d.tercero.poblacion, "21240 Aroche (Huelva)");
+        assert_eq!(d.lineas[0].importe, "", "los comentarios no llevan importe");
+        let l = &d.lineas[1];
+        assert_eq!((l.cantidad.as_str(), l.precio.as_str(), l.descuento.as_str(), l.importe.as_str()), ("1.500", "0,155", "3 %", "225,53 €"));
+        assert_eq!(d.descuento_general.as_deref(), Some("5 %"));
+        assert_eq!(d.grupos[0].iva, "21 %");
+        assert_eq!(d.retencion.as_deref(), Some("Retención IRPF 15 %: -32,14 €"));
+        assert_eq!(d.plazos.len(), 2);
+        assert_eq!(d.ejemplares, ["ORIGINAL", "COPIA"]);
+    }
+
+    #[test]
+    fn rectificativa_y_anulada_llevan_aviso() {
+        let original = factura();
+        let mut r = factura();
+        r.rectifica = Some(1);
+        r.motivo = "Devolución".into();
+        let d = imprimible(&r, &empresa(), &[Ejemplar::Original], Some(&original));
+        assert_eq!(d.titulo, "FACTURA RECTIFICATIVA");
+        assert_eq!(d.aviso.as_deref(), Some("Rectifica la factura 2600007 de 20/10/2026. Motivo: Devolución"));
+        let mut anulada = factura();
+        anulada.estado = Estado::Anulado;
+        anulada.motivo = "Error".into();
+        assert_eq!(imprimible(&anulada, &empresa(), &[], None).aviso.as_deref(), Some("ANULADA: Error"));
+    }
+
+    #[test]
+    fn el_ejemplo_es_coherente() {
+        let e = DocumentoImprimible::ejemplo(TipoDocumento::Albaran);
+        assert_eq!((e.titulo.as_str(), e.total.as_str()), ("ALBARÁN", "24,20 €"));
+    }
+
+    /// Maquetador falso: devuelve como "PDF" los ejemplares, y falla con plantillas que digan "mal".
+    struct MaquetadorFalso;
+
+    impl Maquetador for MaquetadorFalso {
+        fn plantilla_por_defecto(&self, _: TipoDocumento) -> &'static str {
+            "por defecto"
+        }
+        fn documento(&self, plantilla: &str, datos: &DocumentoImprimible) -> Result<Vec<u8>, String> {
+            if plantilla.contains("mal") {
+                return Err("error de sintaxis".into());
+            }
+            Ok(format!("{plantilla}:{}", datos.ejemplares.join(",")).into_bytes())
+        }
+    }
+
+    fn app_con_factura() -> (crate::Aplicacion, i64) {
+        use crate::pruebas::RepositoriosEnMemoria;
+        let repos = Arc::new(RepositoriosEnMemoria::default());
+        repos.guardar_empresa(&DatosEmpresa { codigo: "00001".into(), ejercicio: 2026, ..empresa() }).unwrap();
+        let mut lote = [Documento { id: 0, ..factura() }];
+        repos.guardar_documentos(&mut lote).unwrap();
+        (crate::Aplicacion::new(repos).con_maquetador(Arc::new(MaquetadorFalso)), lote[0].id)
+    }
+
+    #[test]
+    fn primera_impresion_original_y_despues_duplicados() {
+        let (app, id) = app_con_factura();
+        assert_eq!(app.impresion.documento_pdf(id, 2).unwrap(), b"por defecto:ORIGINAL,COPIA");
+        assert_eq!(app.impresion.documento_pdf(id, 1).unwrap(), b"por defecto:DUPLICADO");
+        assert_eq!(app.impresion.datos(id, 1).unwrap().ejemplares, ["DUPLICADO"]);
+    }
+
+    #[test]
+    fn plantillas_personalizadas_validadas() {
+        let (app, id) = app_con_factura();
+        assert!(matches!(app.impresion.guardar_plantilla(TipoDocumento::Factura, "mal"), Err(ErrorApp::Validacion { .. })));
+        app.impresion.guardar_plantilla(TipoDocumento::Factura, "mía").unwrap();
+        assert_eq!(app.impresion.plantilla(TipoDocumento::Factura).unwrap(), "mía");
+        assert!(app.impresion.documento_pdf(id, 1).unwrap().starts_with(b"m\xc3\xada:"));
+        app.impresion.restablecer_plantilla(TipoDocumento::Factura).unwrap();
+        assert_eq!(app.impresion.plantilla(TipoDocumento::Factura).unwrap(), "por defecto");
+    }
+
+    #[test]
+    fn sin_maquetador_la_impresion_no_esta_disponible() {
+        let (app, id) = app_con_factura();
+        let sin = crate::Aplicacion { impresion: ServicioImpresion { maquetador: Arc::new(SinMaquetador), ..app.impresion.clone() }, ..app };
+        assert!(matches!(sin.impresion.documento_pdf(id, 1), Err(ErrorApp::NoPermitido { .. })));
+    }
+}

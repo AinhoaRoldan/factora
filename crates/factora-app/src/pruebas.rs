@@ -7,13 +7,15 @@ use factora_core::cliente::{Cliente, DatosCliente};
 use factora_core::documento::{Documento, FiltroDocumentos, ResumenDocumento, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 
-use crate::{ErrorRepositorio, RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa};
+use crate::{ErrorRepositorio, RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa, RepositorioImpresion};
 
 #[derive(Default)]
 pub struct RepositoriosEnMemoria {
     empresa: Mutex<Option<DatosEmpresa>>,
     clientes: Mutex<Vec<Cliente>>,
     documentos: Mutex<Vec<Documento>>,
+    plantillas: Mutex<Vec<(TipoDocumento, String)>>,
+    impresiones: Mutex<Vec<i64>>,
 }
 
 impl RepositorioEmpresa for RepositoriosEnMemoria {
@@ -109,5 +111,28 @@ impl RepositorioDocumentos for RepositoriosEnMemoria {
         documentos.retain(|d| d.id != id);
         documentos.iter_mut().filter(|d| d.destino == Some(id)).for_each(|d| d.destino = None);
         Ok(documentos.len() != antes)
+    }
+}
+
+impl RepositorioImpresion for RepositoriosEnMemoria {
+    fn plantilla(&self, tipo: TipoDocumento) -> Result<Option<String>, ErrorRepositorio> {
+        Ok(self.plantillas.lock().unwrap().iter().find(|(t, _)| *t == tipo).map(|(_, c)| c.clone()))
+    }
+    fn guardar_plantilla(&self, tipo: TipoDocumento, contenido: &str) -> Result<(), ErrorRepositorio> {
+        let mut plantillas = self.plantillas.lock().unwrap();
+        plantillas.retain(|(t, _)| *t != tipo);
+        plantillas.push((tipo, contenido.to_string()));
+        Ok(())
+    }
+    fn borrar_plantilla(&self, tipo: TipoDocumento) -> Result<(), ErrorRepositorio> {
+        self.plantillas.lock().unwrap().retain(|(t, _)| *t != tipo);
+        Ok(())
+    }
+    fn impresiones(&self, documento_id: i64) -> Result<u32, ErrorRepositorio> {
+        Ok(self.impresiones.lock().unwrap().iter().filter(|&&d| d == documento_id).count() as u32)
+    }
+    fn anotar_impresion(&self, documento_id: i64) -> Result<(), ErrorRepositorio> {
+        self.impresiones.lock().unwrap().push(documento_id);
+        Ok(())
     }
 }

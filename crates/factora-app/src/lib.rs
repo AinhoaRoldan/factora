@@ -10,6 +10,7 @@ mod clientes;
 mod documentos;
 mod empresa;
 mod error;
+mod impresion;
 #[cfg(test)]
 mod pruebas;
 mod reloj;
@@ -23,13 +24,23 @@ pub use clientes::{RepositorioClientes, ServicioClientes};
 pub use documentos::{OpcionesConversion, PropuestaTercero, RepositorioDocumentos, ServicioDocumentos};
 pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioEmpresa};
 pub use error::{ErrorApp, ErrorRepositorio};
+pub use impresion::{
+    DocumentoImprimible, EmpresaImprimible, GrupoImprimible, LineaImprimible, Maquetador, PlazoImprimible,
+    RepositorioImpresion, ServicioImpresion, TerceroImprimible,
+};
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
 
 /// Todos los puertos de persistencia de una empresa. Un adaptador (p. ej. la base SQLite)
 /// implementa cada trait; al añadir un módulo nuevo se añade aquí su repositorio.
-pub trait Repositorios: RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + 'static {}
+pub trait Repositorios:
+    RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + RepositorioImpresion + 'static
+{
+}
 
-impl<T: RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + 'static> Repositorios for T {}
+impl<T> Repositorios for T where
+    T: RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + RepositorioImpresion + 'static
+{
+}
 
 /// Casos de uso de la empresa abierta. Es lo único que ven los adaptadores.
 #[derive(Clone)]
@@ -38,6 +49,7 @@ pub struct Aplicacion {
     pub clientes: ServicioClientes,
     pub documentos: ServicioDocumentos,
     pub calculo: ServicioCalculo,
+    pub impresion: ServicioImpresion,
 }
 
 impl Aplicacion {
@@ -54,11 +66,18 @@ impl Aplicacion {
             documentos: ServicioDocumentos::new(
                 repositorios.clone(),
                 repositorios.clone(),
-                repositorios,
+                repositorios.clone(),
                 recargos.clone(),
                 reloj,
             ),
+            impresion: ServicioImpresion::new(repositorios.clone(), repositorios.clone(), repositorios),
             calculo: ServicioCalculo::new(recargos),
         }
+    }
+
+    /// Inyecta el maquetador de PDF (lo hacen los adaptadores de escritorio y MCP).
+    pub fn con_maquetador(mut self, maquetador: Arc<dyn Maquetador>) -> Self {
+        self.impresion = self.impresion.con_maquetador(maquetador);
+        self
     }
 }

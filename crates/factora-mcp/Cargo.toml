@@ -10,6 +10,7 @@ chrono.workspace = true
 factora-app = { workspace = true, features = ["esquema"] }
 factora-core = { workspace = true, features = ["esquema"] }
 factora-db.workspace = true
+factora-print.workspace = true
 rmcp = { version = "3.6", features = ["server", "transport-io", "macros"] }
 rust_decimal.workspace = true
 schemars = "1"
