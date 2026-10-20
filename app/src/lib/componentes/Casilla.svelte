@@ -20,7 +20,7 @@
   } = $props();
 </script>
 
-<div class={["flex items-start gap-2.5", deshabilitado && "opacity-70"]}>
+<div class={["flex items-start gap-2.5", deshabilitado && "opacity-70"]} data-campo={id}>
   <input
     {id}
     type="checkbox"

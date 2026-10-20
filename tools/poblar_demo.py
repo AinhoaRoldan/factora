@@ -308,7 +308,8 @@ for i in range(36):
     mes = 1 + i * 10 // 36
     cliente = i % len(clientes)
     forma = [formas["contado"], formas["30"], formas["30-60"], formas["mes"]][i % 4]
-    facturas.append(h("documentos_crear", datos={"tipo": "factura", "fecha": dia(mes, 3 + (i * 7) % 24), "tercero": {"id": clientes[cliente]},
+    fecha = min(date(EJERCICIO, mes, 3 + (i * 7) % 24), HOY - timedelta(days=1)).isoformat()
+    facturas.append(h("documentos_crear", datos={"tipo": "factura", "fecha": fecha, "tercero": {"id": clientes[cliente]},
         "agente_id": agentes[cliente % 2], "forma_pago": forma, "condiciones": {"descuento_general": "3" if i % 5 == 0 else "0"},
         "lineas": lineas_al_azar(random.randint(2, 4))})["id"])
 # Una factura grande para que Construcciones Duero supere el límite del modelo 347.

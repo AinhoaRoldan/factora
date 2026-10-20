@@ -300,20 +300,20 @@
     </div>
     <div class="ml-auto flex items-center gap-2">
       {@render acciones?.(actual)}
-      <button type="button" class="boton boton-secundario" disabled={!actual} onclick={editar} title="Editar (Intro)">
+      <button type="button" class="boton boton-secundario" disabled={!actual} onclick={editar} title="Editar (Intro)" data-tutorial="editar">
         <Icono nombre="editar" /> Editar
       </button>
-      <button type="button" class="boton boton-secundario" disabled={!actual} onclick={pedirBorrado} title="Borrar (Supr)">
+      <button type="button" class="boton boton-secundario" disabled={!actual} onclick={pedirBorrado} title="Borrar (Supr)" data-tutorial="borrar">
         <Icono nombre="borrar" /> Borrar
       </button>
-      <button type="button" class="boton boton-primario" onclick={nuevo} title="{textoNuevo} (Ins)">
+      <button type="button" class="boton boton-primario" onclick={nuevo} title="{textoNuevo} (Ins)" data-tutorial="nuevo">
         <Icono nombre="mas" /> {textoNuevo}
       </button>
     </div>
   </header>
 
   <div class="flex items-center gap-3">
-    <div class="relative w-full max-w-md">
+    <div class="relative w-full max-w-md" data-tutorial="buscar">
       <label for="buscar-{prefijo}" class="sr-only">Buscar</label>
       <Icono nombre="buscar" clase="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-texto-2" />
       <input
@@ -333,7 +333,7 @@
       {/if}
     </div>
     {@render filtros?.()}
-    <p class="ml-auto text-[12px] whitespace-nowrap text-texto-2" role="status" aria-live="polite">
+    <p class="ml-auto text-[12px] whitespace-nowrap text-texto-2" role="status" aria-live="polite" data-tutorial="recuento">
       {#if !cargando}
         {registros.length}
         {registros.length === 1 ? "registro" : "registros"}
@@ -341,7 +341,7 @@
     </p>
   </div>
 
-  <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie">
+  <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie" data-tutorial="lista">
     {#if errorLista}
       <div role="alert" class="flex items-center gap-2 border-b border-borde bg-peligro-suave px-4 py-2 text-[13px] text-peligro">
         <Icono nombre="alerta" />

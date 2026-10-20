@@ -4,7 +4,9 @@
   import Fichero from "../componentes/Fichero.svelte";
   import MenuAcciones from "../componentes/MenuAcciones.svelte";
   import DialogoAgentesRuta from "../edicion/DialogoAgentesRuta.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
   import EditorCliente from "./EditorCliente.svelte";
+  import { tutorialClientes } from "./tutorial";
 
   const COLUMNAS = [
     { etiqueta: "Código", ancho: "w-24" },
@@ -15,6 +17,8 @@
     { etiqueta: "Teléfono", ancho: "w-32" },
     { etiqueta: "Email", ancho: "w-56" },
   ];
+
+  usarTutorial(tutorialClientes);
 
   let fichero = $state<ReturnType<typeof Fichero<Cliente>>>();
   let menu = $state<ReturnType<typeof MenuAcciones>>();

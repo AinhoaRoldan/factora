@@ -1,0 +1,75 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import type { DefinicionTutorial } from "./tutorial.svelte";
+
+// Cada paso de cada tutorial debe señalar algo que exista en la interfaz: si se renombra un campo
+// o un botón, el tutorial se saltaría ese paso sin avisar.
+
+const RAIZ = join(__dirname, "..");
+
+function ficherosSvelte(carpeta: string): string[] {
+  return readdirSync(carpeta, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? ficherosSvelte(join(carpeta, e.name)) : e.name.endsWith(".svelte") ? [join(carpeta, e.name)] : [],
+  );
+}
+
+const fuente = ficherosSvelte(RAIZ)
+  .map((f) => readFileSync(f, "utf8"))
+  .join("\n");
+
+/** Lo que el selector exige encontrar en el código de los componentes. */
+function requisitos(selector: string): string[] {
+  return [
+    ...[...selector.matchAll(/\[data-campo="([^"]+)"\]/g)].map((m) => `id="${m[1]}"`),
+    ...[...selector.matchAll(/\[data-tutorial="([^"]+)"\]/g)].map((m) => `data-tutorial="${m[1]}"`),
+    ...[...selector.matchAll(/#([\w-]+)/g)].map((m) => `id="${m[1]}"`),
+    ...[...selector.matchAll(/\[aria-labelledby="([^"]+)"\]/g)].map((m) => `id="${m[1]}"`),
+  ];
+}
+
+const modulos = import.meta.glob<Record<string, unknown>>("../**/tutorial.ts", { eager: true });
+const tutoriales = Object.entries(modulos).flatMap(([fichero, modulo]) =>
+  Object.entries(modulo)
+    .filter((e): e is [string, DefinicionTutorial] => typeof e[1] === "object" && e[1] !== null && "pasos" in e[1])
+    .map(([nombre, definicion]) => ({ nombre: `${fichero} · ${nombre}`, definicion })),
+);
+
+describe("tutoriales", () => {
+  it("hay al menos un tutorial registrado", () => {
+    expect(tutoriales.length).toBeGreaterThan(0);
+  });
+
+  for (const { nombre, definicion } of tutoriales) {
+    describe(nombre, () => {
+      it("tiene título y pasos con texto", () => {
+        expect(definicion.titulo).not.toBe("");
+        expect(definicion.pasos.length).toBeGreaterThan(0);
+        for (const paso of definicion.pasos) {
+          expect(paso.titulo.trim(), JSON.stringify(paso)).not.toBe("");
+          expect(paso.texto.trim(), paso.titulo).not.toBe("");
+        }
+      });
+
+      it("cada paso señala elementos que existen", () => {
+        for (const paso of definicion.pasos.filter((p) => p.elemento)) {
+          for (const requisito of requisitos(paso.elemento!)) {
+            expect(fuente.includes(requisito), `${paso.titulo}: falta ${requisito}`).toBe(true);
+          }
+        }
+      });
+
+      it("solo escribe en campos de texto", () => {
+        for (const paso of definicion.pasos.filter((p) => p.escribir)) {
+          const id = paso.elemento?.match(/data-campo="([^"]+)"/)?.[1];
+          expect(id, `${paso.titulo}: escribir necesita un campo`).toBeTruthy();
+          expect(new RegExp(`<(input|textarea)[^>]*id="${id}"`).test(fuente), `${paso.titulo}: ${id} no es un campo de texto`).toBe(true);
+        }
+      });
+    });
+  }
+
+  it("la comprobación detecta un elemento inexistente", () => {
+    expect(requisitos('[data-campo="no-existe"]').every((r) => fuente.includes(r))).toBe(false);
+  });
+});

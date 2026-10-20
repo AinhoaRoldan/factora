@@ -1,0 +1,85 @@
+// Tutoriales paso a paso (F1): cada pantalla define sus pasos junto a su código y los registra
+// mientras está montada; el componente <Tutorial /> de App los muestra resaltando cada elemento.
+// Si hay varias pantallas registradas (p. ej. la lista y su editor abierto) manda la última.
+
+import { onMount } from "svelte";
+
+export interface Paso {
+  /** Selector CSS del elemento a resaltar; sin elemento la burbuja sale centrada. */
+  elemento?: string;
+  titulo: string;
+  texto: string;
+  /** Deja la pantalla lista para el paso (abrir el editor…). Se ejecuta cada vez que se llega
+   * al paso, también al volver atrás, así que debe poder repetirse sin efectos raros. */
+  antes?: () => void | Promise<void>;
+  /** Al avanzar, el puntero del tutorial hace clic en el elemento. */
+  clic?: boolean;
+  /** Texto de ejemplo que el puntero escribe en el campo (solo si está vacío o es distinto). */
+  escribir?: string;
+}
+
+export interface DefinicionTutorial {
+  titulo: string;
+  pasos: Paso[];
+  /** Deja la pantalla como estaba al salir (cerrar el editor que abrió el tutorial…). */
+  alSalir?: () => void | Promise<void>;
+}
+
+class EstadoTutorial {
+  #registrados = $state.raw<DefinicionTutorial[]>([]);
+  /** Tutorial en curso. */
+  activo = $state.raw<DefinicionTutorial | null>(null);
+
+  /** El tutorial que abriría F1 en la pantalla actual. */
+  get disponible(): DefinicionTutorial | null {
+    return this.#registrados.at(-1) ?? null;
+  }
+
+  /** Registra un tutorial; devuelve la función que lo retira. */
+  registrar(definicion: DefinicionTutorial): () => void {
+    this.#registrados = [...this.#registrados, definicion];
+    return () => (this.#registrados = this.#registrados.filter((d) => d !== definicion));
+  }
+
+  abrir() {
+    if (!this.activo && this.disponible) this.activo = this.disponible;
+  }
+
+  async cerrar() {
+    const activo = this.activo;
+    this.activo = null;
+    await activo?.alSalir?.();
+  }
+}
+
+export const tutorial = new EstadoTutorial();
+
+/** Registra el tutorial de un componente mientras está montado. */
+export function usarTutorial(definicion: DefinicionTutorial) {
+  onMount(() => tutorial.registrar(definicion));
+}
+
+// --- Ayudas para escribir pasos ---
+
+/** Selector del bloque de un campo de formulario (etiqueta + control + mensaje) por el id del control. */
+export const campo = (id: string) => `[data-campo="${id}"]`;
+
+/** Selector de un elemento marcado con `data-tutorial`. */
+export const marca = (nombre: string) => `[data-tutorial="${nombre}"]`;
+
+export const esperar = (ms: number) => new Promise<void>((resolver) => setTimeout(resolver, ms));
+
+/** Elemento visible que cumple el selector, esperando hasta `ms` a que aparezca. */
+export async function esperarElemento(selector: string, ms = 1500): Promise<HTMLElement | null> {
+  const limite = performance.now() + ms;
+  for (;;) {
+    const elemento = [...document.querySelectorAll<HTMLElement>(selector)].find(esVisible);
+    if (elemento || performance.now() > limite) return elemento ?? null;
+    await esperar(50);
+  }
+}
+
+function esVisible(elemento: HTMLElement) {
+  const caja = elemento.getBoundingClientRect();
+  return caja.width > 0 && caja.height > 0;
+}

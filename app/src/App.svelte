@@ -28,6 +28,8 @@
   import PantallaCorreo from "./lib/correo/PantallaCorreo.svelte";
   import PantallaVerifactu from "./lib/verifactu/PantallaVerifactu.svelte";
   import PantallaFormatos from "./lib/formatos/PantallaFormatos.svelte";
+  import Tutorial from "./lib/tutorial/Tutorial.svelte";
+  import { tutorial } from "./lib/tutorial/tutorial.svelte";
 
   onMount(() => sesion.cargar());
 
@@ -36,6 +38,12 @@
   const activo = $derived(ruta === "tiques" ? "mostrador" : ruta);
 
   function teclado(e: KeyboardEvent) {
+    // F1: tutorial paso a paso de la pantalla (o del editor) que se está viendo.
+    if (e.key === "F1" && !e.defaultPrevented) {
+      e.preventDefault();
+      tutorial.abrir();
+      return;
+    }
     // F9: calculadora (los campos de importe la abren ellos mismos para volcar el resultado).
     if (e.key === "F9" && !e.defaultPrevented) {
       e.preventDefault();
@@ -106,3 +114,5 @@
 {/if}
 
 <Aviso />
+
+<Tutorial />

@@ -10,6 +10,8 @@
   import Casilla from "../componentes/Casilla.svelte";
   import PanelEditor from "../componentes/PanelEditor.svelte";
   import Selector from "../componentes/Selector.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEditorCliente } from "./tutorial";
 
   const TARIFAS = [1, 2, 3].map((n) => ({ valor: n, etiqueta: `Tarifa ${n}` }));
 
@@ -19,6 +21,8 @@
     onguardado,
     oncerrar,
   }: { id: number | null; onguardado: (cliente: Cliente) => void; oncerrar: () => void } = $props();
+
+  usarTutorial(tutorialEditorCliente);
 
   let datos = $state<DatosCliente>(datosClienteVacios());
   let errores = $state<Partial<Record<CampoCliente, string>>>({});

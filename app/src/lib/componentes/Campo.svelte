@@ -14,7 +14,7 @@
   }: { id: string; etiqueta: string; error?: string; ayuda?: string; clase?: string; children: Snippet } = $props();
 </script>
 
-<div class={["flex min-w-0 flex-col gap-1", clase]}>
+<div class={["flex min-w-0 flex-col gap-1", clase]} data-campo={id}>
   <label for={id} class="text-[12px] font-medium text-texto-2">{etiqueta}</label>
   {@render children()}
   {#if error}
