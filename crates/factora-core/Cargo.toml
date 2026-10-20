@@ -1,0 +1,15 @@
+[package]
+name = "factora-core"
+description = "Dominio de Factora: cálculo de documentos, plazos, identificadores fiscales y entidades. Sin E/S."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+rust_decimal_macros.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "factora-db"
+description = "Adaptador SQLite de Factora: implementa los repositorios de factora-app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+factora-app.workspace = true
+factora-core.workspace = true
+rusqlite = { version = "0.40", features = ["bundled"] }

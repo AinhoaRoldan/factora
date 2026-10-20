@@ -1,0 +1,11 @@
+[package]
+name = "factora-app"
+description = "Casos de uso de Factora y puertos (traits) que implementan los adaptadores."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+factora-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,12 @@
+//! Dominio de Factora.
+//!
+//! Este crate solo contiene reglas de negocio puras: no accede a disco, red ni reloj.
+//! Las reglas de cálculo reproducen las observadas en FactuCont 5 (ver
+//! `docs/hallazgos-demo.md`), salvo donde Factora corrige un defecto de forma intencionada;
+//! esos casos están marcados como **diferencia intencionada** en la documentación.
+
+pub mod calculo;
+pub mod cliente;
+pub mod dinero;
+pub mod nif;
+pub mod plazos;
