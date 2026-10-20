@@ -10,6 +10,10 @@
   import Casilla from "../componentes/Casilla.svelte";
   import PanelEditor from "../componentes/PanelEditor.svelte";
   import Selector from "../componentes/Selector.svelte";
+  import Segmentado from "../componentes/Segmentado.svelte";
+  import type { ConfiguracionVariantes } from "../tipos";
+  import PestanaLotes from "./PestanaLotes.svelte";
+  import PestanaVariantes from "./PestanaVariantes.svelte";
 
   /** `id` nulo = alta de un artículo nuevo. */
   let {
@@ -28,6 +32,18 @@
   let cargando = $state(true);
   let guardando = $state(false);
   let formulario = $state<HTMLFormElement>();
+  // Pestañas de tallas y colores y de lotes (solo si la empresa los usa y el artículo ya existe).
+  let configVariantes = $state<ConfiguracionVariantes | null>(null);
+  let pestana = $state<"ficha" | "variantes" | "lotes">("ficha");
+  let pestanaVariantes = $state<ReturnType<typeof PestanaVariantes>>();
+  let conVariantes = $state(false);
+  const pestanas = $derived([
+    { valor: "ficha" as const, etiqueta: "Ficha" },
+    ...(configVariantes && (configVariantes.usar_tallas || configVariantes.usar_colores)
+      ? [{ valor: "variantes" as const, etiqueta: "Tallas y colores" }]
+      : []),
+    ...(configVariantes?.usar_trazabilidad ? [{ valor: "lotes" as const, etiqueta: "Lotes" }] : []),
+  ]);
 
   const opcionesIva = $derived(tiposIva.map((t) => ({ valor: t, etiqueta: `${formatear(t)} %` })));
   const opcionesFamilia = $derived([
@@ -47,6 +63,7 @@
         api.proveedores.listar(""),
       ]);
       tiposIva = empresa?.tipos_iva ?? ["21"];
+      configVariantes = await api.variantes.configuracion().catch(() => null);
       familias = listaFamilias;
       proveedores = listaProveedores;
       if (id === null) {
@@ -97,7 +114,14 @@
     errorGeneral = null;
     try {
       const enviados = $state.snapshot(datos);
-      onguardado(id === null ? await api.articulos.crear(enviados) : await api.articulos.actualizar(id, enviados));
+      const guardado = id === null ? await api.articulos.crear(enviados) : await api.articulos.actualizar(id, enviados);
+      if (pestanaVariantes?.cambiada()) {
+        // Las combinaciones fijan las existencias iniciales y mínimas del artículo.
+        await pestanaVariantes.guardar();
+        onguardado(await api.articulos.obtener(guardado.id));
+      } else {
+        onguardado(guardado);
+      }
     } catch (e) {
       const { campos, general } = repartirErrores(e, esCampo);
       errores = campos;
@@ -120,6 +144,22 @@
   onguardar={guardar}
   {oncerrar}
 >
+  {#if id !== null && pestanas.length > 1}
+    <div class="mb-4">
+      <Segmentado etiqueta="Pestaña del artículo" opciones={pestanas} bind:valor={pestana} />
+    </div>
+  {/if}
+  {#if id !== null && configVariantes}
+    <div hidden={pestana !== "variantes"}>
+      {#if configVariantes.usar_tallas || configVariantes.usar_colores}
+        <PestanaVariantes bind:this={pestanaVariantes} articuloId={id} config={configVariantes} bind:activas={conVariantes} />
+      {/if}
+    </div>
+    {#if pestana === "lotes"}
+      <PestanaLotes articuloId={id} onexistencias={async () => (existencias = (await api.articulos.obtener(id)).existencias)} />
+    {/if}
+  {/if}
+  <div hidden={pestana !== "ficha"}>
   <fieldset class="seccion">
     <legend>Identificación</legend>
     <div class="grid grid-cols-6 gap-x-3 gap-y-3">
@@ -235,10 +275,10 @@
     <legend>Existencias</legend>
     <div class="grid grid-cols-6 gap-x-3 gap-y-3">
       <Campo id="articulo-existencias_iniciales" etiqueta="Iniciales" error={errores.existencias_iniciales} clase="col-span-2">
-        <CampoDecimal id="articulo-existencias_iniciales" bind:valor={datos.existencias_iniciales} oncambio={() => limpiar("existencias_iniciales")} />
+        <CampoDecimal id="articulo-existencias_iniciales" bind:valor={datos.existencias_iniciales} soloLectura={conVariantes} oncambio={() => limpiar("existencias_iniciales")} />
       </Campo>
       <Campo id="articulo-existencias_minimas" etiqueta="Mínimas" error={errores.existencias_minimas} clase="col-span-2">
-        <CampoDecimal id="articulo-existencias_minimas" bind:valor={datos.existencias_minimas} invalido={Boolean(errores.existencias_minimas)} oncambio={() => limpiar("existencias_minimas")} />
+        <CampoDecimal id="articulo-existencias_minimas" bind:valor={datos.existencias_minimas} soloLectura={conVariantes} invalido={Boolean(errores.existencias_minimas)} oncambio={() => limpiar("existencias_minimas")} />
       </Campo>
       <Campo id="articulo-existencias" etiqueta="Actuales" ayuda="Iniciales más entradas menos salidas de los documentos." clase="col-span-2">
         <CampoDecimal id="articulo-existencias" valor={existencias ?? datos.existencias_iniciales} soloLectura describedby="articulo-existencias-mensaje" />
@@ -252,6 +292,7 @@
       <textarea id="articulo-notas" class="entrada" rows="3" bind:value={datos.notas} {...aria("notas")}></textarea>
     </Campo>
   </fieldset>
+  </div>
 </PanelEditor>
 
 <style>

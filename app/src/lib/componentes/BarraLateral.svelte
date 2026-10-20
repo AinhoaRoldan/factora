@@ -34,6 +34,8 @@
     { id: "formatos", nombre: "Editor de formatos", icono: "formatos", disponible: true },
     { id: "recibos", nombre: "Recibos y remesas", icono: "recibos", disponible: true },
     { id: "etiquetas", nombre: "Etiquetas", icono: "etiquetas", disponible: true },
+    { id: "variantes", nombre: "Tallas y colores", icono: "tallas", disponible: true },
+    { id: "trazabilidad", nombre: "Trazabilidad", icono: "lotes", disponible: true },
   ];
 
   const temas: { valor: PreferenciaTema; nombre: string; icono: NombreIcono }[] = [

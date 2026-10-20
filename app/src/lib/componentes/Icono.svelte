@@ -79,6 +79,8 @@
       '<path d="M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><path d="M14 5v14" stroke-dasharray="1.5 2"/><path d="M7 9.5h4M7 13h3M16.5 10.5v3"/>',
     etiquetas:
       '<path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7a1 1 0 0 1 .7.3l8 8a1 1 0 0 1 0 1.4l-7.7 7.7a1 1 0 0 1-1.4 0l-8-8a1 1 0 0 1-.3-.7z"/><circle cx="8" cy="8" r="1.5"/>',
+    tallas: '<path d="M8 3.5 3 6.5l2 4 2-1V20.5h10V9.5l2 1 2-4-5-3a4 4 0 0 1-8 0z"/>',
+    lotes: '<path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M8 10.5h8M8 14h5"/>',
   } as const;
 
   export type NombreIcono = keyof typeof TRAZOS;

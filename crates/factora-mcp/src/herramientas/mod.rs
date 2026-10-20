@@ -22,6 +22,8 @@ mod verifactu;
 mod importacion;
 mod remesas;
 mod etiquetas;
+mod variantes;
+mod trazabilidad;
 
 use serde::{Deserialize, Serialize};
 

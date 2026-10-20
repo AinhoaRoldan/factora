@@ -148,6 +148,18 @@ pub struct Linea {
     pub comentario: bool,
     /// La línea mueve existencias (falso en las copiadas de un albarán al facturarlo).
     pub mueve_stock: bool,
+    /// Talla (empresas con tallas; vacía = genérica).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub talla: String,
+    /// Color (empresas con colores; vacío = genérico).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub color: String,
+    /// Lote (empresas con trazabilidad): las compras dan entrada al lote y las ventas lo consumen.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lote: String,
+    /// Caducidad del lote (la escribe la compra que da entrada al lote).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caducidad: Option<NaiveDate>,
 }
 
 impl Default for Linea {
@@ -162,6 +174,10 @@ impl Default for Linea {
             iva: Decimal::ZERO,
             comentario: false,
             mueve_stock: true,
+            talla: String::new(),
+            color: String::new(),
+            lote: String::new(),
+            caducidad: None,
         }
     }
 }
@@ -270,8 +286,14 @@ impl DatosDocumento {
         }
         for linea in &mut self.lineas {
             linea.codigo = linea.codigo.trim().to_string();
+            recortar(&mut [&mut linea.talla, &mut linea.color, &mut linea.lote]);
             if linea.comentario {
                 linea.mueve_stock = false;
+                // Un comentario no lleva talla, color ni lote.
+                linea.talla.clear();
+                linea.color.clear();
+                linea.lote.clear();
+                linea.caducidad = None;
             }
         }
 

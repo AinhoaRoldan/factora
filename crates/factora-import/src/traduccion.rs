@@ -439,6 +439,11 @@ pub fn linea(fila: &Fila) -> Option<(String, u32, Linea)> {
             comentario: false,
             mueve_stock: fila.logico("VALESTOCK"),
             articulo_id: None,
+            // Las columnas de talla, color y lote de FactuCont aún no están identificadas.
+            talla: String::new(),
+            color: String::new(),
+            lote: String::new(),
+            caducidad: None,
         }
     };
     Some((referencia, orden, linea))

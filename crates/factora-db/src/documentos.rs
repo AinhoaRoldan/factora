@@ -164,6 +164,10 @@ fn cargar(conexion: &Connection, id: i64) -> rusqlite::Result<Option<Documento>>
                 iva: decimal(f, "iva")?,
                 comentario: f.get("comentario")?,
                 mueve_stock: f.get("mueve_stock")?,
+                talla: f.get("talla")?,
+                color: f.get("color")?,
+                lote: f.get("lote")?,
+                caducidad: fecha_opcional(f, "caducidad")?,
             })
         })?
         .collect::<Result<_, _>>()?;
@@ -221,7 +225,8 @@ fn guardar(conexion: &Connection, doc: &mut Documento) -> Result<(), ErrorReposi
     let mut insertar_linea = conexion
         .prepare_cached(
             "INSERT INTO lineas (documento_id, orden, articulo_id, codigo, descripcion, cantidad, precio, descuento,
-                iva, comentario, mueve_stock) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                iva, comentario, mueve_stock, talla, color, lote, caducidad)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         )
         .map_err(error)?;
     for (orden, l) in doc.datos.lineas.iter().enumerate() {
@@ -237,7 +242,11 @@ fn guardar(conexion: &Connection, doc: &mut Documento) -> Result<(), ErrorReposi
                 l.descuento.to_string(),
                 l.iva.to_string(),
                 l.comentario,
-                l.mueve_stock
+                l.mueve_stock,
+                l.talla,
+                l.color,
+                l.lote,
+                l.caducidad.map(|c| c.to_string())
             ])
             .map_err(error)?;
     }
@@ -352,6 +361,10 @@ mod tests {
                 cantidad: Decimal::new(15, 1),
                 precio: Decimal::new(19_99, 2),
                 iva: Decimal::from(21),
+                talla: "M".into(),
+                color: "Azul".into(),
+                lote: "AA-0001".into(),
+                caducidad: NaiveDate::from_ymd_opt(2027, 1, 31),
                 ..Default::default()
             },
         ];

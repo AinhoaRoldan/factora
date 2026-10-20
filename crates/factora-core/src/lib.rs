@@ -33,3 +33,5 @@ pub mod sepa;
 pub mod recibos;
 pub mod etiquetas;
 pub mod listados_maestros;
+pub mod variantes;
+pub mod trazabilidad;

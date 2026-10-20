@@ -111,14 +111,14 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Tallas y colores
 | # | Función | Estado |
 |---|---|---|
-| 69 | Artículos con tallas y colores | ⬜ |
-| 70 | Documentos, listados y etiquetas con tallas y colores | ⬜ |
+| 69 | Artículos con tallas y colores | ✅ |
+| 70 | Documentos, listados y etiquetas con tallas y colores | 🟡 |
 
 ## Trazabilidad
 | # | Función | Estado |
 |---|---|---|
-| 71 | Lotes en artículos y documentos | ⬜ |
-| 72 | Caducidad de lotes y trazar un lote | ⬜ |
+| 71 | Lotes en artículos y documentos | ✅ |
+| 72 | Caducidad de lotes y trazar un lote | ✅ |
 
 ## Veri*factu y fiscal (sin envío)
 | # | Función | Estado |
@@ -136,6 +136,14 @@ plantilla Typst de cada tipo, vista previa sin guardar con un documento real o d
 validado y restablecer. Listados y Estadística (48-58) se construyen con el catálogo de informes y se
 exportan a PDF o CSV; Correo (60-62) tiene bandeja, mensajes libres, configuración SMTP/carpeta,
 firma y plantillas por tipo; Veri*factu (59, 73) muestra los registros, verifica la cadena y el QR.
+
+Filas 69-72 (módulo H): catálogo de tallas y colores (los de FactuCont por omisión), activación reversible,
+combinaciones y existencias por artículo, códigos de barras compuestos (patrón `AAAAAAAATTCC`), lotes con
+caducidad, reglas de documentos, informes (existencias por talla y color, consumo por talla y color, existencias
+por lote, caducidad de lotes, trazar un lote), MCP (`tallas_*`, `colores_*`, `variantes_*`, `lotes_*`,
+`trazar_lote`) e interfaz (Tallas y colores, Trazabilidad, pestañas del artículo y columnas de la rejilla). Fila 70
+pendiente: etiquetas de artículos e impresión de talla, color y lote en los formatos (dependen de los módulos de
+etiquetas e impresión).
 
 Fila 38: cálculo, MCP e interfaz hechos; falta el fichero con el diseño de registro de la AEAT (y el PDF de libros
 y modelos, del módulo de impresión).

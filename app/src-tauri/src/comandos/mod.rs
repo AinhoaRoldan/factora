@@ -19,6 +19,7 @@ pub mod verifactu;
 pub mod importacion;
 pub mod remesas;
 pub mod etiquetas;
+pub mod variantes;
 
 use factora_app::ErrorApp;
 

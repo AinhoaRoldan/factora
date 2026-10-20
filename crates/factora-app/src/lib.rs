@@ -35,6 +35,8 @@ mod verifactu;
 mod importacion;
 mod recibos;
 mod etiquetas;
+mod variantes;
+mod trazabilidad;
 
 use std::sync::Arc;
 
@@ -87,6 +89,8 @@ pub use etiquetas::{
     EtiquetaArticuloElegida, EtiquetaCorrespondencia, EtiquetaImprimible, EtiquetasImprimibles, HojaImprimible,
     OrigenEtiquetas, Seleccion, ServicioEtiquetas, SolicitudCorrespondencia, SolicitudEtiquetasArticulos,
 };
+pub use variantes::{FiltroExistenciasVariantes, LecturaCodigo, ReglaVariantes, RepositorioVariantes, ServicioVariantes};
+pub use trazabilidad::{DIAS_AVISO_CADUCIDAD, ReglaTrazabilidad, RepositorioLotes, ServicioTrazabilidad};
 
 /// Todos los puertos de persistencia de una empresa. Un adaptador (p. ej. la base SQLite)
 /// implementa cada trait; al añadir un módulo nuevo se añade aquí su repositorio.
@@ -109,6 +113,8 @@ pub trait Repositorios:
     + RepositorioEjercicios
     + MantenimientoBase
     + RepositorioRemesas
+    + RepositorioVariantes
+    + RepositorioLotes
     + 'static
 {
 }
@@ -132,6 +138,8 @@ impl<T> Repositorios for T where
         + RepositorioEjercicios
         + MantenimientoBase
         + RepositorioRemesas
+        + RepositorioVariantes
+        + RepositorioLotes
         + 'static
 {
 }
@@ -163,6 +171,8 @@ pub struct Aplicacion {
     pub borrado: ServicioBorradoRango,
     pub recibos: ServicioRecibos,
     pub etiquetas: ServicioEtiquetas,
+    pub variantes: ServicioVariantes,
+    pub trazabilidad: ServicioTrazabilidad,
 }
 
 impl Aplicacion {
@@ -186,6 +196,14 @@ impl Aplicacion {
             reloj.clone(),
         );
         let bienes = ServicioBienes::new(repositorios.clone(), repositorios.clone());
+        let variantes = ServicioVariantes::new(repositorios.clone(), repositorios.clone(), repositorios.clone());
+        let trazabilidad = ServicioTrazabilidad::new(
+            repositorios.clone(),
+            repositorios.clone(),
+            repositorios.clone(),
+            repositorios.clone(),
+            reloj.clone(),
+        );
         let ejercicio_cerrado = Arc::new(ReglaEjercicioCerrado::new(repositorios.clone()));
         let documentos = ServicioDocumentos::new(
             repositorios.clone(),
@@ -197,7 +215,9 @@ impl Aplicacion {
         .con_maestros(repositorios.clone(), repositorios.clone())
         .con_registro_fiscal(Arc::new(verifactu.clone()))
         .con_regla(ejercicio_cerrado.clone())
-        .con_regla(Arc::new(ReglaLimiteTiques::new(repositorios.clone())));
+        .con_regla(Arc::new(ReglaLimiteTiques::new(repositorios.clone())))
+        .con_regla(Arc::new(ReglaVariantes::new(repositorios.clone())))
+        .con_regla(Arc::new(ReglaTrazabilidad::new(trazabilidad.clone())));
         let mantenimiento = ServicioMantenimiento::new(repositorios.clone(), repositorios.clone(), reloj.clone());
         let bancos = ServicioBancos::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone());
         Self {
@@ -218,7 +238,8 @@ impl Aplicacion {
                 repositorios.clone(),
                 repositorios.clone(),
                 repositorios.clone(),
-            ),
+            )
+            .con_variantes(variantes.clone(), trazabilidad.clone()),
             verifactu,
             calculo: ServicioCalculo::new(recargos),
             articulos: ServicioArticulos::new(repositorios.clone(), repositorios.clone(), repositorios.clone()),
@@ -244,6 +265,8 @@ impl Aplicacion {
                 reloj,
             ),
             etiquetas: ServicioEtiquetas::new(repositorios.clone(), repositorios.clone(), repositorios),
+            variantes,
+            trazabilidad,
         }
     }
 
