@@ -18,3 +18,4 @@ esquema = ["dep:schemars"]
 
 [dev-dependencies]
 rust_decimal_macros.workspace = true
+serde_json.workspace = true

@@ -4,6 +4,7 @@ mod almacen;
 mod clientes;
 mod documentos;
 mod empresa;
+mod fiscal;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -17,6 +18,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0001_clientes.sql"),
     include_str!("../migraciones/0002_empresa.sql"),
     include_str!("../migraciones/0003_documentos.sql"),
+    include_str!("../migraciones/0005_fiscal.sql"),
 ];
 
 /// Conexión compartida a la base de datos de una empresa.

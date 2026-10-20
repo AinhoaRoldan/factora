@@ -7,13 +7,19 @@ use factora_core::cliente::{Cliente, DatosCliente};
 use factora_core::documento::{Documento, FiltroDocumentos, ResumenDocumento, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 
-use crate::{ErrorRepositorio, RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa};
+use factora_core::fiscal::bienes::{Bien, DatosBien};
+use factora_core::fiscal::liquidacion::{Liquidacion, ModeloLiquidacion};
+use factora_core::fiscal::periodo::PeriodoFiscal;
+
+use crate::{ErrorRepositorio, RepositorioBienes, RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa, RepositorioFiscal};
 
 #[derive(Default)]
 pub struct RepositoriosEnMemoria {
     empresa: Mutex<Option<DatosEmpresa>>,
     clientes: Mutex<Vec<Cliente>>,
     documentos: Mutex<Vec<Documento>>,
+    bienes: Mutex<Vec<Bien>>,
+    liquidaciones: Mutex<Vec<Liquidacion>>,
 }
 
 impl RepositorioEmpresa for RepositoriosEnMemoria {
@@ -109,5 +115,60 @@ impl RepositorioDocumentos for RepositoriosEnMemoria {
         documentos.retain(|d| d.id != id);
         documentos.iter_mut().filter(|d| d.destino == Some(id)).for_each(|d| d.destino = None);
         Ok(documentos.len() != antes)
+    }
+}
+
+impl RepositorioBienes for RepositoriosEnMemoria {
+    fn listar_bienes(&self) -> Result<Vec<Bien>, ErrorRepositorio> {
+        Ok(self.bienes.lock().unwrap().clone())
+    }
+    fn obtener_bien(&self, id: i64) -> Result<Option<Bien>, ErrorRepositorio> {
+        Ok(self.bienes.lock().unwrap().iter().find(|b| b.id == id).cloned())
+    }
+    fn insertar_bien(&self, datos: &DatosBien) -> Result<Bien, ErrorRepositorio> {
+        let mut bienes = self.bienes.lock().unwrap();
+        let bien = Bien { id: bienes.iter().map(|b| b.id).max().unwrap_or(0) + 1, datos: datos.clone() };
+        bienes.push(bien.clone());
+        Ok(bien)
+    }
+    fn actualizar_bien(&self, bien: &Bien) -> Result<(), ErrorRepositorio> {
+        if let Some(b) = self.bienes.lock().unwrap().iter_mut().find(|b| b.id == bien.id) {
+            *b = bien.clone();
+        }
+        Ok(())
+    }
+    fn borrar_bien(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+        let mut bienes = self.bienes.lock().unwrap();
+        let antes = bienes.len();
+        bienes.retain(|b| b.id != id);
+        Ok(bienes.len() != antes)
+    }
+}
+
+impl RepositorioFiscal for RepositoriosEnMemoria {
+    fn liquidaciones(&self, ejercicio: Option<i32>) -> Result<Vec<Liquidacion>, ErrorRepositorio> {
+        let lista = self.liquidaciones.lock().unwrap();
+        Ok(lista.iter().filter(|l| ejercicio.is_none_or(|e| e == l.periodo.ejercicio)).cloned().collect())
+    }
+    fn guardar_liquidacion(&self, liquidacion: &Liquidacion) -> Result<(), ErrorRepositorio> {
+        let mut lista = self.liquidaciones.lock().unwrap();
+        lista.retain(|l| (l.modelo, l.periodo) != (liquidacion.modelo, liquidacion.periodo));
+        lista.push(liquidacion.clone());
+        Ok(())
+    }
+    fn borrar_liquidacion(&self, modelo: ModeloLiquidacion, periodo: PeriodoFiscal) -> Result<bool, ErrorRepositorio> {
+        let mut lista = self.liquidaciones.lock().unwrap();
+        let antes = lista.len();
+        lista.retain(|l| (l.modelo, l.periodo) != (modelo, periodo));
+        Ok(lista.len() != antes)
+    }
+    fn renumerar_documentos(&self, cambios: &[(i64, u32)]) -> Result<(), ErrorRepositorio> {
+        let mut documentos = self.documentos.lock().unwrap();
+        for (id, numero) in cambios {
+            if let Some(d) = documentos.iter_mut().find(|d| d.id == *id) {
+                d.numero = Some(*numero);
+            }
+        }
+        Ok(())
     }
 }

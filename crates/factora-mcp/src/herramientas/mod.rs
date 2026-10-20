@@ -5,6 +5,7 @@ mod calculo;
 mod clientes;
 mod documentos;
 mod empresas;
+mod fiscal;
 
 use serde::{Deserialize, Serialize};
 

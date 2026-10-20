@@ -10,6 +10,7 @@ pub mod cliente;
 pub mod dinero;
 pub mod documento;
 pub mod empresa;
+pub mod fiscal;
 pub mod iban;
 pub mod nif;
 pub mod plazos;
