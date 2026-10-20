@@ -9,6 +9,8 @@
   import Casilla from "../componentes/Casilla.svelte";
   import PanelEditor from "../componentes/PanelEditor.svelte";
   import Selector from "../componentes/Selector.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEditorProveedor } from "./tutorial";
 
   /** `id` nulo = alta de un proveedor nuevo. */
   let {
@@ -16,6 +18,8 @@
     onguardado,
     oncerrar,
   }: { id: number | null; onguardado: (proveedor: Proveedor) => void; oncerrar: () => void } = $props();
+
+  usarTutorial(tutorialEditorProveedor);
 
   let datos = $state<DatosProveedor>(datosProveedorVacios());
   let epigrafes = $state<string[]>([]);

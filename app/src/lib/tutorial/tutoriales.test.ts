@@ -18,13 +18,28 @@ const fuente = ficherosSvelte(RAIZ)
   .map((f) => readFileSync(f, "utf8"))
   .join("\n");
 
+/** Un id del DOM aparece en el código, literal o generado desde una plantilla
+ * (`id="proveedor-{campo}"` + `texto("nombre", …)`). `control` limita a qué etiqueta pertenece. */
+function existeId(id: string, control = "[\\w-]+"): boolean {
+  if (new RegExp(`<(${control})[^>]*\\sid="${id}"`).test(fuente)) return true;
+  return [...id.matchAll(/-/g)].some((m) => {
+    const prefijo = id.slice(0, m.index! + 1);
+    const resto = id.slice(m.index! + 1);
+    return new RegExp(`<(${control})[^>]*\\sid="${prefijo}\\{`).test(fuente) && fuente.includes(`"${resto}"`);
+  });
+}
+
 /** Lo que el selector exige encontrar en el código de los componentes. */
-function requisitos(selector: string): string[] {
+function requisitos(selector: string): { texto: string; cumple: boolean }[] {
+  const ids = [
+    ...[...selector.matchAll(/\[data-campo="([^"]+)"\]/g)].map((m) => m[1]),
+    ...[...selector.matchAll(/#([\w-]+)/g)].map((m) => m[1]),
+    ...[...selector.matchAll(/\[aria-labelledby="([^"]+)"\]/g)].map((m) => m[1]),
+  ];
+  const marcas = [...selector.matchAll(/\[data-tutorial="([^"]+)"\]/g)].map((m) => `data-tutorial="${m[1]}"`);
   return [
-    ...[...selector.matchAll(/\[data-campo="([^"]+)"\]/g)].map((m) => `id="${m[1]}"`),
-    ...[...selector.matchAll(/\[data-tutorial="([^"]+)"\]/g)].map((m) => `data-tutorial="${m[1]}"`),
-    ...[...selector.matchAll(/#([\w-]+)/g)].map((m) => `id="${m[1]}"`),
-    ...[...selector.matchAll(/\[aria-labelledby="([^"]+)"\]/g)].map((m) => `id="${m[1]}"`),
+    ...ids.map((id) => ({ texto: `id="${id}"`, cumple: existeId(id) })),
+    ...marcas.map((texto) => ({ texto, cumple: fuente.includes(texto) })),
   ];
 }
 
@@ -54,7 +69,7 @@ describe("tutoriales", () => {
       it("cada paso señala elementos que existen", () => {
         for (const paso of definicion.pasos.filter((p) => p.elemento)) {
           for (const requisito of requisitos(paso.elemento!)) {
-            expect(fuente.includes(requisito), `${paso.titulo}: falta ${requisito}`).toBe(true);
+            expect(requisito.cumple, `${paso.titulo}: falta ${requisito.texto}`).toBe(true);
           }
         }
       });
@@ -63,8 +78,7 @@ describe("tutoriales", () => {
         for (const paso of definicion.pasos.filter((p) => p.escribir)) {
           const id = paso.elemento?.match(/data-campo="([^"]+)"/)?.[1];
           if (id) {
-            const control = new RegExp(`<(input|textarea|CampoDecimal)[^>]*\\sid="${id}"`);
-            expect(control.test(fuente), `${paso.titulo}: ${id} no es un campo de texto`).toBe(true);
+            expect(existeId(id, "input|textarea|CampoDecimal"), `${paso.titulo}: ${id} no es un campo de texto`).toBe(true);
           } else {
             expect(paso.elemento, `${paso.titulo}: escribir necesita un campo`).toMatch(/\b(input|textarea)$/);
           }
@@ -74,6 +88,7 @@ describe("tutoriales", () => {
   }
 
   it("la comprobación detecta un elemento inexistente", () => {
-    expect(requisitos('[data-campo="no-existe"]').every((r) => fuente.includes(r))).toBe(false);
+    expect(requisitos('[data-campo="no-existe"]').every((r) => r.cumple)).toBe(false);
+    expect(existeId("proveedor-no_existe")).toBe(false);
   });
 });

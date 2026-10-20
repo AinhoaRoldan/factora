@@ -3,7 +3,11 @@
   import { porcentaje } from "../decimal";
   import type { Proveedor } from "../tipos";
   import Fichero from "../componentes/Fichero.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
   import EditorProveedor from "./EditorProveedor.svelte";
+  import { tutorialProveedores } from "./tutorial";
+
+  usarTutorial(tutorialProveedores);
 
   const COLUMNAS = [
     { etiqueta: "Código", ancho: "w-24" },
