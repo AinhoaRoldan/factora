@@ -24,6 +24,7 @@ fn desde_fila(fila: &Row<'_>) -> rusqlite::Result<DatosEmpresa> {
         tipos_iva: json(fila, "tipos_iva")?,
         ejercicio: fila.get("ejercicio")?,
         epigrafes_gasto: json(fila, "epigrafes_gasto")?,
+        identificador_sepa: fila.get("identificador_sepa")?,
     })
 }
 
@@ -37,10 +38,10 @@ impl RepositorioEmpresa for BaseDatos {
             .execute(
                 "INSERT INTO empresa (id, codigo, nombre, nombre_fiscal, nif, direccion, codigo_postal, poblacion,
                     provincia, telefono, email, web, iban, bic, recargo_equivalencia, retencion, tipos_iva,
-                    ejercicio, epigrafes_gasto)
+                    ejercicio, epigrafes_gasto, identificador_sepa)
                  VALUES (1, :codigo, :nombre, :nombre_fiscal, :nif, :direccion, :codigo_postal, :poblacion,
                     :provincia, :telefono, :email, :web, :iban, :bic, :recargo, :retencion, :tipos_iva,
-                    :ejercicio, :epigrafes)
+                    :ejercicio, :epigrafes, :identificador_sepa)
                  ON CONFLICT (id) DO UPDATE SET codigo = excluded.codigo, nombre = excluded.nombre,
                     nombre_fiscal = excluded.nombre_fiscal, nif = excluded.nif, direccion = excluded.direccion,
                     codigo_postal = excluded.codigo_postal, poblacion = excluded.poblacion,
@@ -48,7 +49,7 @@ impl RepositorioEmpresa for BaseDatos {
                     web = excluded.web, iban = excluded.iban, bic = excluded.bic,
                     recargo_equivalencia = excluded.recargo_equivalencia, retencion = excluded.retencion,
                     tipos_iva = excluded.tipos_iva, ejercicio = excluded.ejercicio,
-                    epigrafes_gasto = excluded.epigrafes_gasto",
+                    epigrafes_gasto = excluded.epigrafes_gasto, identificador_sepa = excluded.identificador_sepa",
                 named_params! {
                     ":codigo": d.codigo, ":nombre": d.nombre, ":nombre_fiscal": d.nombre_fiscal, ":nif": d.nif,
                     ":direccion": d.direccion, ":codigo_postal": d.codigo_postal, ":poblacion": d.poblacion,
@@ -56,6 +57,7 @@ impl RepositorioEmpresa for BaseDatos {
                     ":iban": d.iban, ":bic": d.bic, ":recargo": d.recargo_equivalencia,
                     ":retencion": d.retencion.to_string(), ":tipos_iva": texto_json(&d.tipos_iva)?,
                     ":ejercicio": d.ejercicio, ":epigrafes": texto_json(&d.epigrafes_gasto)?,
+                    ":identificador_sepa": d.identificador_sepa,
                 },
             )
             .map(|_| ())
@@ -79,6 +81,7 @@ mod tests {
             nif: "12345671F".into(),
             ejercicio: 2026,
             retencion: Decimal::new(75, 1),
+            identificador_sepa: "ES98ZZZ12345671F".into(),
             ..Default::default()
         };
         base.guardar_empresa(&datos).unwrap();

@@ -3,12 +3,15 @@
 use std::sync::Arc;
 
 use chrono::NaiveDate;
+use factora_core::articulo::{Articulo, FiltroArticulos};
+use factora_core::cliente::misma_ruta;
 use factora_core::documento::{FiltroDocumentos, Lado, TipoDocumento};
 use factora_core::informes::{self, CosteMedioCompras, Informe};
+use factora_core::listados_maestros;
 use serde::{Deserialize, Serialize};
 
-use crate::RepositorioDocumentos;
 use crate::error::ErrorApp;
+use crate::{RepositorioAgentes, RepositorioArticulos, RepositorioClientes, RepositorioDocumentos, RepositorioProveedores};
 
 /// Informe pedido y sus parámetros. Las fechas acotan la fecha del documento (o el vencimiento
 /// en cobros y pagos).
@@ -83,6 +86,57 @@ pub enum SolicitudInforme {
         #[serde(default)]
         hasta: Option<NaiveDate>,
     },
+    /// Tarifa de precios por familia y código. `tarifa`: 0 = precio de compra, 1 a 3 = venta
+    /// (por omisión 1); `con_iva` por omisión sí.
+    TarifaPrecios {
+        #[serde(default)]
+        familia: Option<String>,
+        #[serde(default)]
+        proveedor_id: Option<i64>,
+        #[serde(default)]
+        tarifa: Option<u8>,
+        #[serde(default)]
+        con_iva: Option<bool>,
+    },
+    /// Existencias con su mínimo; `bajo_minimos` lista solo los que están por debajo.
+    Existencias {
+        #[serde(default)]
+        familia: Option<String>,
+        #[serde(default)]
+        proveedor_id: Option<i64>,
+        #[serde(default)]
+        bajo_minimos: Option<bool>,
+        #[serde(default)]
+        ignorar_sin_existencias: Option<bool>,
+    },
+    /// Inventario valorado a precio de compra; con `fecha`, las existencias a esa fecha.
+    Inventario {
+        #[serde(default)]
+        familia: Option<String>,
+        #[serde(default)]
+        proveedor_id: Option<i64>,
+        #[serde(default)]
+        con_iva: Option<bool>,
+        #[serde(default)]
+        fecha: Option<NaiveDate>,
+    },
+    /// Fichas de clientes, opcionalmente de un agente, una ruta o un código postal (prefijo).
+    ListadoClientes {
+        #[serde(default)]
+        agente_id: Option<i64>,
+        #[serde(default)]
+        ruta: Option<String>,
+        #[serde(default)]
+        codigo_postal: Option<String>,
+    },
+    ListadoProveedores {},
+    /// Incentivos de los vendedores sobre las ventas en mostrador.
+    LiquidacionVendedores {
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+    },
 }
 
 /// Menú de FactuCont en el que aparece un informe.
@@ -108,6 +162,16 @@ pub enum TipoParametro {
     Cliente,
     /// Código de un artículo.
     Articulo,
+    /// Id de un proveedor.
+    Proveedor,
+    /// Id de un agente o vendedor.
+    Agente,
+    /// Nombre de una familia de artículos.
+    Familia,
+    /// Nombre de una ruta comercial.
+    Ruta,
+    /// Tarifa de precios: 0 = compra, 1 a 3 = venta.
+    Tarifa,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -176,17 +240,107 @@ pub fn catalogo() -> Vec<DescripcionInforme> {
             true,
         ),
         informe("beneficio", "Cálculo del beneficio", Estadistica, vec![], true),
+        informe(
+            "tarifa_precios",
+            "Tarifa de precios",
+            Listados,
+            vec![
+                parametro("familia", "Familia", TipoParametro::Familia, false),
+                parametro("proveedor_id", "Proveedor", TipoParametro::Proveedor, false),
+                parametro("tarifa", "Tarifa", TipoParametro::Tarifa, false),
+                parametro("con_iva", "Con IVA", TipoParametro::Booleano, false),
+            ],
+            false,
+        ),
+        informe(
+            "existencias",
+            "Listado de existencias",
+            Listados,
+            vec![
+                parametro("familia", "Familia", TipoParametro::Familia, false),
+                parametro("proveedor_id", "Proveedor", TipoParametro::Proveedor, false),
+                parametro("bajo_minimos", "Solo bajo mínimos", TipoParametro::Booleano, false),
+                parametro("ignorar_sin_existencias", "Ignorar sin existencias", TipoParametro::Booleano, false),
+            ],
+            false,
+        ),
+        informe(
+            "inventario",
+            "Inventario valorado",
+            Listados,
+            vec![
+                parametro("familia", "Familia", TipoParametro::Familia, false),
+                parametro("proveedor_id", "Proveedor", TipoParametro::Proveedor, false),
+                parametro("con_iva", "Con IVA", TipoParametro::Booleano, false),
+                parametro("fecha", "A la fecha", TipoParametro::Fecha, false),
+            ],
+            false,
+        ),
+        informe(
+            "listado_clientes",
+            "Listado de clientes",
+            Listados,
+            vec![
+                parametro("agente_id", "Agente", TipoParametro::Agente, false),
+                parametro("ruta", "Ruta", TipoParametro::Ruta, false),
+                parametro("codigo_postal", "Código postal (empieza por)", TipoParametro::Texto, false),
+            ],
+            false,
+        ),
+        informe("listado_proveedores", "Listado de proveedores", Listados, vec![], false),
+        informe("liquidacion_vendedores", "Liquidación de vendedores", Listados, vec![], true),
     ]
+}
+
+/// Maestros que necesitan los listados de artículos, clientes, proveedores y agentes.
+#[derive(Clone)]
+struct Maestros {
+    articulos: Arc<dyn RepositorioArticulos>,
+    clientes: Arc<dyn RepositorioClientes>,
+    proveedores: Arc<dyn RepositorioProveedores>,
+    agentes: Arc<dyn RepositorioAgentes>,
 }
 
 #[derive(Clone)]
 pub struct ServicioInformes {
     documentos: Arc<dyn RepositorioDocumentos>,
+    maestros: Option<Maestros>,
 }
 
 impl ServicioInformes {
     pub fn new(documentos: Arc<dyn RepositorioDocumentos>) -> Self {
-        Self { documentos }
+        Self { documentos, maestros: None }
+    }
+
+    /// Da acceso a los ficheros maestros (listados de artículos, clientes, proveedores y agentes).
+    pub fn con_maestros(
+        mut self,
+        articulos: Arc<dyn RepositorioArticulos>,
+        clientes: Arc<dyn RepositorioClientes>,
+        proveedores: Arc<dyn RepositorioProveedores>,
+        agentes: Arc<dyn RepositorioAgentes>,
+    ) -> Self {
+        self.maestros = Some(Maestros { articulos, clientes, proveedores, agentes });
+        self
+    }
+
+    fn maestros(&self) -> Result<&Maestros, ErrorApp> {
+        self.maestros.as_ref().ok_or_else(|| ErrorApp::NoPermitido { mensaje: "este listado no está disponible".into() })
+    }
+
+    /// Artículos filtrados por familia y proveedor, y el texto de esos filtros para el subtítulo.
+    fn articulos(&self, familia: &Option<String>, proveedor_id: &Option<i64>) -> Result<(Vec<Articulo>, String), ErrorApp> {
+        let m = self.maestros()?;
+        let filtro = FiltroArticulos { familia: familia.clone().filter(|f| !f.trim().is_empty()), proveedor_id: *proveedor_id, ..Default::default() };
+        let articulos = m.articulos.listar_articulos("")?.into_iter().filter(|a| filtro.admite(a)).collect();
+        let proveedor = proveedor_id.map(|id| m.proveedores.obtener_proveedor(id)).transpose()?.flatten().map(|p| p.datos.nombre);
+        let texto = listados_maestros::descripcion_filtros(filtro.familia.as_deref(), proveedor.as_deref());
+        Ok((articulos, texto))
+    }
+
+    fn nombre_agente(&self) -> Result<impl Fn(i64) -> Option<(String, String)> + use<>, ErrorApp> {
+        let agentes = self.maestros.as_ref().map(|m| m.agentes.listar_agentes("")).transpose()?.unwrap_or_default();
+        Ok(move |id| agentes.iter().find(|a| a.id == id).map(|a| (a.datos.codigo.clone(), a.datos.nombre.clone())))
     }
 
     pub fn catalogo(&self) -> Vec<DescripcionInforme> {
@@ -239,7 +393,55 @@ impl ServicioInformes {
             }
             S::LiquidacionAgentes { desde, hasta } => {
                 let docs = self.documentos.documentos(&periodo(desde, hasta))?;
-                informe_agentes(&informes::liquidacion_agentes(&docs), *desde, *hasta)
+                informes::informe_liquidacion("Liquidación de agentes", &informes::liquidacion_agentes(&docs), self.nombre_agente()?, *desde, *hasta)
+            }
+            S::TarifaPrecios { familia, proveedor_id, tarifa, con_iva } => {
+                let tarifa = tarifa.unwrap_or(1);
+                if tarifa > 3 {
+                    return Err(crate::articulos::validacion("tarifa", "usa 0 (compra) o una tarifa de venta del 1 al 3"));
+                }
+                let (articulos, filtros) = self.articulos(familia, proveedor_id)?;
+                listados_maestros::tarifa_precios(&articulos, tarifa, con_iva.unwrap_or(true), &filtros)
+            }
+            S::Existencias { familia, proveedor_id, bajo_minimos, ignorar_sin_existencias } => {
+                let (articulos, filtros) = self.articulos(familia, proveedor_id)?;
+                listados_maestros::existencias(&articulos, bajo_minimos.unwrap_or(false), ignorar_sin_existencias.unwrap_or(false), &filtros)
+            }
+            S::Inventario { familia, proveedor_id, con_iva, fecha } => {
+                let (mut articulos, filtros) = self.articulos(familia, proveedor_id)?;
+                if let Some(fecha) = fecha {
+                    let docs = self.documentos.documentos(&FiltroDocumentos { desde: fecha.succ_opt(), ..Default::default() })?;
+                    articulos = listados_maestros::existencias_a_fecha(&articulos, &docs, *fecha);
+                }
+                listados_maestros::inventario(&articulos, con_iva.unwrap_or(false), *fecha, &filtros)
+            }
+            S::ListadoClientes { agente_id, ruta, codigo_postal } => {
+                let m = self.maestros()?;
+                let ruta = ruta.as_deref().map(str::trim).filter(|r| !r.is_empty());
+                let cp = codigo_postal.as_deref().map(str::trim).filter(|c| !c.is_empty());
+                let clientes: Vec<_> = m
+                    .clientes
+                    .listar("")?
+                    .into_iter()
+                    .filter(|c| agente_id.is_none_or(|a| c.datos.agente_id == Some(a)))
+                    .filter(|c| ruta.is_none_or(|r| misma_ruta(r, &c.datos.ruta)))
+                    .filter(|c| cp.is_none_or(|p| c.datos.codigo_postal.starts_with(p)))
+                    .collect();
+                let agente = agente_id.and_then(|id| self.nombre_agente().ok().and_then(|f| f(id))).map(|(_, nombre)| nombre);
+                let filtros = [agente.map(|a| format!("Agente {a}")), ruta.map(|r| format!("Ruta {r}")), cp.map(|c| format!("C.P. {c}…"))]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>();
+                let filtros = if filtros.is_empty() { "Todos los clientes".to_string() } else { filtros.join(" · ") };
+                listados_maestros::listado_clientes(&clientes, &filtros)
+            }
+            S::ListadoProveedores {} => listados_maestros::listado_proveedores(&self.maestros()?.proveedores.listar_proveedores("")?),
+            S::LiquidacionVendedores { desde, hasta } => {
+                let docs = self.documentos.documentos(&FiltroDocumentos { tipo: Some(TipoDocumento::Tique), ..periodo(desde, hasta) })?;
+                let agentes = self.maestros()?.agentes.listar_agentes("")?;
+                let incentivo = |id: i64| agentes.iter().find(|a| a.id == id).map(|a| a.datos.comision).unwrap_or_default();
+                let filas = informes::liquidacion_vendedores(&docs, incentivo);
+                informes::informe_liquidacion("Liquidación de vendedores", &filas, self.nombre_agente()?, *desde, *hasta)
             }
         })
     }
@@ -255,32 +457,6 @@ fn titulo_documentos(tipo: TipoDocumento) -> String {
         TipoDocumento::PedidoProveedor => "Listado de pedidos a proveedores",
     }
     .into()
-}
-
-fn informe_agentes(filas: &[informes::LiquidacionAgente], desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Informe {
-    use factora_core::dinero::euros;
-    let mut informe = informes::informe_consumo(
-        "Liquidación de agentes",
-        ("Agente", ""),
-        &filas
-            .iter()
-            .map(|f| informes::Consumo {
-                clave: format!("Agente {}", f.agente_id),
-                descripcion: String::new(),
-                unidades: f.documentos.into(),
-                importe: f.comision,
-            })
-            .collect::<Vec<_>>(),
-        desde,
-        hasta,
-    );
-    informe.columnas[1].titulo = "Base".into();
-    informe.columnas[2].titulo = "Documentos".into();
-    informe.columnas[3].titulo = "Comisión".into();
-    for (fila, f) in informe.filas.iter_mut().zip(filas) {
-        fila[1] = euros(f.base);
-    }
-    informe
 }
 
 #[cfg(test)]
@@ -354,5 +530,78 @@ mod tests {
             let informe = app.informes.generar(&solicitud).unwrap();
             assert!(informe.totales.as_ref().is_none_or(|t| t.len() == informe.columnas.len()), "{}", informe.titulo);
         }
+    }
+
+    #[test]
+    fn listados_de_maestros() {
+        use factora_core::articulo::{DatosArticulo, Tarifa};
+        use factora_core::proveedor::DatosProveedor;
+        let app = app();
+        let proveedor = app.proveedores.crear(DatosProveedor { nombre: "Suministros".into(), ..Default::default() }).unwrap();
+        let mut a = DatosArticulo {
+            codigo: "A".into(),
+            descripcion: "Tornillo".into(),
+            familia: "Tornillería".into(),
+            proveedor_id: Some(proveedor.id),
+            precio_compra: dec!(5),
+            existencias_iniciales: dec!(10),
+            existencias_minimas: dec!(20),
+            ..Default::default()
+        };
+        a.tarifas[1] = Tarifa { margen: None, precio: dec!(10) };
+        let a = app.articulos.crear(a).unwrap();
+        let mut venta = DatosDocumento::nuevo(TipoDocumento::Factura, NaiveDate::from_ymd_opt(2026, 3, 1).unwrap());
+        venta.tercero = Tercero { id: Some(1), ..Default::default() };
+        venta.lineas = vec![Linea { articulo_id: Some(a.id), codigo: "A".into(), descripcion: "Tornillo".into(), cantidad: dec!(3), precio: dec!(10), iva: dec!(21), ..Default::default() }];
+        app.documentos.crear(venta, true).unwrap();
+        app.articulos.crear(DatosArticulo { codigo: "B".into(), descripcion: "Martillo".into(), precio_compra: dec!(1), existencias_iniciales: dec!(1), ..Default::default() }).unwrap();
+
+        let tarifa = app.informes.generar(&SolicitudInforme::TarifaPrecios { familia: Some("tornillería".into()), proveedor_id: None, tarifa: Some(2), con_iva: None }).unwrap();
+        assert_eq!((tarifa.filas.len(), tarifa.filas[0][4].as_str()), (1, "12,10 €"));
+        assert!(tarifa.subtitulo.ends_with("Familia tornillería"));
+        assert!(app.informes.generar(&SolicitudInforme::TarifaPrecios { familia: None, proveedor_id: None, tarifa: Some(4), con_iva: None }).is_err());
+
+        // La venta de 3 unidades de A deja 7, por debajo del mínimo de 20.
+        let bajo = app
+            .informes
+            .generar(&SolicitudInforme::Existencias { familia: None, proveedor_id: Some(proveedor.id), bajo_minimos: Some(true), ignorar_sin_existencias: None })
+            .unwrap();
+        assert_eq!(bajo.filas, [vec!["A".to_string(), "Tornillo".into(), "Tornillería".into(), "7".into(), "20".into(), "13".into()]]);
+        assert_eq!(bajo.subtitulo, "Proveedor Suministros");
+
+        let actual = app.informes.generar(&SolicitudInforme::Inventario { familia: None, proveedor_id: None, con_iva: None, fecha: None }).unwrap();
+        assert_eq!(actual.totales.unwrap()[4], "36,00 €", "7 × 5 + 1 × 1");
+        let antes = app
+            .informes
+            .generar(&SolicitudInforme::Inventario { familia: None, proveedor_id: None, con_iva: None, fecha: NaiveDate::from_ymd_opt(2026, 2, 28) })
+            .unwrap();
+        assert_eq!(antes.totales.unwrap()[4], "51,00 €", "antes de las ventas de marzo había 10 de A");
+
+        let clientes = app.informes.generar(&SolicitudInforme::ListadoClientes { agente_id: None, ruta: None, codigo_postal: Some("28".into()) }).unwrap();
+        assert!(clientes.filas.is_empty());
+        let proveedores = app.informes.generar(&SolicitudInforme::ListadoProveedores {}).unwrap();
+        assert_eq!(proveedores.filas[0][1], "Suministros");
+    }
+
+    #[test]
+    fn liquidaciones_de_agentes_y_vendedores_con_nombre() {
+        use factora_core::agente::DatosAgente;
+        let app = app();
+        let agente = app.agentes.crear(DatosAgente { nombre: "Eva".into(), comision: dec!(10), ..Default::default() }).unwrap();
+        for tipo in [TipoDocumento::Factura, TipoDocumento::Tique] {
+            let mut d = DatosDocumento::nuevo(tipo, NaiveDate::from_ymd_opt(2026, 4, 1).unwrap());
+            if tipo == TipoDocumento::Factura {
+                d.tercero = Tercero { id: Some(1), ..Default::default() };
+                d.comision = dec!(5);
+            }
+            d.agente_id = Some(agente.id);
+            d.lineas = vec![Linea { descripcion: "Servicio".into(), cantidad: dec!(1), precio: dec!(100), iva: dec!(21), ..Default::default() }];
+            app.documentos.crear(d, true).unwrap();
+        }
+        let agentes = app.informes.generar(&SolicitudInforme::LiquidacionAgentes { desde: None, hasta: None }).unwrap();
+        assert_eq!(agentes.filas, [vec!["001".to_string(), "Eva".into(), "1".into(), "100,00 €".into(), "5,00 €".into()]]);
+        let vendedores = app.informes.generar(&SolicitudInforme::LiquidacionVendedores { desde: None, hasta: None }).unwrap();
+        assert_eq!(vendedores.titulo, "Liquidación de vendedores");
+        assert_eq!(vendedores.filas[0][4], "10,00 €", "tique de 100 € al 10 % de la ficha");
     }
 }

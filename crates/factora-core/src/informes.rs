@@ -393,17 +393,62 @@ pub struct LiquidacionAgente {
     pub comision: Decimal,
 }
 
-/// Comisión de cada agente: Σ base imponible × % de comisión de cada documento de venta.
+/// Comisión de cada agente: Σ base imponible × % de comisión de cada factura (las rectificativas
+/// restan). Solo facturas: los tiques se liquidan a los vendedores ([`liquidacion_vendedores`]).
 pub fn liquidacion_agentes(documentos: &[Documento]) -> Vec<LiquidacionAgente> {
+    liquidar(ventas(documentos).filter(|d| d.datos.tipo == TipoDocumento::Factura), |d| d.datos.comision)
+}
+
+/// Incentivo de cada vendedor sobre sus ventas en mostrador: Σ base imponible × %.
+/// En FactuCont el tique no guarda el porcentaje y se lee de la ficha al liquidar (un cambio de
+/// porcentaje afecta a ventas pasadas). **Diferencia intencionada**: si el tique guarda un % (lo
+/// propone la ficha al venderse) se usa ese; si no, el de la ficha (`incentivo`).
+pub fn liquidacion_vendedores(documentos: &[Documento], incentivo: impl Fn(i64) -> Decimal) -> Vec<LiquidacionAgente> {
+    liquidar(ventas(documentos).filter(|d| d.datos.tipo == TipoDocumento::Tique), |d| {
+        if d.datos.comision.is_zero() { d.datos.agente_id.map(&incentivo).unwrap_or_default() } else { d.datos.comision }
+    })
+}
+
+fn liquidar<'a>(documentos: impl Iterator<Item = &'a Documento>, porcentaje: impl Fn(&Documento) -> Decimal) -> Vec<LiquidacionAgente> {
     let mut grupos: BTreeMap<i64, LiquidacionAgente> = BTreeMap::new();
-    for d in ventas(documentos) {
+    for d in documentos {
         let Some(agente_id) = d.datos.agente_id else { continue };
         let l = grupos.entry(agente_id).or_insert(LiquidacionAgente { agente_id, documentos: 0, base: Decimal::ZERO, comision: Decimal::ZERO });
         l.documentos += 1;
         l.base += d.totales.base_imponible;
-        l.comision += redondear(d.totales.base_imponible * d.datos.comision / Decimal::ONE_HUNDRED);
+        l.comision += redondear(d.totales.base_imponible * porcentaje(d) / Decimal::ONE_HUNDRED);
     }
     grupos.into_values().collect()
+}
+
+/// Informe de una liquidación con el código y el nombre de cada agente (`agente` devuelve
+/// ambos; un agente borrado aparece como «Agente {id}»).
+pub fn informe_liquidacion(
+    titulo: &str,
+    filas: &[LiquidacionAgente],
+    agente: impl Fn(i64) -> Option<(String, String)>,
+    desde: Option<NaiveDate>,
+    hasta: Option<NaiveDate>,
+) -> Informe {
+    Informe {
+        titulo: titulo.into(),
+        subtitulo: periodo(desde, hasta),
+        columnas: columnas(&[("Código", false), ("Agente", false), ("Documentos", true), ("Base", true), ("Comisión", true)]),
+        filas: filas
+            .iter()
+            .map(|f| {
+                let (codigo, nombre) = agente(f.agente_id).unwrap_or_else(|| (String::new(), format!("Agente {}", f.agente_id)));
+                vec![codigo, nombre, f.documentos.to_string(), euros(f.base), euros(f.comision)]
+            })
+            .collect(),
+        totales: Some(vec![
+            "Total".into(),
+            String::new(),
+            filas.iter().map(|f| f.documentos).sum::<usize>().to_string(),
+            euros(filas.iter().map(|f| f.base).sum()),
+            euros(filas.iter().map(|f| f.comision).sum()),
+        ]),
+    }
 }
 
 #[cfg(test)]
@@ -500,8 +545,23 @@ mod tests {
         docs[0].datos.comision = dec!(10);
         docs[1].datos.agente_id = Some(7);
         docs[1].datos.comision = dec!(5);
+        docs[2].datos.agente_id = Some(7);
         let l = liquidacion_agentes(&docs);
-        assert_eq!((l[0].agente_id, l[0].documentos, l[0].base, l[0].comision), (7, 2, dec!(55.00), dec!(4.00)));
+        assert_eq!((l[0].agente_id, l[0].documentos, l[0].base, l[0].comision), (7, 2, dec!(55.00), dec!(4.00)), "sin el tique");
+        let informe = informe_liquidacion("Liquidación de agentes", &l, |id| (id == 7).then(|| ("001".into(), "Ana".into())), None, None);
+        assert_eq!(informe.filas[0], ["001", "Ana", "2", "55,00 €", "4,00 €"]);
+        assert_eq!(informe_liquidacion("x", &l, |_| None, None, None).filas[0][1], "Agente 7");
+    }
+
+    #[test]
+    fn liquidacion_de_vendedores_sobre_tiques() {
+        let mut docs = muestra();
+        docs[2].datos.agente_id = Some(3);
+        docs[0].datos.agente_id = Some(3);
+        let l = liquidacion_vendedores(&docs, |id| if id == 3 { dec!(10) } else { dec!(0) });
+        assert_eq!((l[0].documentos, l[0].base, l[0].comision), (1, dec!(10.00), dec!(1.00)), "solo el tique, al % de la ficha");
+        docs[2].datos.comision = dec!(20);
+        assert_eq!(liquidacion_vendedores(&docs, |_| dec!(10))[0].comision, dec!(2.00), "el % guardado en el tique manda");
     }
 
     #[test]

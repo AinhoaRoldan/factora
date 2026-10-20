@@ -3,10 +3,11 @@
 //! A diferencia de FactuCont (que mezcla CP y población en un campo y enlaza documentos por
 //! nombre), Factora guarda los datos postales separados y referencia al cliente por su `id`.
 
+use chrono::NaiveDate;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
-use crate::nif;
+use crate::{iban, nif, sepa};
 use crate::validacion::{
     ErroresValidacion, Validador, es_codigo_postal, porcentaje, recortar, siguiente_codigo_numerico,
 };
@@ -44,6 +45,13 @@ pub struct DatosCliente {
     pub comision: Decimal,
     /// Ruta comercial (de la lista de rutas de la empresa).
     pub ruta: String,
+    /// Cuenta para domiciliar los recibos (se guarda sin espacios).
+    pub iban: String,
+    pub bic: String,
+    /// Referencia única del mandato SEPA firmado por el cliente.
+    pub mandato_referencia: String,
+    /// Fecha de firma del mandato.
+    pub mandato_fecha: Option<NaiveDate>,
 }
 
 /// Cliente guardado.
@@ -69,6 +77,8 @@ impl DatosCliente {
             &mut self.provincia,
             &mut self.telefono,
             &mut self.email,
+            &mut self.bic,
+            &mut self.mandato_referencia,
         ]);
         self.pais = match self.pais.trim() {
             "" => "ES".into(),
@@ -101,7 +111,46 @@ impl DatosCliente {
         );
         self.ruta = self.ruta.trim().to_string();
         porcentaje(&mut v, self.comision, "comision");
+        self.validar_sepa(&mut v);
         v.resultado(self)
+    }
+
+    /// Cuenta, BIC y mandato: el IBAN y el BIC se normalizan; un mandato exige referencia, fecha e IBAN.
+    fn validar_sepa(&mut self, v: &mut Validador) {
+        if !self.iban.trim().is_empty() {
+            match iban::validar(&self.iban) {
+                Ok(normalizado) => self.iban = normalizado,
+                Err(e) => v.error("iban", e.to_string()),
+            }
+        } else {
+            self.iban.clear();
+        }
+        if !self.bic.is_empty() {
+            match sepa::validar_bic(&self.bic) {
+                Ok(normalizado) => self.bic = normalizado,
+                Err(e) => v.error("bic", e.to_string()),
+            }
+        }
+        if !self.mandato_referencia.is_empty() {
+            if let Err(e) = sepa::validar_mandato(&self.mandato_referencia) {
+                v.error("mandato_referencia", e.to_string());
+            }
+            v.exigir(self.mandato_fecha.is_some(), "mandato_fecha", "indica la fecha de firma del mandato");
+            v.exigir(!self.iban.is_empty(), "iban", "el mandato necesita la cuenta del cliente");
+        } else {
+            v.exigir(self.mandato_fecha.is_none(), "mandato_referencia", "indica la referencia del mandato");
+        }
+    }
+
+    /// El cliente tiene cuenta y mandato para domiciliarle recibos; si no, el motivo.
+    pub fn domiciliable(&self) -> Result<(), String> {
+        if self.iban.is_empty() {
+            Err("el cliente no tiene IBAN".into())
+        } else if self.mandato_referencia.is_empty() || self.mandato_fecha.is_none() {
+            Err("el cliente no tiene mandato SEPA".into())
+        } else {
+            Ok(())
+        }
     }
 
     /// Nombre que figura en las facturas.
@@ -172,6 +221,31 @@ mod tests {
         assert_eq!(datos.ruta, "Norte");
         assert!(misma_ruta("norte ", "NORTE"));
         assert!(!misma_ruta("Norte", "Sur"));
+    }
+
+    #[test]
+    fn datos_sepa() {
+        let fecha = NaiveDate::from_ymd_opt(2026, 1, 15);
+        let datos = DatosCliente {
+            iban: "es91 2100 0418 4502 0005 1332".into(),
+            bic: "caixesbbxxx".into(),
+            mandato_referencia: "M-1".into(),
+            mandato_fecha: fecha,
+            ..valido()
+        }
+        .validar()
+        .unwrap();
+        assert_eq!((datos.iban.as_str(), datos.bic.as_str()), ("ES9121000418450200051332", "CAIXESBBXXX"));
+        assert_eq!(datos.domiciliable(), Ok(()));
+        assert_eq!(valido().validar().unwrap().domiciliable(), Err("el cliente no tiene IBAN".into()));
+
+        let mal = DatosCliente { iban: "ES9121000418450200051333".into(), bic: "X".into(), mandato_referencia: "Ñ".into(), ..valido() };
+        let campos: Vec<_> = mal.validar().unwrap_err().0.into_iter().map(|e| e.campo).collect();
+        assert_eq!(campos, ["iban", "bic", "mandato_referencia", "mandato_fecha"]);
+        let sin_cuenta = DatosCliente { mandato_referencia: "M-1".into(), mandato_fecha: fecha, ..valido() };
+        assert_eq!(sin_cuenta.validar().unwrap_err().0[0].campo, "iban");
+        let sin_referencia = DatosCliente { mandato_fecha: fecha, ..valido() };
+        assert_eq!(sin_referencia.validar().unwrap_err().0[0].campo, "mandato_referencia");
     }
 
     #[test]

@@ -15,7 +15,7 @@ use tauri::Manager;
 
 use crate::comandos::{
     agentes, articulos, bancos, catalogos, clientes, configuracion, correo, documentos, edicion, empresas, fiscal,
-    impresion, informes, proveedores, utilidades, verifactu,
+    impresion, informes, proveedores, utilidades, verifactu, remesas, etiquetas,
 };
 use crate::estado::Estado;
 
@@ -169,6 +169,17 @@ pub fn run() {
             documentos::siguiente_numero_documento,
             documentos::acciones_documento,
             documentos::facturar_documentos,
+            remesas::recibos_pendientes,
+            remesas::imprimir_recibos,
+            remesas::generar_remesa,
+            remesas::listar_remesas,
+            remesas::guardar_xml_remesa,
+            remesas::deshacer_remesa,
+            remesas::identificador_acreedor,
+            etiquetas::etiquetas_correspondencia,
+            etiquetas::etiquetas_articulos,
+            etiquetas::imprimir_etiquetas_correspondencia,
+            etiquetas::imprimir_etiquetas_articulos,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

@@ -6,6 +6,7 @@
   import { datosClienteVacios, type Agente, type CampoCliente, type Cliente, type DatosCliente } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import CampoDecimal from "../componentes/CampoDecimal.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import Casilla from "../componentes/Casilla.svelte";
   import PanelEditor from "../componentes/PanelEditor.svelte";
   import Selector from "../componentes/Selector.svelte";
@@ -237,6 +238,24 @@
           describedby={aria("ruta", true)["aria-describedby"]}
           oncambio={() => limpiar("ruta")}
         />
+      </Campo>
+    </div>
+  </fieldset>
+
+  <fieldset class="seccion">
+    <legend>Domiciliación SEPA</legend>
+    <div class="grid grid-cols-6 gap-x-3 gap-y-3">
+      <Campo id="cliente-iban" etiqueta="IBAN" error={errores.iban} ayuda="Cuenta donde se cargan los recibos domiciliados." clase="col-span-4">
+        <input id="cliente-iban" class="entrada uppercase tabular-nums" maxlength="42" autocomplete="off" spellcheck="false" bind:value={datos.iban} oninput={() => limpiar("iban")} {...aria("iban", true)} />
+      </Campo>
+      <Campo id="cliente-bic" etiqueta="BIC" error={errores.bic} clase="col-span-2">
+        <input id="cliente-bic" class="entrada uppercase" maxlength="11" autocomplete="off" spellcheck="false" bind:value={datos.bic} oninput={() => limpiar("bic")} {...aria("bic")} />
+      </Campo>
+      <Campo id="cliente-mandato_referencia" etiqueta="Referencia del mandato" error={errores.mandato_referencia} clase="col-span-4">
+        <input id="cliente-mandato_referencia" class="entrada" maxlength="35" autocomplete="off" spellcheck="false" bind:value={datos.mandato_referencia} oninput={() => limpiar("mandato_referencia")} {...aria("mandato_referencia")} />
+      </Campo>
+      <Campo id="cliente-mandato_fecha" etiqueta="Fecha de firma" error={errores.mandato_fecha} clase="col-span-2">
+        <CampoFecha id="cliente-mandato_fecha" bind:valor={datos.mandato_fecha} invalido={Boolean(errores.mandato_fecha)} describedby={aria("mandato_fecha")["aria-describedby"]} oncambio={() => limpiar("mandato_fecha")} />
       </Campo>
     </div>
   </fieldset>

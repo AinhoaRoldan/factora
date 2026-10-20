@@ -7,7 +7,7 @@ use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::validacion::{ErroresValidacion, Validador, es_codigo_postal, recortar};
-use crate::{iban, nif};
+use crate::{iban, nif, sepa};
 
 /// Datos editables de una empresa.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -40,6 +40,8 @@ pub struct DatosEmpresa {
     pub ejercicio: i32,
     /// Epígrafes de gasto (FactuCont admite 10, p. ej. "Compras", "Suministros"…).
     pub epigrafes_gasto: Vec<String>,
+    /// Identificador de acreedor SEPA (AT-02) para remesas de adeudos, p. ej. «ES98ZZZ12345671F».
+    pub identificador_sepa: String,
 }
 
 impl Default for DatosEmpresa {
@@ -63,6 +65,7 @@ impl Default for DatosEmpresa {
             tipos_iva: [21, 10, 4, 0].map(Decimal::from).to_vec(),
             ejercicio: 0,
             epigrafes_gasto: EPIGRAFES_POR_DEFECTO.iter().map(ToString::to_string).collect(),
+            identificador_sepa: String::new(),
         }
     }
 }
@@ -106,6 +109,7 @@ impl DatosEmpresa {
             &mut self.web,
             &mut self.iban,
             &mut self.bic,
+            &mut self.identificador_sepa,
         ]);
         self.bic = self.bic.to_uppercase();
         self.tipos_iva.dedup();
@@ -146,6 +150,12 @@ impl DatosEmpresa {
             "cada tipo debe estar entre 0 y 100",
         );
         v.exigir((2000..=2100).contains(&self.ejercicio), "ejercicio", "no es un año válido");
+        if !self.identificador_sepa.is_empty() {
+            match sepa::validar_identificador_acreedor(&self.identificador_sepa) {
+                Ok(normalizado) => self.identificador_sepa = normalizado,
+                Err(e) => v.error("identificador_sepa", e.to_string()),
+            }
+        }
         v.resultado(self)
     }
 
@@ -207,5 +217,13 @@ mod tests {
         };
         let campos: Vec<_> = datos.validar().unwrap_err().0.into_iter().map(|e| e.campo).collect();
         assert_eq!(campos, ["iban", "tipos_iva"]);
+    }
+
+    #[test]
+    fn identificador_sepa_con_control() {
+        let e = DatosEmpresa { identificador_sepa: "es98zzz12345671f".into(), ..valida() }.validar().unwrap();
+        assert_eq!(e.identificador_sepa, "ES98ZZZ12345671F");
+        let mal = DatosEmpresa { identificador_sepa: "ES71ZZZ12345671F".into(), ..valida() }.validar().unwrap_err();
+        assert_eq!(mal.0[0].campo, "identificador_sepa");
     }
 }

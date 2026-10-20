@@ -12,6 +12,8 @@ use factora_core::informes::Informe;
 use serde::Serialize;
 
 use crate::error::{ErrorApp, ErrorRepositorio};
+use crate::etiquetas::EtiquetasImprimibles;
+use crate::recibos::RecibosImprimibles;
 use crate::{RepositorioDocumentos, RepositorioEmpresa, RepositorioVerifactu};
 
 /// Puerto: convierte datos y plantilla en un PDF.
@@ -22,6 +24,14 @@ pub trait Maquetador: Send + Sync {
     fn documento(&self, plantilla: &str, datos: &DocumentoImprimible) -> Result<Vec<u8>, String>;
     /// PDF de un listado o estadística (tabla genérica) con la cabecera de la empresa.
     fn informe(&self, empresa: &str, informe: &Informe) -> Result<Vec<u8>, String>;
+    /// PDF de recibos de cobro (plantilla de recibos).
+    fn recibos(&self, _datos: &RecibosImprimibles) -> Result<Vec<u8>, String> {
+        Err("este programa no sabe imprimir recibos".into())
+    }
+    /// PDF de una tirada de etiquetas sobre hojas A4.
+    fn etiquetas(&self, _datos: &EtiquetasImprimibles) -> Result<Vec<u8>, String> {
+        Err("este programa no sabe imprimir etiquetas".into())
+    }
 }
 
 /// Puerto: plantillas personalizadas y contador de impresiones.
@@ -480,6 +490,12 @@ pub(crate) mod tests {
         }
         fn informe(&self, empresa: &str, informe: &Informe) -> Result<Vec<u8>, String> {
             Ok(format!("{empresa}:{}", informe.titulo).into_bytes())
+        }
+        fn recibos(&self, datos: &RecibosImprimibles) -> Result<Vec<u8>, String> {
+            Ok(format!("recibos:{}", datos.recibos.len()).into_bytes())
+        }
+        fn etiquetas(&self, datos: &EtiquetasImprimibles) -> Result<Vec<u8>, String> {
+            Ok(format!("etiquetas:{}:{}", datos.tipo, datos.hojas.len()).into_bytes())
         }
     }
 

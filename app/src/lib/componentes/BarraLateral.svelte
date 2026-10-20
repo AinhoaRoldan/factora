@@ -28,6 +28,8 @@
     { id: "bancos", nombre: "Bancos", icono: "bancos", disponible: true },
     { id: "utilidades", nombre: "Utilidades", icono: "utilidades", disponible: true },
     { id: "configuracion", nombre: "Configuración", icono: "configuracion", disponible: true },
+    { id: "recibos", nombre: "Recibos y remesas", icono: "recibos", disponible: true },
+    { id: "etiquetas", nombre: "Etiquetas", icono: "etiquetas", disponible: true },
   ];
 
   const temas: { valor: PreferenciaTema; nombre: string; icono: NombreIcono }[] = [

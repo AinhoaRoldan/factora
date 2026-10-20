@@ -41,7 +41,8 @@ impl ServidorFactora {
     }
 
     #[tool(description = "Genera un listado o estadística como tabla: documentos, ventas_forma_pago, cobros, pagos, \
-        consumo_articulos, consumo_clientes, consumidores_articulo, beneficio, liquidacion_agentes.")]
+        consumo_articulos, consumo_clientes, consumidores_articulo, beneficio, liquidacion_agentes, tarifa_precios, \
+        existencias, inventario, listado_clientes, listado_proveedores, liquidacion_vendedores.")]
     fn informes_generar(&self, Parameters(p): Parameters<Peticion>) -> Resultado<Informe> {
         self.app()?.informes.generar(&p.solicitud).map(Json).map_err(error)
     }

@@ -28,3 +28,8 @@ pub mod plazos;
 pub mod proveedor;
 pub mod validacion;
 pub mod verifactu;
+pub mod letras;
+pub mod sepa;
+pub mod recibos;
+pub mod etiquetas;
+pub mod listados_maestros;

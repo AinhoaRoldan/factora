@@ -265,3 +265,25 @@ export const documentos = {
   calcularTotales: (lineas: Linea[], condiciones: Condiciones) =>
     llamar<Totales>("calcular_totales", { lineas, condiciones }),
 };
+
+export const remesas = {
+  recibosPendientes: (filtro: T.FiltroRecibos) => llamar<T.ReciboPendiente[]>("recibos_pendientes", { filtro }),
+  /** PDF de los recibos (no los cobra); devuelve la ruta del PDF. */
+  imprimirRecibos: (plazos: T.RefPlazo[], abrir: boolean) => llamar<string>("imprimir_recibos", { plazos, abrir }),
+  generar: (solicitud: T.SolicitudRemesa, ruta: string) => llamar<T.ResultadoRemesa>("generar_remesa", { solicitud, ruta }),
+  listar: () => llamar<T.ResumenRemesa[]>("listar_remesas"),
+  guardarXml: (id: number, ruta: string) => llamar<void>("guardar_xml_remesa", { id, ruta }),
+  deshacer: (id: number) => llamar<T.ResumenRemesa>("deshacer_remesa", { id }),
+  identificadorAcreedor: (nif: string, sufijo: string) => llamar<string>("identificador_acreedor", { nif, sufijo }),
+};
+
+export const etiquetas = {
+  correspondencia: (solicitud: T.SolicitudCorrespondencia) =>
+    llamar<T.EtiquetaCorrespondencia[]>("etiquetas_correspondencia", { solicitud }),
+  articulos: (solicitud: T.SolicitudEtiquetasArticulos) =>
+    llamar<T.EtiquetaArticuloElegida[]>("etiquetas_articulos", { solicitud }),
+  imprimirCorrespondencia: (solicitud: T.SolicitudCorrespondencia, abrir: boolean) =>
+    llamar<string>("imprimir_etiquetas_correspondencia", { solicitud, abrir }),
+  imprimirArticulos: (solicitud: T.SolicitudEtiquetasArticulos, abrir: boolean) =>
+    llamar<string>("imprimir_etiquetas_articulos", { solicitud, abrir }),
+};
