@@ -27,7 +27,8 @@ def type_text(s):
 def click(x, y, dbl=False):
     xtest.fake_input(d, X.MotionNotify, x=x, y=y); d.sync(); time.sleep(0.1)
     for _ in range(2 if dbl else 1):
-        xtest.fake_input(d, X.ButtonPress, 1); xtest.fake_input(d, X.ButtonRelease, 1); d.sync()
+        xtest.fake_input(d, X.ButtonPress, 1); d.sync(); time.sleep(0.08)
+        xtest.fake_input(d, X.ButtonRelease, 1); d.sync()
         time.sleep(0.08)
     time.sleep(0.3)
 

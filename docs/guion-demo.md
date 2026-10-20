@@ -24,7 +24,7 @@ Después de cada bloque, avisar para que se haga un volcado de los `.dbf` genera
 ## Bloque C — Facturación y cálculo (el más importante)
 7. ✅ (ver hallazgos) Factura en serie normal con 3 líneas de tipos de IVA distintos, descuento por línea
    y descuento general. → bases, redondeos, orden descuento/retención.
-8. Misma factura con "IVA incluido". → ¿cómo redondea? ¿el precio incluye el RE?
+8. ✅ (ver hallazgos) Misma factura con "IVA incluido". Pendiente: IVA incluido + RE a la vez.
 9. ~~Factura en una **segunda serie**~~ ✅ prefijo de 3 caracteres dentro de NUMERO (ver hallazgos).
 10. Factura con forma de pago a 3 plazos. Marcar un plazo como pagado.
     → ¿cómo guarda el estado del plazo?

@@ -136,3 +136,37 @@ Con descuento general 5 %: bases **27,26 / 28,49 / 1,00**; IVA **5,72 / 2,85 / 0
 
 **Pendiente**: orden respecto a la retención (paso con cliente que retiene) y RE (cliente con recargo).
 Este caso se usará como test de referencia del motor de cálculo de Factora (tarea 2.1).
+
+## 2026-10-20 — Retención, recargo de equivalencia, exento e IVA incluido (pasos 7 y 8)
+
+Mismas 5 líneas y dto. general 5 % del paso 7, cambiando solo la casilla del documento.
+
+| Factura | Casilla | Resultado | Total |
+|---|---|---|---|
+| 2600003 | Retiene (21 % por defecto de la empresa, editable por documento) | Retenido 11,92 | 53,44 |
+| 2600004 | Acogido al RE | RE 1,42 / 0,40 / 0,01 | 67,19 |
+| 2600005 | IVA incluido | Bases 22,53 / 25,90 / 0,96; IVA 4,73 / 2,59 / 0,04 | 56,75 |
+| 2600006 | IVA incluido, 1 línea de 10,00 € al 21 % | Base 8,26; IVA 1,73 | **9,99** |
+| (no guardada) | Exento de IVA | Todas las líneas a 0 %; una sola base de 59,73 | 59,73 |
+
+**Reglas confirmadas**
+1. **Retención** = Σ bases (ya con descuento general) × % retención, redondeada:
+   (27,26 + 28,49 + 1,00) × 21 % = 11,9175 → 11,92. Se resta del total.
+   Se guarda `RETENCION` (%) y `RETENIDO` (importe).
+2. **Recargo de equivalencia**: por grupo, base × % RE redondeado (0,005 → 0,01, mitad arriba).
+   Tipos que aplica: 21 → 5,2; 10 → 1,4; 4 → 0,5. Se guardan en `RE1..5` (el %, no el importe).
+3. **IVA incluido**: marcar la casilla **no convierte los precios**, los reinterpreta como IVA incluido.
+   Por grupo: importe bruto = Σ líneas redondeadas → descuento general → redondeo →
+   base = bruto / (1 + IVA) redondeada → **cuota = base × IVA redondeada** (no bruto − base).
+   `BASEn` se guarda **sin IVA** y `IVAINCL=T`.
+4. ⚠️ Consecuencia de 3: un precio de 10,00 € con IVA incluido factura **9,99 €** (8,26 + 1,73).
+   FactuCont no ajusta el céntimo en facturas (la opción "Ajustar tiques" solo afecta a tiques).
+   **Factora**: en documentos con IVA incluido, cuota = bruto − base, para que el total coincida
+   con el precio mostrado. Documentarlo como diferencia intencionada.
+5. **Exento de IVA**: pone el IVA de todas las líneas a 0 % y agrupa en una sola base.
+6. La lista de Ingresos muestra en **rosa** las facturas 2600001 y 2600002 (hipótesis: sin registrar
+   en Veri*factu; pendiente de confirmar).
+
+**Automatización**: `tools/demo_factura.sh [g|r|x|v]` crea la factura de referencia en la demo.
+Las casillas se marcan con Alt+letra (Aco**g**ido, **R**etiene, E**x**ento, I**V**A incluido);
+si Alt solo enfoca, Espacio la marca.
