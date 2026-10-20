@@ -259,6 +259,11 @@ impl ServicioDocumentos {
         let datos = self.preparar(datos, true)?;
 
         let mut nuevo = self.nuevo_documento(datos, Estado::Emitido)?;
+        // Si todos los orígenes estaban cobrados (tiques, albaranes pagados), el destino también.
+        if origenes.iter().all(|o| o.pendiente.is_zero()) {
+            nuevo.datos.plazos.iter_mut().for_each(|p| p.pagado = true);
+            nuevo.pendiente = Decimal::ZERO;
+        }
         nuevo.origenes = origenes.iter().map(|o| o.id).collect();
         for o in &mut origenes {
             o.destino = Some(0);
@@ -546,6 +551,7 @@ mod tests {
 
         let f = app.documentos.convertir(&[a2.id, a1.id], TipoDocumento::Factura, OpcionesConversion::default()).unwrap();
         assert_eq!(f.totales.base_imponible, dec!(134.20));
+        assert_eq!(f.pendiente, f.totales.total, "los albaranes no estaban cobrados");
         assert_eq!(f.origenes, [a1.id, a2.id]);
         assert!(f.movimientos_stock().is_empty(), "el albarán ya dio de baja las existencias");
         assert_eq!(f.datos.lineas[0].descripcion, "===== albarán nº 2600001 de 20/10/2026 =====");
@@ -580,6 +586,7 @@ mod tests {
         let opciones = OpcionesConversion { tercero: Some(Tercero { id: Some(1), ..Default::default() }), ..Default::default() };
         let f = app.documentos.convertir(&[t.id], TipoDocumento::Factura, opciones).unwrap();
         assert_eq!(f.datos.tercero.nombre, "Cliente 1");
+        assert_eq!(f.pendiente, dec!(0), "el tique ya estaba cobrado");
         assert!(f.movimientos_stock().is_empty());
     }
 

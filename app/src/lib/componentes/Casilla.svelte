@@ -7,6 +7,7 @@
     descripcion,
     error,
     checked = $bindable(),
+    deshabilitado = false,
     oncambio,
   }: {
     id: string;
@@ -14,15 +15,17 @@
     descripcion?: string;
     error?: string;
     checked: boolean;
+    deshabilitado?: boolean;
     oncambio?: () => void;
   } = $props();
 </script>
 
-<div class="flex items-start gap-2.5">
+<div class={["flex items-start gap-2.5", deshabilitado && "opacity-70"]}>
   <input
     {id}
     type="checkbox"
     bind:checked
+    disabled={deshabilitado}
     onchange={oncambio}
     aria-invalid={error ? "true" : undefined}
     aria-describedby={error || descripcion ? `${id}-mensaje` : undefined}

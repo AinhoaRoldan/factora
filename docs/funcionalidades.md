@@ -7,20 +7,20 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Ficheros
 | # | Función | Estado |
 |---|---|---|
-| 1 | Empresas: alta, datos, selección, varias empresas | 🟡 |
+| 1 | Empresas: alta, datos, selección, varias empresas | ✅ |
 | 2 | Artículos (familias, 3 tarifas con margen, IVA, existencias, mínimos, proveedor) | ⬜ |
 | 3 | Clientes | ✅ |
 | 4 | Proveedores | ⬜ |
 | 5 | Agentes y vendedores (comisiones, rutas) | ⬜ |
-| 6 | Facturas de ingresos | 🟡 |
-| 7 | Albaranes | 🟡 |
-| 8 | Presupuestos | 🟡 |
-| 9 | Ventas en mostrador (tiques) | 🟡 |
+| 6 | Facturas de ingresos | ✅ |
+| 7 | Albaranes | ✅ |
+| 8 | Presupuestos | ✅ |
+| 9 | Ventas en mostrador (tiques) | ✅ |
 | 10 | Gastos (facturas recibidas, epígrafes, deducible) | 🟡 |
-| 11 | Pedidos a proveedores (recepción) | 🟡 |
+| 11 | Pedidos a proveedores (recepción) | ✅ |
 | 12 | Bienes de inversión (amortización) | ⬜ |
 | 13 | Bancos: cuentas, movimientos, saldo, extracto | ⬜ |
-| 14 | Series de documentos | 🟡 |
+| 14 | Series de documentos | ✅ |
 | 15 | Formas de pago y plazos, cobros | 🟡 |
 | 16 | Importar datos (desde FactuCont) | ⬜ |
 | 17 | Optimizar ficheros | ⬜ |
@@ -61,11 +61,11 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Operaciones
 | # | Función | Estado |
 |---|---|---|
-| 39 | Facturar albaranes | 🟡 |
-| 40 | Facturar presupuestos | 🟡 |
-| 41 | Facturar ventas en mostrador | 🟡 |
-| 42 | Facturar pedidos (a gasto) | 🟡 |
-| 43 | Abonos de facturas (rectificativas) | 🟡 |
+| 39 | Facturar albaranes | ✅ |
+| 40 | Facturar presupuestos | ✅ |
+| 41 | Facturar ventas en mostrador | ✅ |
+| 42 | Facturar pedidos (a gasto) | ✅ |
+| 43 | Abonos de facturas (rectificativas) | ✅ |
 | 44 | Reimprimir documentos | ⬜ |
 
 ## Listados
@@ -125,5 +125,13 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 |---|---|---|
 | 73 | Registro de facturación encadenado (huella SHA-256) y QR | ⬜ |
 | 74 | Certificados y envío a la AEAT | ➖ |
+
+Notas de la interfaz de empresas y documentos:
+- 10 Gastos 🟡: falta la factura «sin contenido» (bases tecleadas) y el deducible «solo IVA»; el
+  proveedor se teclea a mano hasta que exista el fichero de proveedores.
+- 15 Formas de pago 🟡: catálogo provisional en la interfaz (`documentos/configuracion.ts`) hasta el
+  de maestros; los plazos no se editan a mano (entregas a cuenta), solo se marcan cobrados.
+- 41: **diferencia intencionada**, se factura en sustitución de tiques concretos a un cliente, no un
+  resumen diario «Ventas en mostrador».
 
 **Progreso**: se calcula como (✅ + 0,5 × 🟡) / filas no excluidas.
