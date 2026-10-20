@@ -28,6 +28,9 @@ app/src               Interfaz Svelte 5: solo presenta; nunca valida ni calcula 
   (todos los errores por campo a la vez).
 - Tipos expuestos por MCP llevan `#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]`.
 - Diferencias deliberadas con FactuCont: documentarlas en el código como **diferencia intencionada**.
+- Reglas de otro módulo sobre los documentos (ejercicio archivado, límite de tiques…): implementar
+  `ReglaDocumentos` en el módulo y registrarla con `ServicioDocumentos::con_regla` en
+  `Aplicacion::con_reloj`, sin tocar la lógica de documentos.
 - Interfaz: aspecto de aplicación de escritorio. Nada de controles HTML nativos (`<select>`,
   casillas nativas, `<input type=date>`…): usar/crear componentes en `app/src/lib/componentes`
   (`Selector`, `Casilla`, `Campo`…). Texto no seleccionable salvo en campos. Atajos de FactuCont.

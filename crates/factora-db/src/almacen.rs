@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use factora_app::{AlmacenEmpresas, Aplicacion, ErrorRepositorio, RepositorioEmpresa};
+use factora_app::{AlmacenEmpresas, Aplicacion, ArchivoCopias, ErrorRepositorio, RepositorioEmpresa};
 use factora_core::empresa::{self, DatosEmpresa, ResumenEmpresa};
 
 use crate::BaseDatos;
@@ -57,6 +57,10 @@ impl AlmacenEmpresas for AlmacenSqlite {
 
     fn abrir(&self, codigo: &str) -> Result<Aplicacion, ErrorRepositorio> {
         Ok(Aplicacion::new(Arc::new(BaseDatos::abrir(self.ruta(codigo))?)))
+    }
+
+    fn copias(&self) -> Option<&dyn ArchivoCopias> {
+        Some(self)
     }
 }
 

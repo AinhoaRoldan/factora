@@ -19,12 +19,12 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 10 | Gastos (facturas recibidas, epígrafes, deducible) | 🟡 |
 | 11 | Pedidos a proveedores (recepción) | 🟡 |
 | 12 | Bienes de inversión (amortización) | ✅ |
-| 13 | Bancos: cuentas, movimientos, saldo, extracto | ⬜ |
+| 13 | Bancos: cuentas, movimientos, saldo, extracto | ✅ |
 | 14 | Series de documentos | 🟡 |
 | 15 | Formas de pago y plazos, cobros | 🟡 |
 | 16 | Importar datos (desde FactuCont) | ⬜ |
-| 17 | Optimizar ficheros | ⬜ |
-| 18 | Copias de seguridad y restauración | ⬜ |
+| 17 | Optimizar ficheros | ✅ |
+| 18 | Copias de seguridad y restauración | ✅ |
 | 19 | Seleccionar impresora / imprimir | ⬜ |
 
 ## Editor de formatos e impresión
@@ -42,7 +42,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 25 | Asignar comisiones a artículos | ✅ |
 | 26 | Asignar agentes a clientes por rutas | ✅ |
 | 27 | Poner las existencias a cero | ✅ |
-| 28 | Borrar un rango de documentos | ⬜ |
+| 28 | Borrar un rango de documentos | ✅ |
 
 ## Contabilidad
 | # | Función | Estado |
@@ -103,10 +103,10 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 |---|---|---|
 | 63 | Etiquetas de correspondencia | ⬜ |
 | 64 | Etiquetas de artículos | ⬜ |
-| 65 | Suprimir (archivar) un ejercicio | ⬜ |
+| 65 | Suprimir (archivar) un ejercicio | ✅ |
 | 66 | Configurar (opciones de funcionamiento, listas, epígrafes) | 🟡 |
-| 67 | Códigos de barras (EAN-13, Code39) | ⬜ |
-| 68 | Calculadora | ⬜ |
+| 67 | Códigos de barras (EAN-13, Code39) | ✅ |
+| 68 | Calculadora | ✅ |
 
 ## Tallas y colores
 | # | Función | Estado |

@@ -44,7 +44,11 @@ impl ServidorFactora {
             + Self::r_agentes()
             + Self::r_catalogos()
             + Self::r_edicion()
-            + Self::r_fiscal();
+            + Self::r_fiscal()
+            + Self::r_bancos()
+            + Self::r_utilidades()
+            + Self::r_configuracion()
+            + Self::r_codigo_barras();
         Self { empresas, abierta: Arc::new(RwLock::new(abierta)), tool_router }
     }
 

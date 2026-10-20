@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icono, { type NombreIcono } from "./Icono.svelte";
   import { tema, type PreferenciaTema } from "../tema.svelte";
+  import { calculadora } from "../calculadora/calculadora.svelte";
 
   interface Modulo {
     id: string;
@@ -21,6 +22,9 @@
     { id: "gastos", nombre: "Gastos", icono: "gastos", disponible: false },
     { id: "informes", nombre: "Informes", icono: "informes", disponible: false },
     { id: "contabilidad", nombre: "Contabilidad", icono: "contabilidad", disponible: true },
+    { id: "bancos", nombre: "Bancos", icono: "bancos", disponible: true },
+    { id: "utilidades", nombre: "Utilidades", icono: "utilidades", disponible: true },
+    { id: "configuracion", nombre: "Configuración", icono: "configuracion", disponible: true },
   ];
 
   const temas: { valor: PreferenciaTema; nombre: string; icono: NombreIcono }[] = [
@@ -69,6 +73,20 @@
       {/each}
     </ul>
   </nav>
+
+  <div class="px-2 pb-2">
+    <button
+      type="button"
+      aria-pressed={calculadora.abierta}
+      title="Calculadora (F9)"
+      onclick={() => (calculadora.abierta ? calculadora.cerrar() : calculadora.abrir())}
+      class="flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium text-texto-2 hover:bg-fondo hover:text-texto"
+    >
+      <Icono nombre="calculadora" />
+      Calculadora
+      <kbd class="ml-auto">F9</kbd>
+    </button>
+  </div>
 
   <div class="flex items-center gap-2 border-t border-borde px-4 py-3">
     <span id="tema-etiqueta" class="text-[12px] text-texto-2">Tema</span>

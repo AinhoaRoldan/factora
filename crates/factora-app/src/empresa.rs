@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use factora_core::empresa::{self, DatosEmpresa, ResumenEmpresa};
 
+use crate::copias::ArchivoCopias;
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::{Aplicacion, EnviadorCorreo, Maquetador};
 
@@ -42,12 +43,16 @@ pub trait AlmacenEmpresas: Send + Sync {
     /// Crea la empresa con sus datos (ya validados) y la deja abierta.
     fn crear(&self, datos: &DatosEmpresa) -> Result<Aplicacion, ErrorRepositorio>;
     fn abrir(&self, codigo: &str) -> Result<Aplicacion, ErrorRepositorio>;
+    /// Copias de seguridad de las empresas del almacén, si las admite.
+    fn copias(&self) -> Option<&dyn ArchivoCopias> {
+        None
+    }
 }
 
 /// Alta, listado y apertura de empresas.
 #[derive(Clone)]
 pub struct GestorEmpresas {
-    almacen: Arc<dyn AlmacenEmpresas>,
+    pub(crate) almacen: Arc<dyn AlmacenEmpresas>,
     maquetador: Option<Arc<dyn Maquetador>>,
     enviador: Option<Arc<dyn EnviadorCorreo>>,
 }

@@ -2,17 +2,20 @@
 
 pub mod agentes;
 pub mod articulos;
+pub mod bancos;
 pub mod catalogos;
 pub mod clientes;
+pub mod configuracion;
 pub mod correo;
 pub mod documentos;
 pub mod edicion;
 pub mod empresas;
+pub mod fiscal;
 pub mod impresion;
 pub mod informes;
 pub mod proveedores;
+pub mod utilidades;
 pub mod verifactu;
-pub mod fiscal;
 
 use factora_app::ErrorApp;
 

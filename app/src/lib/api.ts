@@ -1,23 +1,45 @@
 // Único módulo que conoce los nombres de los comandos de Tauri.
 
 import { invoke, type InvokeArgs } from "@tauri-apps/api/core";
-import type { Cliente, DatosCliente, ErrorApp } from "./tipos";
 import type {
   Agente,
+  Apunte,
   Articulo,
   CambioPrecio,
+  Cliente,
+  CodigoBarras,
+  Configuracion,
+  Cuenta,
+  CuentaConSaldo,
   DatosAgente,
+  DatosApunte,
   DatosArticulo,
+  DatosCliente,
+  DatosCuenta,
   DatosEmpresa,
   DatosProveedor,
+  EjercicioCerrado,
+  ErrorApp,
+  EstadoEjercicios,
+  Extracto,
+  Fecha,
   FiltroArticulos,
   FormaPago,
   FormaPagoGuardada,
+  InfoCopia,
+  InformeBorrado,
+  InformeOptimizacion,
   Lista,
   ModificacionPrecios,
+  OpcionesRestauracion,
+  OpcionesSvg,
   Proveedor,
+  RangoDocumentos,
   ResultadoEdicion,
+  ResumenEmpresa,
+  Saldo,
   SeleccionArticulos,
+  Simbologia,
 } from "./tipos";
 import type * as T from "./tipos";
 
@@ -149,4 +171,50 @@ export const bienes = {
   /** Gastos que pueden ser el origen de un bien. */
   gastos: (ejercicio: number) =>
     llamar<T.GastoResumido[]>("listar_documentos", { filtro: { tipo: "gasto", ejercicio } }),
+};
+
+export const bancos = {
+  listarCuentas: () => llamar<CuentaConSaldo[]>("listar_cuentas_bancarias"),
+  obtenerCuenta: (id: number) => llamar<Cuenta>("obtener_cuenta_bancaria", { id }),
+  crearCuenta: (datos: DatosCuenta) => llamar<Cuenta>("crear_cuenta_bancaria", { datos }),
+  actualizarCuenta: (id: number, datos: DatosCuenta) => llamar<Cuenta>("actualizar_cuenta_bancaria", { id, datos }),
+  borrarCuenta: (id: number) => llamar<void>("borrar_cuenta_bancaria", { id }),
+  apuntes: (cuenta_id: number, desde: Fecha | null, hasta: Fecha | null) =>
+    llamar<Apunte[]>("listar_apuntes", { cuenta_id, desde, hasta }),
+  crearApunte: (cuenta_id: number, datos: DatosApunte) => llamar<Apunte>("crear_apunte", { cuenta_id, datos }),
+  actualizarApunte: (id: number, datos: DatosApunte) => llamar<Apunte>("actualizar_apunte", { id, datos }),
+  borrarApunte: (id: number) => llamar<void>("borrar_apunte", { id }),
+  saldo: (cuenta_id: number, fecha: Fecha | null) => llamar<Saldo>("saldo_cuenta", { cuenta_id, fecha }),
+  extracto: (cuenta_id: number, desde: Fecha | null, hasta: Fecha | null) =>
+    llamar<Extracto>("extracto_cuenta", { cuenta_id, desde, hasta }),
+  conceptos: () => llamar<string[]>("conceptos_bancarios"),
+};
+
+export const utilidades = {
+  /** Empresas del almacén (para elegir dónde restaurar una copia). */
+  listarEmpresas: () => llamar<ResumenEmpresa[]>("listar_empresas"),
+  hacerCopia: (destino: string | null) => llamar<InfoCopia>("hacer_copia", { destino }),
+  listarCopias: (directorio: string | null) => llamar<InfoCopia[]>("listar_copias", { directorio }),
+  leerCopia: (origen: string) => llamar<InfoCopia>("leer_copia", { origen }),
+  restaurarCopia: (opciones: OpcionesRestauracion) => llamar<ResumenEmpresa>("restaurar_copia", { opciones }),
+  optimizar: () => llamar<InformeOptimizacion>("optimizar_base"),
+  borrarRango: (rango: RangoDocumentos) => llamar<InformeBorrado>("borrar_rango_documentos", { rango }),
+  ejercicios: () => llamar<EstadoEjercicios>("estado_ejercicios"),
+  archivarEjercicio: (ejercicio: number, destino: string | null) =>
+    llamar<EjercicioCerrado>("archivar_ejercicio", { ejercicio, destino }),
+  cambiarEjercicio: (ejercicio: number) =>
+    llamar<ResumenEmpresa & { ejercicio: number }>("cambiar_ejercicio_en_curso", { ejercicio }),
+};
+
+export const configuracion = {
+  obtener: () => llamar<Configuracion>("obtener_configuracion"),
+  actualizar: (configuracion: Configuracion) => llamar<Configuracion>("actualizar_configuracion", { configuracion }),
+  restablecer: () => llamar<Configuracion>("restablecer_configuracion"),
+};
+
+export const codigosBarras = {
+  normalizar: (simbologia: Simbologia, codigo: string) =>
+    llamar<CodigoBarras>("normalizar_codigo_barras", { simbologia, codigo }),
+  svg: (simbologia: Simbologia, codigo: string, opciones?: Partial<OpcionesSvg>) =>
+    llamar<string>("svg_codigo_barras", { simbologia, codigo, opciones: opciones ?? null }),
 };

@@ -3,18 +3,22 @@
 
 mod agentes;
 mod articulos;
+mod bancos;
 mod calculo;
 mod catalogos;
 mod clientes;
+mod codigo_barras;
+mod configuracion;
 mod correo;
 mod documentos;
 mod edicion;
 mod empresas;
+mod fiscal;
 mod impresion;
 mod informes;
 mod proveedores;
+mod utilidades;
 mod verifactu;
-mod fiscal;
 
 use serde::{Deserialize, Serialize};
 

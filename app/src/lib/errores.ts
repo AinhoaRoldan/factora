@@ -23,6 +23,10 @@ export function mensajeError(e: unknown): string {
       return `Ya existe otro ${error.entidad} con ${error.campo} «${error.valor}».`;
     case "almacenamiento":
       return `Error de la base de datos: ${error.mensaje}`;
+    case "no_permitido":
+      return capitalizar(error.mensaje) + ".";
+    case "sin_empresa":
+      return "No hay ninguna empresa abierta.";
     case "interno":
       return `Error inesperado: ${error.mensaje}`;
   }

@@ -1,7 +1,13 @@
 //! Dobles de prueba: implementación en memoria de todos los puertos de persistencia.
 //! Cada módulo nuevo añade aquí su repositorio para que los casos de uso se prueben sin SQLite.
 
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+use chrono::NaiveDate;
+use factora_core::banco::{Apunte, Cuenta, DatosApunte, DatosCuenta};
+use factora_core::configuracion::Configuracion;
+use factora_core::ejercicio::EjercicioCerrado;
 
 use factora_core::cliente::{Cliente, DatosCliente};
 use factora_core::correo::{ConfiguracionCorreo, EstadoMensaje, Mensaje, PlantillaCorreo};
@@ -16,6 +22,8 @@ use factora_core::fiscal::periodo::PeriodoFiscal;
 use crate::{
     ErrorRepositorio, RepositorioBienes, RepositorioClientes, RepositorioCorreo, RepositorioDocumentos,
     RepositorioEmpresa, RepositorioFiscal, RepositorioImpresion, RepositorioVerifactu,
+    Aplicacion, DatosCopia, InfoCopia, InformeOptimizacion, MantenimientoBase, ManifiestoCopia, RelojFijo,
+    RepositorioBancos, RepositorioConfiguracion, RepositorioEjercicios,
 };
 
 #[derive(Default)]
@@ -32,6 +40,40 @@ pub struct RepositoriosEnMemoria {
     maestros: maestros::MaestrosEnMemoria,
     bienes: Mutex<Vec<Bien>>,
     liquidaciones: Mutex<Vec<Liquidacion>>,
+    cuentas: Mutex<Vec<Cuenta>>,
+    apuntes: Mutex<Vec<Apunte>>,
+    configuracion: Mutex<Option<Configuracion>>,
+    cerrados: Mutex<Vec<EjercicioCerrado>>,
+    /// Copias pedidas a `MantenimientoBase` (destino y datos).
+    pub copias: Mutex<Vec<(Option<PathBuf>, DatosCopia)>>,
+}
+
+pub fn fecha_de(anio: i32, mes: u32, dia: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(anio, mes, dia).unwrap()
+}
+
+/// Fecha de 2026.
+pub fn fecha(dia: u32, mes: u32) -> NaiveDate {
+    fecha_de(2026, mes, dia)
+}
+
+/// Empresa ACME (ejercicio 2026) en memoria con el reloj a 20/10/2026.
+pub fn app_y_repositorios() -> (Aplicacion, Arc<RepositoriosEnMemoria>) {
+    let repos = Arc::new(RepositoriosEnMemoria::default());
+    repos
+        .guardar_empresa(&DatosEmpresa {
+            codigo: "00001".into(),
+            nombre: "ACME".into(),
+            nif: "12345671F".into(),
+            ejercicio: 2026,
+            ..Default::default()
+        })
+        .unwrap();
+    (Aplicacion::con_reloj(repos.clone(), Arc::new(RelojFijo(fecha(20, 10)))), repos)
+}
+
+pub fn app_de_prueba() -> Aplicacion {
+    app_y_repositorios().0
 }
 
 /// Repositorios en memoria de artículos, proveedores, agentes, formas de pago y listas.
@@ -484,5 +526,113 @@ impl RepositorioFiscal for RepositoriosEnMemoria {
             }
         }
         Ok(())
+    }
+}
+
+impl RepositorioBancos for RepositoriosEnMemoria {
+    fn listar_cuentas(&self) -> Result<Vec<Cuenta>, ErrorRepositorio> {
+        let mut cuentas = self.cuentas.lock().unwrap().clone();
+        cuentas.sort_by(|a, b| a.datos.nombre.cmp(&b.datos.nombre));
+        Ok(cuentas)
+    }
+    fn obtener_cuenta(&self, id: i64) -> Result<Option<Cuenta>, ErrorRepositorio> {
+        Ok(self.cuentas.lock().unwrap().iter().find(|c| c.id == id).cloned())
+    }
+    fn cuenta_por_nombre(&self, nombre: &str) -> Result<Option<Cuenta>, ErrorRepositorio> {
+        Ok(self.cuentas.lock().unwrap().iter().find(|c| c.datos.nombre.eq_ignore_ascii_case(nombre)).cloned())
+    }
+    fn insertar_cuenta(&self, datos: &DatosCuenta) -> Result<Cuenta, ErrorRepositorio> {
+        let mut cuentas = self.cuentas.lock().unwrap();
+        let cuenta = Cuenta { id: cuentas.iter().map(|c| c.id).max().unwrap_or(0) + 1, datos: datos.clone() };
+        cuentas.push(cuenta.clone());
+        Ok(cuenta)
+    }
+    fn actualizar_cuenta(&self, cuenta: &Cuenta) -> Result<(), ErrorRepositorio> {
+        self.cuentas.lock().unwrap().iter_mut().filter(|c| c.id == cuenta.id).for_each(|c| *c = cuenta.clone());
+        Ok(())
+    }
+    fn borrar_cuenta(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+        let mut cuentas = self.cuentas.lock().unwrap();
+        let antes = cuentas.len();
+        cuentas.retain(|c| c.id != id);
+        self.apuntes.lock().unwrap().retain(|a| a.cuenta_id != id);
+        Ok(cuentas.len() != antes)
+    }
+    fn apuntes(&self, cuenta_id: i64, desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Result<Vec<Apunte>, ErrorRepositorio> {
+        let mut apuntes: Vec<Apunte> = self
+            .apuntes
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|a| a.cuenta_id == cuenta_id)
+            .filter(|a| desde.is_none_or(|d| a.datos.fecha >= d) && hasta.is_none_or(|h| a.datos.fecha <= h))
+            .cloned()
+            .collect();
+        apuntes.sort_by_key(|a| (a.datos.fecha, a.id));
+        Ok(apuntes)
+    }
+    fn obtener_apunte(&self, id: i64) -> Result<Option<Apunte>, ErrorRepositorio> {
+        Ok(self.apuntes.lock().unwrap().iter().find(|a| a.id == id).cloned())
+    }
+    fn insertar_apunte(&self, cuenta_id: i64, datos: &DatosApunte) -> Result<Apunte, ErrorRepositorio> {
+        let mut apuntes = self.apuntes.lock().unwrap();
+        let apunte = Apunte { id: apuntes.iter().map(|a| a.id).max().unwrap_or(0) + 1, cuenta_id, datos: datos.clone() };
+        apuntes.push(apunte.clone());
+        Ok(apunte)
+    }
+    fn actualizar_apunte(&self, apunte: &Apunte) -> Result<(), ErrorRepositorio> {
+        self.apuntes.lock().unwrap().iter_mut().filter(|a| a.id == apunte.id).for_each(|a| *a = apunte.clone());
+        Ok(())
+    }
+    fn borrar_apunte(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+        let mut apuntes = self.apuntes.lock().unwrap();
+        let antes = apuntes.len();
+        apuntes.retain(|a| a.id != id);
+        Ok(apuntes.len() != antes)
+    }
+}
+
+impl RepositorioConfiguracion for RepositoriosEnMemoria {
+    fn obtener_configuracion(&self) -> Result<Option<Configuracion>, ErrorRepositorio> {
+        Ok(self.configuracion.lock().unwrap().clone())
+    }
+    fn guardar_configuracion(&self, configuracion: &Configuracion) -> Result<(), ErrorRepositorio> {
+        *self.configuracion.lock().unwrap() = Some(configuracion.clone());
+        Ok(())
+    }
+}
+
+impl RepositorioEjercicios for RepositoriosEnMemoria {
+    fn ejercicios_cerrados(&self) -> Result<Vec<EjercicioCerrado>, ErrorRepositorio> {
+        Ok(self.cerrados.lock().unwrap().clone())
+    }
+    fn cerrar_ejercicio(&self, cierre: &EjercicioCerrado) -> Result<(), ErrorRepositorio> {
+        self.cerrados.lock().unwrap().push(cierre.clone());
+        Ok(())
+    }
+    fn ejercicios_con_documentos(&self) -> Result<Vec<i32>, ErrorRepositorio> {
+        Ok(self.documentos.lock().unwrap().iter().map(|d| d.ejercicio).collect())
+    }
+}
+
+impl MantenimientoBase for RepositoriosEnMemoria {
+    fn exportar_copia(&self, destino: Option<&Path>, datos: &DatosCopia) -> Result<InfoCopia, ErrorRepositorio> {
+        self.copias.lock().unwrap().push((destino.map(Path::to_path_buf), datos.clone()));
+        Ok(InfoCopia {
+            ruta: destino.map_or_else(|| "copias/copia.factora".into(), |d| d.display().to_string()),
+            tamano: 0,
+            manifiesto: ManifiestoCopia {
+                formato: "factora-copia".into(),
+                version_formato: 1,
+                version_aplicacion: String::new(),
+                version_esquema: 0,
+                creada: datos.creada,
+                empresa: datos.empresa.clone(),
+                ejercicio: datos.ejercicio,
+            },
+        })
+    }
+    fn optimizar(&self) -> Result<InformeOptimizacion, ErrorRepositorio> {
+        Ok(InformeOptimizacion { integra: true, mensajes: vec!["ok".into()], tamano_antes: 0, tamano_despues: 0, paginas_libres: 0 })
     }
 }

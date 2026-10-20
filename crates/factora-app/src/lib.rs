@@ -5,51 +5,70 @@
 //! conectan a través de [`Aplicacion`], de modo que la interfaz y el MCP ejecutan exactamente
 //! la misma lógica.
 
+mod bancos;
 mod bienes;
+mod borrado;
 mod calculo;
 mod clientes;
+mod cobros;
+mod codigos_barras;
+mod configuracion;
+mod copias;
 mod correo;
 mod documentos;
+mod ejercicios;
 mod empresa;
 mod error;
+mod fiscal;
 mod impresion;
 mod informes;
-mod fiscal;
-#[cfg(test)]
-mod pruebas;
-mod reloj;
-mod verifactu;
 mod agentes;
 mod articulos;
 mod catalogos;
 mod edicion;
 mod proveedores;
+#[cfg(test)]
+mod pruebas;
+mod reglas;
+mod reloj;
+mod verifactu;
 
 use std::sync::Arc;
 
 use factora_core::calculo::RecargoVigente;
 use factora_core::fiscal::epigrafes::ClasificadorPorNombre;
 
+pub use bancos::{CuentaConSaldo, RepositorioBancos, Saldo, ServicioBancos};
 pub use bienes::{RepositorioBienes, ServicioBienes};
+pub use borrado::{DocumentoOmitido, InformeBorrado, RangoDocumentos, ServicioBorradoRango};
 pub use calculo::ServicioCalculo;
 pub use clientes::{RepositorioClientes, ServicioClientes};
+pub use cobros::{CobroPlazo, ResultadoCobro, ServicioCobros};
+pub use codigos_barras::{CodigoBarras, ServicioCodigosBarras};
+pub use configuracion::{ReglaLimiteTiques, RepositorioConfiguracion, ServicioConfiguracion};
 pub use correo::{EnviadorCorreo, RepositorioCorreo, ResultadoEnvio, ServicioCorreo};
+pub use copias::{
+    ArchivoCopias, DatosCopia, EXTENSION_COPIA, InfoCopia, InformeOptimizacion, MantenimientoBase, ManifiestoCopia,
+    OpcionesRestauracion, ServicioMantenimiento,
+};
 pub use documentos::{OpcionesConversion, PropuestaTercero, RepositorioDocumentos, ServicioDocumentos};
+pub use ejercicios::{ReglaEjercicioCerrado, RepositorioEjercicios, ServicioEjercicios};
 pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioEmpresa};
 pub use error::{ErrorApp, ErrorRepositorio};
 pub use impresion::{
     DocumentoImprimible, EmpresaImprimible, GrupoImprimible, LineaImprimible, Maquetador, PlazoImprimible,
     RepositorioImpresion, ServicioImpresion, TerceroImprimible,
 };
-pub use informes::{ServicioInformes, SolicitudInforme};
-pub use fiscal::{Exportacion, FicheroExportado, RepositorioFiscal, ServicioFiscal};
-pub use reloj::{Reloj, RelojFijo, RelojSistema};
-pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
 pub use agentes::{RepositorioAgentes, ServicioAgentes};
 pub use articulos::{RepositorioArticulos, ServicioArticulos};
 pub use catalogos::{RepositorioFormasPago, RepositorioListas, ServicioFormasPago, ServicioListas};
 pub use edicion::{ResultadoEdicion, ServicioEdicion};
+pub use fiscal::{Exportacion, FicheroExportado, RepositorioFiscal, ServicioFiscal};
+pub use informes::{ServicioInformes, SolicitudInforme};
 pub use proveedores::{RepositorioProveedores, ServicioProveedores};
+pub use reglas::ReglaDocumentos;
+pub use reloj::{Reloj, RelojFijo, RelojSistema};
+pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
 
 /// Todos los puertos de persistencia de una empresa. Un adaptador (p. ej. la base SQLite)
 /// implementa cada trait; al añadir un módulo nuevo se añade aquí su repositorio.
@@ -67,6 +86,10 @@ pub trait Repositorios:
     + RepositorioListas
     + RepositorioBienes
     + RepositorioFiscal
+    + RepositorioBancos
+    + RepositorioConfiguracion
+    + RepositorioEjercicios
+    + MantenimientoBase
     + 'static
 {
 }
@@ -85,6 +108,10 @@ impl<T> Repositorios for T where
         + RepositorioListas
         + RepositorioBienes
         + RepositorioFiscal
+        + RepositorioBancos
+        + RepositorioConfiguracion
+        + RepositorioEjercicios
+        + MantenimientoBase
         + 'static
 {
 }
@@ -108,6 +135,12 @@ pub struct Aplicacion {
     pub edicion: ServicioEdicion,
     pub bienes: ServicioBienes,
     pub fiscal: ServicioFiscal,
+    pub bancos: ServicioBancos,
+    pub cobros: ServicioCobros,
+    pub configuracion: ServicioConfiguracion,
+    pub ejercicios: ServicioEjercicios,
+    pub mantenimiento: ServicioMantenimiento,
+    pub borrado: ServicioBorradoRango,
 }
 
 impl Aplicacion {
@@ -131,19 +164,24 @@ impl Aplicacion {
             reloj.clone(),
         );
         let bienes = ServicioBienes::new(repositorios.clone(), repositorios.clone());
+        let ejercicio_cerrado = Arc::new(ReglaEjercicioCerrado::new(repositorios.clone()));
+        let documentos = ServicioDocumentos::new(
+            repositorios.clone(),
+            repositorios.clone(),
+            repositorios.clone(),
+            recargos.clone(),
+            reloj.clone(),
+        )
+        .con_maestros(repositorios.clone(), repositorios.clone())
+        .con_registro_fiscal(Arc::new(verifactu.clone()))
+        .con_regla(ejercicio_cerrado.clone())
+        .con_regla(Arc::new(ReglaLimiteTiques::new(repositorios.clone())));
+        let mantenimiento = ServicioMantenimiento::new(repositorios.clone(), repositorios.clone(), reloj.clone());
+        let bancos = ServicioBancos::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone());
         Self {
             empresa: ServicioEmpresa::new(repositorios.clone()),
-            clientes: ServicioClientes::new(repositorios.clone())
-                .con_agentes(repositorios.clone()),
-            documentos: ServicioDocumentos::new(
-                repositorios.clone(),
-                repositorios.clone(),
-                repositorios.clone(),
-                recargos.clone(),
-                reloj.clone(),
-            )
-            .con_maestros(repositorios.clone(), repositorios.clone())
-            .con_registro_fiscal(Arc::new(verifactu.clone())),
+            clientes: ServicioClientes::new(repositorios.clone()).con_agentes(repositorios.clone()),
+            documentos: documentos.clone(),
             impresion: impresion.clone(),
             correo: ServicioCorreo::new(
                 repositorios.clone(),
@@ -161,9 +199,15 @@ impl Aplicacion {
             agentes: ServicioAgentes::new(repositorios.clone()),
             formas_pago: ServicioFormasPago::new(repositorios.clone()),
             listas: ServicioListas::new(repositorios.clone()),
-            edicion: ServicioEdicion::new(repositorios.clone(), repositorios.clone(), repositorios),
+            edicion: ServicioEdicion::new(repositorios.clone(), repositorios.clone(), repositorios.clone()),
             bienes,
             fiscal,
+            cobros: ServicioCobros::new(documentos.clone(), bancos.clone(), reloj.clone()),
+            bancos,
+            configuracion: ServicioConfiguracion::new(repositorios.clone()),
+            ejercicios: ServicioEjercicios::new(repositorios.clone(), repositorios, mantenimiento.clone(), reloj),
+            mantenimiento,
+            borrado: ServicioBorradoRango::new(documentos, ejercicio_cerrado),
         }
     }
 

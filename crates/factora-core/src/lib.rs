@@ -7,12 +7,16 @@
 
 pub mod agente;
 pub mod articulo;
+pub mod banco;
 pub mod calculo;
 pub mod cliente;
+pub mod codigo_barras;
+pub mod configuracion;
 pub mod correo;
 pub mod dinero;
 pub mod documento;
 pub mod edicion;
+pub mod ejercicio;
 pub mod empresa;
 pub mod fiscal;
 pub mod iban;
