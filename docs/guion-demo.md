@@ -26,7 +26,7 @@ Después de cada bloque, avisar para que se haga un volcado de los `.dbf` genera
    y descuento general. → bases, redondeos, orden descuento/retención.
 8. ✅ (ver hallazgos) Misma factura con "IVA incluido". Pendiente: IVA incluido + RE a la vez.
 9. ~~Factura en una **segunda serie**~~ ✅ prefijo de 3 caracteres dentro de NUMERO (ver hallazgos).
-10. Factura con forma de pago a 3 plazos. Marcar un plazo como pagado.
+10. ✅ (ver hallazgos) Factura con forma de pago a 3 plazos. Marcar un plazo como pagado.
     → ¿cómo guarda el estado del plazo?
 11. Albarán → facturarlo. Luego desmarcar "Facturado" con la factura existente y tras borrarla.
     → existencias en cada caso.

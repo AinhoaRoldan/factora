@@ -170,3 +170,43 @@ Mismas 5 líneas y dto. general 5 % del paso 7, cambiando solo la casilla del do
 **Automatización**: `tools/demo_factura.sh [g|r|x|v]` crea la factura de referencia en la demo.
 Las casillas se marcan con Alt+letra (Aco**g**ido, **R**etiene, E**x**ento, I**V**A incluido);
 si Alt solo enfoca, Espacio la marca.
+
+## 2026-10-20 — Paso 10: plazos y cobros
+
+Factura `2600007`: 1 × 100,00 al 21 % = 121,00; fecha 20/10/2026, fecha de operación 01/10/2026,
+forma de pago "30/60/90 días"; se marca pagado el plazo 1.
+
+**Almacenamiento (`PLAZOS1`) — RESUELTO**
+- La marca de pagado es el campo **`TIPO`**: `1` = fila de cargo (importe total en negativo,
+  "Importe fra. N"), `X` = plazo pagado, vacío = plazo pendiente.
+- `REFERENCIA` = letra de tipo + NUMERO (serie incluida): `"F   2600007"`.
+- Cabecera: `PENDIENTE` = Σ plazos pendientes (80,67) y `FORMAPAGO` como texto ("30/60/90 días").
+- No hay campo de pagado en la cabecera: *Pagado* ⇔ `PENDIENTE = 0`.
+
+**Generación de plazos**
+1. Al elegir la forma de pago (al salir del campo) se regeneran los plazos.
+2. Vencimientos desde **`FECHA`** (fecha de factura), no desde `FECHAOPERA`.
+3. "30 días" = **+1 mes natural** (20/10 → 20/11 → 20/12 → 20/01), no +30 días.
+4. Reparto: cada plazo = resto pendiente / plazos restantes, redondeado:
+   121/3 = 40,333 → 40,33; 80,67/2 = 40,335 → **40,34**; resto 40,33.
+   El céntimo sobrante cae en un plazo intermedio, no en el último.
+5. Concepto: "Plazo nº {n} fra. {numero}" / cargo: "Importe fra. {numero}".
+
+**Recalcular con plazos pagados**
+6. Los plazos marcados como pagados **se conservan** (aviso: "Hay plazos que no se eliminarán
+   para recalcular los vencimientos porque usted los marcó personalmente o porque se
+   corresponden con recibos ya realizados").
+7. El pendiente se reparte en **una tabla de plazos completa nueva** (30/60/90 → 3 plazos de
+   26,89), sin descontar el plazo ya pagado. La numeración se repite ("Plazo nº 1" aparece dos veces).
+   → Corrige la regla 7 de `03-documentos-de-venta.md`.
+8. Cambiar el titular de una factura existente pregunta "¿Desea conservar, en lo posible, los datos
+   actuales de facturación de …?"; con "No" se cargan las condiciones del cliente nuevo
+   (incluida su forma de pago, que regenera los plazos pendientes).
+
+**Otros**
+- *IVA incluido* se propone con el valor del último documento (confirmada regla 12).
+- FactuCont permite modificar una factura ya grabada sin restricciones (no registrada en Veri*factu).
+- Fechas: se teclean como "d/m/aaaa", "d/m" o "d"; `H` = hoy; ↑↓ cambia día, Ctrl+↑↓ cambia mes.
+
+**Factora**: reparto determinista con el sobrante en el último plazo, numeración continua al
+recalcular y vencimientos configurables (meses naturales o días).
