@@ -228,6 +228,12 @@ La ventana se organiza en **apartados**. Unos son del **programa** (valen para t
 7. Cifras no múltiplo de 30 son días naturales («15 días»).
 8. Sin cifras = pago al contado (un solo vencimiento en la fecha).
 
+**Resolución en Factora**: tabla `formas_pago` (nombre único sin distinguir mayúsculas + vencimientos
+en días o meses naturales) creada con las nueve formas de FactuCont; al crear una sin vencimientos
+se interpretan del nombre con las reglas 4–8 (`listas::interpretar`; «N meses» con una sola cifra =
+N mensualidades). Familias y rutas: tabla `listas`, sin vacíos ni repetidos, hasta 40 caracteres
+(sin el corte a 14 de FactuCont).
+
 **Mejoras para Factora**: formas de pago como entidad estructurada (nº plazos, días/meses, día fijo de pago, % por plazo, medio de pago SEPA/transferencia/efectivo) manteniendo un parser del texto original para importar.
 
 **Dudas abiertas**: interacción con DIASPAGO (días fijos de pago del cliente, `Cliente._bf` DIASPAGO C10); qué pasa con «3 meses» más otras cifras.

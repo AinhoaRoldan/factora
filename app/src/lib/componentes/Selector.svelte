@@ -1,4 +1,4 @@
-<script lang="ts" generics="T extends string | number">
+<script lang="ts" generics="T extends string | number | null">
   import { tick } from "svelte";
   import Icono from "./Icono.svelte";
 

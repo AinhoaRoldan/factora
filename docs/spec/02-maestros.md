@@ -140,6 +140,23 @@ IVA, descuento, comisión y control de existencias.
 - Unidad de medida, código EAN separado del código interno (evita el problema de ceros iniciales), imágenes, notas.
 - Validar dígito de control EAN al teclearlo.
 
+**Resolución en Factora** (implementado en `factora-core/src/articulo.rs`)
+- Precio con margen = compra × (1 + margen/100), redondeado con los medios alejándose de cero a los
+  decimales con que se escribió la compra, con **mínimo 2 y máximo 5** (compra «10» ⇒ venta «12,50»).
+- Una tarifa sin margen es un precio fijo. **Diferencia intencionada**: escribir el precio de una
+  tarifa con margen recalcula el margen (4 decimales) para que dé ese precio y siga a la compra; no
+  hace falta el truco de borrar el margen.
+- Con «IVA incluido», el margen se aplica igual sobre la compra (que también incluye el IVA).
+- IVA como **porcentaje**, que debe ser uno de los tipos de la empresa (no una posición).
+- Proveedor por `id`; código hasta 20 caracteres; familia hasta 40; código de barras aparte del
+  código, con comprobación del dígito de control si es un EAN-13.
+- Existencias actuales = existencias iniciales + Σ (cantidad × signo) de las líneas de documentos
+  que mueven existencias (`documentos.signo_stock`: −1 albarán/factura/tique emitidos, +1 gasto y
+  pedido recibido, 0 presupuestos, borradores y anulados). No se guardan: se calculan en cada consulta.
+- Bajo mínimos: existencias < existencias mínimas.
+- En documentos (`propuesta_linea`): tarifa 1–3 o 0 = precio de compra; si el artículo y el documento
+  difieren en IVA incluido, el precio se convierte y se guarda con hasta 5 decimales.
+
 **Dudas abiertas**
 - Redondeo exacto (¿half-up?) y comportamiento si la compra se escribe sin decimales (¿0 decimales ⇒ venta entera?).
 - Con IVA incluido en la ficha, ¿el margen se aplica sobre el precio con IVA?

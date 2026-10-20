@@ -8,10 +8,10 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | # | Función | Estado |
 |---|---|---|
 | 1 | Empresas: alta, datos, selección, varias empresas | 🟡 |
-| 2 | Artículos (familias, 3 tarifas con margen, IVA, existencias, mínimos, proveedor) | ⬜ |
+| 2 | Artículos (familias, 3 tarifas con margen, IVA, existencias, mínimos, proveedor) | ✅ |
 | 3 | Clientes | ✅ |
-| 4 | Proveedores | ⬜ |
-| 5 | Agentes y vendedores (comisiones, rutas) | ⬜ |
+| 4 | Proveedores | ✅ |
+| 5 | Agentes y vendedores (comisiones, rutas) | ✅ |
 | 6 | Facturas de ingresos | 🟡 |
 | 7 | Albaranes | 🟡 |
 | 8 | Presupuestos | 🟡 |
@@ -38,10 +38,10 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Editar
 | # | Función | Estado |
 |---|---|---|
-| 24 | Modificación automática de precios | ⬜ |
-| 25 | Asignar comisiones a artículos | ⬜ |
-| 26 | Asignar agentes a clientes por rutas | ⬜ |
-| 27 | Poner las existencias a cero | ⬜ |
+| 24 | Modificación automática de precios | ✅ |
+| 25 | Asignar comisiones a artículos | ✅ |
+| 26 | Asignar agentes a clientes por rutas | ✅ |
+| 27 | Poner las existencias a cero | ✅ |
 | 28 | Borrar un rango de documentos | ⬜ |
 
 ## Contabilidad
@@ -104,7 +104,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 63 | Etiquetas de correspondencia | ⬜ |
 | 64 | Etiquetas de artículos | ⬜ |
 | 65 | Suprimir (archivar) un ejercicio | ⬜ |
-| 66 | Configurar (opciones de funcionamiento, listas, epígrafes) | ⬜ |
+| 66 | Configurar (opciones de funcionamiento, listas, epígrafes) | 🟡 |
 | 67 | Códigos de barras (EAN-13, Code39) | ⬜ |
 | 68 | Calculadora | ⬜ |
 
