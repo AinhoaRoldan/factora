@@ -11,7 +11,7 @@ use factora_core::impresion::{self, Ejemplar};
 use serde::Serialize;
 
 use crate::error::{ErrorApp, ErrorRepositorio};
-use crate::{RepositorioDocumentos, RepositorioEmpresa};
+use crate::{RepositorioDocumentos, RepositorioEmpresa, RepositorioVerifactu};
 
 /// Puerto: convierte datos y plantilla en un PDF.
 pub trait Maquetador: Send + Sync {
@@ -123,6 +123,8 @@ pub struct DocumentoImprimible {
     pub aviso: Option<String>,
     /// Una página por ejemplar: "ORIGINAL", "COPIA", "DUPLICADO".
     pub ejemplares: Vec<String>,
+    /// URL del código QR de Veri*factu (facturas y tiques registrados).
+    pub qr: Option<String>,
 }
 
 fn fecha(f: chrono::NaiveDate) -> String {
@@ -240,6 +242,7 @@ pub fn imprimible(doc: &Documento, empresa: &DatosEmpresa, ejemplares: &[Ejempla
         notas: d.notas.clone(),
         aviso,
         ejemplares: ejemplares.iter().map(|e| e.texto().to_string()).collect(),
+        qr: None,
     }
 }
 
@@ -249,6 +252,7 @@ pub struct ServicioImpresion {
     documentos: Arc<dyn RepositorioDocumentos>,
     empresa: Arc<dyn RepositorioEmpresa>,
     repositorio: Arc<dyn RepositorioImpresion>,
+    verifactu: Arc<dyn RepositorioVerifactu>,
     maquetador: Arc<dyn Maquetador>,
 }
 
@@ -257,8 +261,9 @@ impl ServicioImpresion {
         documentos: Arc<dyn RepositorioDocumentos>,
         empresa: Arc<dyn RepositorioEmpresa>,
         repositorio: Arc<dyn RepositorioImpresion>,
+        verifactu: Arc<dyn RepositorioVerifactu>,
     ) -> Self {
-        Self { documentos, empresa, repositorio, maquetador: Arc::new(SinMaquetador) }
+        Self { documentos, empresa, repositorio, verifactu, maquetador: Arc::new(SinMaquetador) }
     }
 
     pub fn con_maquetador(self, maquetador: Arc<dyn Maquetador>) -> Self {
@@ -309,7 +314,9 @@ impl ServicioImpresion {
     fn preparar(&self, doc: &Documento, ejemplares: &[Ejemplar]) -> Result<DocumentoImprimible, ErrorApp> {
         let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
         let rectificada = doc.rectifica.map(|id| self.documento(id)).transpose()?;
-        Ok(imprimible(doc, &empresa, ejemplares, rectificada.as_ref()))
+        let mut datos = imprimible(doc, &empresa, ejemplares, rectificada.as_ref());
+        datos.qr = self.verifactu.registro_alta(doc.id)?.map(|r| factora_core::verifactu::url_qr(&r, true));
+        Ok(datos)
     }
 }
 

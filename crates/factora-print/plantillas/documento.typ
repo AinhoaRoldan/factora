@@ -81,9 +81,14 @@
     }).flatten(),
   )
 
-  // Totales.
+  // Totales (con el QR tributario de Veri*factu a la izquierda si la factura está registrada).
   #v(6pt)
-  #align(right)[
+  #grid(columns: (auto, 1fr), column-gutter: 10pt,
+    if d.qr_svg != none [
+      #image(bytes(d.qr_svg), format: "svg", width: 30mm)
+      #text(size: 7pt, fill: suave)[QR tributario]
+    ],
+  align(right)[
     #table(
       columns: if d.hay_recargo { (auto, auto, auto, auto, auto) } else { (auto, auto, auto) },
       stroke: (x, y) => if y == 0 { (bottom: borde + 0.6pt) } else { none },
@@ -98,7 +103,7 @@
     #box(inset: (x: 10pt, y: 7pt), radius: 4pt, fill: acento)[
       #text(fill: white, weight: "bold", size: 12pt)[TOTAL #h(10pt) #d.total]
     ]
-  ]
+  ])
 
   // Forma de pago y vencimientos.
   #if d.forma_pago != none or d.plazos.len() > 0 [

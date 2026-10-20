@@ -13,7 +13,7 @@ use factora_app::GestorEmpresas;
 use factora_db::AlmacenSqlite;
 use tauri::Manager;
 
-use crate::comandos::{clientes, documentos, empresas, impresion};
+use crate::comandos::{clientes, documentos, empresas, impresion, verifactu};
 use crate::estado::Estado;
 
 /// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
@@ -66,6 +66,8 @@ pub fn run() {
             impresion::plantilla_impresion,
             impresion::guardar_plantilla_impresion,
             impresion::restablecer_plantilla_impresion,
+            verifactu::registros_verifactu,
+            verifactu::verificar_verifactu,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

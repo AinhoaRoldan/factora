@@ -14,6 +14,7 @@ mod impresion;
 #[cfg(test)]
 mod pruebas;
 mod reloj;
+mod verifactu;
 
 use std::sync::Arc;
 
@@ -29,16 +30,17 @@ pub use impresion::{
     RepositorioImpresion, ServicioImpresion, TerceroImprimible,
 };
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
+pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
 
 /// Todos los puertos de persistencia de una empresa. Un adaptador (p. ej. la base SQLite)
 /// implementa cada trait; al añadir un módulo nuevo se añade aquí su repositorio.
 pub trait Repositorios:
-    RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + RepositorioImpresion + 'static
+    RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + RepositorioImpresion + RepositorioVerifactu + 'static
 {
 }
 
 impl<T> Repositorios for T where
-    T: RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + RepositorioImpresion + 'static
+    T: RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + RepositorioImpresion + RepositorioVerifactu + 'static
 {
 }
 
@@ -50,6 +52,7 @@ pub struct Aplicacion {
     pub documentos: ServicioDocumentos,
     pub calculo: ServicioCalculo,
     pub impresion: ServicioImpresion,
+    pub verifactu: ServicioVerifactu,
 }
 
 impl Aplicacion {
@@ -60,6 +63,8 @@ impl Aplicacion {
     /// Como [`Aplicacion::new`] pero con otro reloj (pruebas, simulaciones).
     pub fn con_reloj<R: Repositorios>(repositorios: Arc<R>, reloj: Arc<dyn Reloj>) -> Self {
         let recargos = Arc::new(RecargoVigente);
+        let verifactu =
+            ServicioVerifactu::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone());
         Self {
             empresa: ServicioEmpresa::new(repositorios.clone()),
             clientes: ServicioClientes::new(repositorios.clone()),
@@ -69,8 +74,10 @@ impl Aplicacion {
                 repositorios.clone(),
                 recargos.clone(),
                 reloj,
-            ),
-            impresion: ServicioImpresion::new(repositorios.clone(), repositorios.clone(), repositorios),
+            )
+            .con_registro_fiscal(Arc::new(verifactu.clone())),
+            impresion: ServicioImpresion::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), repositorios),
+            verifactu,
             calculo: ServicioCalculo::new(recargos),
         }
     }

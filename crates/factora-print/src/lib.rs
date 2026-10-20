@@ -28,7 +28,10 @@ impl Maquetador for MaquetadorTypst {
     }
 
     fn documento(&self, plantilla: &str, datos: &DocumentoImprimible) -> Result<Vec<u8>, String> {
-        let json = serde_json::to_value(datos).map_err(|e| e.to_string())?;
+        let mut json = serde_json::to_value(datos).map_err(|e| e.to_string())?;
+        // El QR tributario se dibuja aquí (detalle de presentación) y la plantilla lo coloca.
+        let qr_svg = datos.qr.as_deref().map(qr_svg).transpose()?;
+        json["qr_svg"] = qr_svg.map_or(serde_json::Value::Null, serde_json::Value::String);
         pdf(plantilla, json)
     }
 }
@@ -42,6 +45,12 @@ pub fn pdf(plantilla: &str, datos: serde_json::Value) -> Result<Vec<u8>, String>
     typst_pdf::pdf(&documento, &Default::default()).map_err(|errores| {
         errores.iter().map(|e| e.message.to_string()).collect::<Vec<_>>().join("; ")
     })
+}
+
+/// Código QR en SVG (nivel de corrección M, como pide la AEAT).
+fn qr_svg(texto: &str) -> Result<String, String> {
+    let codigo = qrcode::QrCode::with_error_correction_level(texto, qrcode::EcLevel::M).map_err(|e| e.to_string())?;
+    Ok(codigo.render::<qrcode::render::svg::Color<'_>>().quiet_zone(true).build())
 }
 
 /// Convierte JSON en un valor de Typst.
@@ -73,6 +82,16 @@ mod tests {
         assert!(pdf.starts_with(b"%PDF-"));
         assert!(pdf.len() > 1000);
         let _ = paginas(&pdf);
+    }
+
+    #[test]
+    fn incluye_el_qr_tributario() {
+        let mut datos = DocumentoImprimible::ejemplo(TipoDocumento::Factura);
+        let sin_qr = MaquetadorTypst.documento(PLANTILLA_DOCUMENTO, &datos).unwrap();
+        datos.qr = Some("https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR?nif=12345671F&numserie=2600001".into());
+        let con_qr = MaquetadorTypst.documento(PLANTILLA_DOCUMENTO, &datos).unwrap();
+        assert!(con_qr.len() > sin_qr.len());
+        assert!(qr_svg("x").unwrap().starts_with("<?xml"));
     }
 
     #[test]

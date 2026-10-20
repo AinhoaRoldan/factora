@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::reloj::Reloj;
+use crate::verifactu::{RegistroFiscal, SinRegistro};
 use crate::{RepositorioClientes, RepositorioEmpresa};
 
 const ENTIDAD: &str = "documento";
@@ -64,6 +65,7 @@ pub struct ServicioDocumentos {
     empresa: Arc<dyn RepositorioEmpresa>,
     recargos: Arc<dyn TablaRecargo + Send + Sync>,
     reloj: Arc<dyn Reloj>,
+    registro: Arc<dyn RegistroFiscal>,
 }
 
 impl ServicioDocumentos {
@@ -74,7 +76,12 @@ impl ServicioDocumentos {
         recargos: Arc<dyn TablaRecargo + Send + Sync>,
         reloj: Arc<dyn Reloj>,
     ) -> Self {
-        Self { documentos, clientes, empresa, recargos, reloj }
+        Self { documentos, clientes, empresa, recargos, reloj, registro: Arc::new(SinRegistro) }
+    }
+
+    /// Registro fiscal (Veri*factu) al que se notifican emisiones y anulaciones.
+    pub fn con_registro_fiscal(self, registro: Arc<dyn RegistroFiscal>) -> Self {
+        Self { registro, ..self }
     }
 
     pub fn listar(&self, filtro: &FiltroDocumentos) -> Result<Vec<ResumenDocumento>, ErrorApp> {
@@ -132,6 +139,9 @@ impl ServicioDocumentos {
         }
         let mut doc = self.nuevo_documento(datos, if emitir { Estado::Emitido } else { Estado::Borrador })?;
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        if doc.estado == Estado::Emitido {
+            self.registro.registrar(&doc)?;
+        }
         Ok(doc)
     }
 
@@ -168,6 +178,7 @@ impl ServicioDocumentos {
         doc.estado = Estado::Emitido;
         doc.numero = Some(self.siguiente_numero(doc.datos.tipo, &doc.datos.serie, doc.ejercicio)?);
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        self.registro.registrar(&doc)?;
         Ok(doc)
     }
 
@@ -194,6 +205,7 @@ impl ServicioDocumentos {
         let mut afectados = vec![doc];
         afectados.extend(self.liberar_origenes(&afectados[0])?);
         self.documentos.guardar_documentos(&mut afectados)?;
+        self.registro.registrar(&afectados[0])?;
         Ok(afectados.swap_remove(0))
     }
 
@@ -253,6 +265,7 @@ impl ServicioDocumentos {
         let mut lote = vec![nuevo];
         lote.extend(origenes);
         self.documentos.guardar_documentos(&mut lote)?;
+        self.registro.registrar(&lote[0])?;
         Ok(lote.swap_remove(0))
     }
 
@@ -276,6 +289,7 @@ impl ServicioDocumentos {
         doc.rectifica = Some(original.id);
         doc.motivo = motivo.trim().to_string();
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        self.registro.registrar(&doc)?;
         Ok(doc)
     }
 

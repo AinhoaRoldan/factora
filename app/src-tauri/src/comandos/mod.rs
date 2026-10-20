@@ -4,6 +4,7 @@ pub mod clientes;
 pub mod documentos;
 pub mod empresas;
 pub mod impresion;
+pub mod verifactu;
 
 use factora_app::ErrorApp;
 

@@ -40,5 +40,6 @@ fn completar(d: &mut DocumentoImprimible) {
         factora_app::PlazoImprimible { vencimiento: "15/03/2026".into(), importe: "10,60 €".into(), pagado: false },
     ];
     d.notas = "Gracias por su confianza.".into();
+    d.qr = Some("https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR?nif=12345671F&numserie=2600001&fecha=15-01-2026&importe=24.20".into());
     d.aviso = Some("Rectifica la factura 2600001 de 10/01/2026. Motivo: devolución".into());
 }

@@ -6,8 +6,12 @@ use std::sync::Mutex;
 use factora_core::cliente::{Cliente, DatosCliente};
 use factora_core::documento::{Documento, FiltroDocumentos, ResumenDocumento, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
+use factora_core::verifactu::{RegistroFacturacion, TipoRegistro};
 
-use crate::{ErrorRepositorio, RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa, RepositorioImpresion};
+use crate::{
+    ErrorRepositorio, RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa, RepositorioImpresion,
+    RepositorioVerifactu,
+};
 
 #[derive(Default)]
 pub struct RepositoriosEnMemoria {
@@ -16,6 +20,7 @@ pub struct RepositoriosEnMemoria {
     documentos: Mutex<Vec<Documento>>,
     plantillas: Mutex<Vec<(TipoDocumento, String)>>,
     impresiones: Mutex<Vec<i64>>,
+    registros: Mutex<Vec<RegistroFacturacion>>,
 }
 
 impl RepositorioEmpresa for RepositoriosEnMemoria {
@@ -134,5 +139,33 @@ impl RepositorioImpresion for RepositoriosEnMemoria {
     fn anotar_impresion(&self, documento_id: i64) -> Result<(), ErrorRepositorio> {
         self.impresiones.lock().unwrap().push(documento_id);
         Ok(())
+    }
+}
+
+impl RepositorioVerifactu for RepositoriosEnMemoria {
+    fn ultimo_registro(&self) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
+        Ok(self.registros.lock().unwrap().last().cloned())
+    }
+    fn anadir_registro(&self, registro: &mut RegistroFacturacion) -> Result<(), ErrorRepositorio> {
+        let mut registros = self.registros.lock().unwrap();
+        registro.id = registros.len() as i64 + 1;
+        registros.push(registro.clone());
+        Ok(())
+    }
+    fn registros(
+        &self,
+        desde: Option<chrono::NaiveDate>,
+        hasta: Option<chrono::NaiveDate>,
+    ) -> Result<Vec<RegistroFacturacion>, ErrorRepositorio> {
+        let registros = self.registros.lock().unwrap();
+        Ok(registros
+            .iter()
+            .filter(|r| desde.is_none_or(|d| r.fecha_expedicion >= d) && hasta.is_none_or(|h| r.fecha_expedicion <= h))
+            .cloned()
+            .collect())
+    }
+    fn registro_alta(&self, documento_id: i64) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
+        let registros = self.registros.lock().unwrap();
+        Ok(registros.iter().find(|r| r.documento_id == documento_id && r.tipo == TipoRegistro::Alta).cloned())
     }
 }

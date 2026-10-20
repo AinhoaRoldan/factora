@@ -1,0 +1,129 @@
+use chrono::{DateTime, NaiveDate};
+use factora_app::{ErrorRepositorio, RepositorioVerifactu};
+use factora_core::verifactu::{RegistroFacturacion, TipoFactura, TipoRegistro};
+use rusqlite::{OptionalExtension, Row, named_params};
+
+use crate::documentos::texto_enum;
+use crate::{BaseDatos, conversion, decimal, error};
+
+fn desde_fila(f: &Row<'_>) -> rusqlite::Result<RegistroFacturacion> {
+    let tipo: String = f.get("tipo")?;
+    let tipo_factura: Option<String> = f.get("tipo_factura")?;
+    let fecha: String = f.get("fecha_expedicion")?;
+    let fecha_hora: String = f.get("fecha_hora")?;
+    Ok(RegistroFacturacion {
+        id: f.get("id")?,
+        documento_id: f.get("documento_id")?,
+        tipo: serde_json::from_value(serde_json::Value::String(tipo)).map_err(|e| conversion("tipo", e))?,
+        nif_emisor: f.get("nif_emisor")?,
+        num_serie: f.get("num_serie")?,
+        fecha_expedicion: fecha.parse::<NaiveDate>().map_err(|e| conversion("fecha_expedicion", e))?,
+        tipo_factura: tipo_factura
+            .map(|t| serde_json::from_value::<TipoFactura>(serde_json::Value::String(t)).map_err(|e| conversion("tipo_factura", e)))
+            .transpose()?,
+        cuota_total: decimal(f, "cuota_total")?,
+        importe_total: decimal(f, "importe_total")?,
+        huella_anterior: f.get("huella_anterior")?,
+        huella: f.get("huella")?,
+        fecha_hora: DateTime::parse_from_rfc3339(&fecha_hora).map_err(|e| conversion("fecha_hora", e))?,
+    })
+}
+
+impl RepositorioVerifactu for BaseDatos {
+    fn ultimo_registro(&self) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
+        self.conexion()
+            .query_row("SELECT * FROM registros_facturacion ORDER BY id DESC LIMIT 1", [], desde_fila)
+            .optional()
+            .map_err(error)
+    }
+
+    fn anadir_registro(&self, r: &mut RegistroFacturacion) -> Result<(), ErrorRepositorio> {
+        let conexion = self.conexion();
+        conexion
+            .execute(
+                "INSERT INTO registros_facturacion (documento_id, tipo, nif_emisor, num_serie, fecha_expedicion,
+                    tipo_factura, cuota_total, importe_total, huella_anterior, huella, fecha_hora)
+                 VALUES (:documento_id, :tipo, :nif, :num_serie, :fecha, :tipo_factura, :cuota, :importe,
+                    :huella_anterior, :huella, :fecha_hora)",
+                named_params! {
+                    ":documento_id": r.documento_id, ":tipo": texto_enum(&r.tipo), ":nif": r.nif_emisor,
+                    ":num_serie": r.num_serie, ":fecha": r.fecha_expedicion.to_string(),
+                    ":tipo_factura": r.tipo_factura.map(|t| texto_enum(&t)), ":cuota": r.cuota_total.to_string(),
+                    ":importe": r.importe_total.to_string(), ":huella_anterior": r.huella_anterior,
+                    ":huella": r.huella, ":fecha_hora": r.fecha_hora.to_rfc3339(),
+                },
+            )
+            .map_err(error)?;
+        r.id = conexion.last_insert_rowid();
+        Ok(())
+    }
+
+    fn registros(&self, desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Result<Vec<RegistroFacturacion>, ErrorRepositorio> {
+        let conexion = self.conexion();
+        let mut consulta = conexion
+            .prepare_cached(
+                "SELECT * FROM registros_facturacion
+                 WHERE (?1 IS NULL OR fecha_expedicion >= ?1) AND (?2 IS NULL OR fecha_expedicion <= ?2)
+                 ORDER BY id",
+            )
+            .map_err(error)?;
+        let filas = consulta
+            .query_map([desde.map(|d| d.to_string()), hasta.map(|h| h.to_string())], desde_fila)
+            .map_err(error)?;
+        filas.collect::<Result<_, _>>().map_err(error)
+    }
+
+    fn registro_alta(&self, documento_id: i64) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
+        self.conexion()
+            .query_row(
+                "SELECT * FROM registros_facturacion WHERE documento_id = ?1 AND tipo = ?2 ORDER BY id LIMIT 1",
+                rusqlite::params![documento_id, texto_enum(&TipoRegistro::Alta)],
+                desde_fila,
+            )
+            .optional()
+            .map_err(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rust_decimal::Decimal;
+
+    use super::*;
+
+    fn registro(documento_id: i64, anterior: &str) -> RegistroFacturacion {
+        let mut r = RegistroFacturacion {
+            id: 0,
+            documento_id,
+            tipo: TipoRegistro::Alta,
+            nif_emisor: "12345671F".into(),
+            num_serie: format!("260000{documento_id}"),
+            fecha_expedicion: NaiveDate::from_ymd_opt(2026, 10, 20).unwrap(),
+            tipo_factura: Some(TipoFactura::F1),
+            cuota_total: Decimal::new(2100, 2),
+            importe_total: Decimal::new(12100, 2),
+            huella_anterior: anterior.into(),
+            huella: String::new(),
+            fecha_hora: DateTime::parse_from_rfc3339("2026-10-20T12:00:00+01:00").unwrap(),
+        };
+        r.huella = factora_core::verifactu::huella(&r);
+        r
+    }
+
+    #[test]
+    fn cadena_de_solo_adicion() {
+        let base = BaseDatos::en_memoria().unwrap();
+        let mut r1 = registro(1, "");
+        base.anadir_registro(&mut r1).unwrap();
+        let mut r2 = registro(2, &r1.huella);
+        base.anadir_registro(&mut r2).unwrap();
+        assert_eq!(base.ultimo_registro().unwrap(), Some(r2.clone()));
+        assert_eq!(base.registros(None, None).unwrap(), [r1.clone(), r2]);
+        assert_eq!(base.registro_alta(1).unwrap(), Some(r1));
+        assert!(factora_core::verifactu::verificar(&base.registros(None, None).unwrap()).is_empty());
+
+        let conexion = base.conexion();
+        assert!(conexion.execute("UPDATE registros_facturacion SET importe_total = '1'", []).is_err());
+        assert!(conexion.execute("DELETE FROM registros_facturacion", []).is_err());
+    }
+}
