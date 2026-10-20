@@ -6,11 +6,11 @@ Detalle de cada fase en [PLAN.md](PLAN.md). Marca `[x]` al terminar; `[~]` = en 
 - [x] Descargar demo, manual y ayuda; instalar la demo en Wine (`tools/factucont.sh`)
 - [x] Esquema de tablas DBF (`re/esquema_tablas.txt`) e índice de la ayuda (`re/indice_ayuda.txt`)
 - [x] Identidad visual: paleta e icono (`assets/icon.svg`)
-- [~] 0.1 Especificación funcional por módulo en `docs/spec/` (redactada con palabras propias a partir de la ayuda)
-- [ ] 0.2 Crear en la demo una empresa de prueba con clientes, artículos y una factura; localizar dónde se guardan empresas, ejercicios y líneas de documentos
+- [x] 0.1 Especificación funcional por módulo en `docs/spec/` (redactada con palabras propias a partir de la ayuda)
+- [~] 0.2 Ejecutar el guion de pruebas de la demo (`docs/guion-demo.md`): estructura de datos, series, cálculo de totales, plazos, Veri*factu
 - [ ] 0.3 Volcar el esquema de las tablas generadas (líneas, contadores, ejercicios) y completar el modelo de datos
 - [ ] 0.4 Capturas de las pantallas principales de la demo como referencia de flujos (no de diseño)
-- [ ] 0.5 Revisar la especificación y cerrar el alcance del MVP
+- [ ] 0.5 Verificar la normativa (Veri*factu, diseños de registro AEAT) contra fuentes oficiales y revisar la especificación y cerrar el alcance del MVP
 
 ## Fase 1 — Esqueleto
 - [ ] 1.1 Workspace Rust (`crates/core`, `db`, `fiscal`, `print`, `import`) + app Tauri 2 + Svelte 5 + Tailwind
