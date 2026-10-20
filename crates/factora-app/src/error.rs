@@ -1,4 +1,4 @@
-use factora_core::cliente::ErrorCampo;
+use factora_core::validacion::{ErrorCampo, ErroresValidacion};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -19,6 +19,17 @@ pub enum ErrorApp {
     Duplicado { entidad: &'static str, campo: &'static str, valor: String },
     #[error("{mensaje}")]
     Almacenamiento { mensaje: String },
+    #[error("no hay ninguna empresa abierta")]
+    SinEmpresa,
+    /// Operación no permitida por el estado del documento o una regla de negocio.
+    #[error("{mensaje}")]
+    NoPermitido { mensaje: String },
+}
+
+impl From<ErroresValidacion> for ErrorApp {
+    fn from(e: ErroresValidacion) -> Self {
+        Self::Validacion { errores: e.0 }
+    }
 }
 
 impl From<ErrorRepositorio> for ErrorApp {

@@ -1,47 +1,65 @@
 //! Servidor MCP de Factora por entrada/salida estándar.
 //!
-//! Uso: `factora-mcp [--db RUTA]`. Sin `--db` usa `FACTORA_DB` o, en su defecto, la misma base
-//! de datos que la aplicación de escritorio, de modo que el agente y el usuario ven los mismos datos.
+//! Uso: `factora-mcp [--datos DIR] [--empresa CODIGO]`. `DIR` es el directorio de empresas
+//! (también `FACTORA_DATOS`); por defecto el mismo que usa la aplicación de escritorio, de modo
+//! que el agente y el usuario ven los mismos datos. Si solo hay una empresa se abre sola.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use factora_app::GestorEmpresas;
+use factora_db::AlmacenSqlite;
 use rmcp::ServiceExt;
 
 /// Mismo identificador que la aplicación Tauri (`tauri.conf.json`).
 const IDENTIFICADOR: &str = "es.factora.app";
-const FICHERO: &str = "factora.sqlite";
+
+struct Opciones {
+    datos: Option<PathBuf>,
+    empresa: Option<String>,
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let ruta = ruta_base_datos()?;
-    if let Some(directorio) = ruta.parent() {
-        std::fs::create_dir_all(directorio)?;
-    }
-    eprintln!("factora-mcp: base de datos {}", ruta.display());
+    let opciones = opciones()?;
+    let directorio = opciones
+        .datos
+        .or_else(|| std::env::var_os("FACTORA_DATOS").map(PathBuf::from))
+        .or_else(|| directorio_datos().map(|d| d.join(IDENTIFICADOR).join("empresas")))
+        .ok_or("no se encuentra el directorio de datos del usuario; usa --datos")?;
+    eprintln!("factora-mcp: empresas en {}", directorio.display());
 
-    let app = factora_db::aplicacion(factora_db::BaseDatos::abrir(&ruta)?);
-    let servicio = factora_mcp::ServidorFactora::new(app).serve(rmcp::transport::stdio()).await?;
+    let empresas = GestorEmpresas::new(Arc::new(AlmacenSqlite::new(&directorio)?));
+    let codigo = match opciones.empresa {
+        Some(codigo) => Some(codigo),
+        None => match empresas.listar().map_err(|e| e.to_string())?.as_slice() {
+            [unica] => Some(unica.codigo.clone()),
+            _ => None,
+        },
+    };
+    let abierta = codigo.map(|c| empresas.abrir(&c)).transpose().map_err(|e| e.to_string())?;
+
+    let servicio = factora_mcp::ServidorFactora::new(empresas, abierta).serve(rmcp::transport::stdio()).await?;
     servicio.waiting().await?;
     Ok(())
 }
 
-fn ruta_base_datos() -> Result<PathBuf, String> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.as_slice() {
-        [] => {}
-        [opcion, ruta] if opcion == "--db" => return Ok(PathBuf::from(ruta)),
-        [opcion] if opcion == "-h" || opcion == "--help" => {
-            println!("factora-mcp [--db RUTA]   (también FACTORA_DB)");
-            std::process::exit(0);
+fn opciones() -> Result<Opciones, String> {
+    let mut opciones = Opciones { datos: None, empresa: None };
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        let mut valor = || args.next().ok_or_else(|| format!("falta el valor de {arg}"));
+        match arg.as_str() {
+            "--datos" => opciones.datos = Some(PathBuf::from(valor()?)),
+            "--empresa" => opciones.empresa = Some(valor()?),
+            "-h" | "--help" => {
+                println!("factora-mcp [--datos DIR] [--empresa CODIGO]   (también FACTORA_DATOS)");
+                std::process::exit(0);
+            }
+            otro => return Err(format!("argumento desconocido: {otro}")),
         }
-        _ => return Err(format!("argumentos no válidos: {}", args.join(" "))),
     }
-    if let Some(ruta) = std::env::var_os("FACTORA_DB") {
-        return Ok(PathBuf::from(ruta));
-    }
-    directorio_datos()
-        .map(|d| d.join(IDENTIFICADOR).join(FICHERO))
-        .ok_or_else(|| "no se encuentra el directorio de datos del usuario; usa --db".into())
+    Ok(opciones)
 }
 
 /// Directorio de datos de aplicación, el mismo que usa Tauri para `app_data_dir`.

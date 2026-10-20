@@ -1,6 +1,8 @@
 //! Persistencia de Factora en SQLite: un fichero por empresa.
 
+mod almacen;
 mod clientes;
+mod empresa;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -10,7 +12,10 @@ use factora_app::{Aplicacion, ErrorRepositorio};
 use rusqlite::Connection;
 
 /// Migraciones en orden; `PRAGMA user_version` guarda cuántas se han aplicado.
-const MIGRACIONES: &[&str] = &[include_str!("../migraciones/0001_clientes.sql")];
+const MIGRACIONES: &[&str] = &[
+    include_str!("../migraciones/0001_clientes.sql"),
+    include_str!("../migraciones/0002_empresa.sql"),
+];
 
 /// Conexión compartida a la base de datos de una empresa.
 pub struct BaseDatos {
@@ -45,6 +50,8 @@ impl BaseDatos {
     }
 }
 
+pub use almacen::AlmacenSqlite;
+
 /// Raíz de composición: conecta los casos de uso con los repositorios SQLite.
 pub fn aplicacion(base: BaseDatos) -> Aplicacion {
     Aplicacion::new(Arc::new(base))
@@ -63,6 +70,26 @@ fn migrar(conexion: &mut Connection) -> Result<(), ErrorRepositorio> {
 
 fn error(e: rusqlite::Error) -> ErrorRepositorio {
     ErrorRepositorio(e.to_string())
+}
+
+/// Lee una columna TEXT con un decimal (los importes se guardan como texto para no perder precisión).
+fn decimal(fila: &rusqlite::Row<'_>, columna: &str) -> rusqlite::Result<rust_decimal::Decimal> {
+    let texto: String = fila.get(columna)?;
+    texto.parse().map_err(|e| conversion(columna, e))
+}
+
+/// Lee una columna TEXT con JSON.
+fn json<T: serde::de::DeserializeOwned>(fila: &rusqlite::Row<'_>, columna: &str) -> rusqlite::Result<T> {
+    let texto: String = fila.get(columna)?;
+    serde_json::from_str(&texto).map_err(|e| conversion(columna, e))
+}
+
+fn texto_json<T: serde::Serialize>(valor: &T) -> Result<String, ErrorRepositorio> {
+    serde_json::to_string(valor).map_err(|e| ErrorRepositorio(e.to_string()))
+}
+
+fn conversion(columna: &str, e: impl std::error::Error + Send + Sync + 'static) -> rusqlite::Error {
+    rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, format!("{columna}: {e}").into())
 }
 
 #[cfg(test)]

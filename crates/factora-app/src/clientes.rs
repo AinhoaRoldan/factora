@@ -81,56 +81,16 @@ impl ServicioClientes {
 }
 
 fn validar(datos: DatosCliente) -> Result<DatosCliente, ErrorApp> {
-    datos.validar().map_err(|e| ErrorApp::Validacion { errores: e.0 })
+    Ok(datos.validar()?)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Mutex;
-
     use super::*;
-
-    /// Repositorio en memoria para probar los casos de uso sin base de datos.
-    #[derive(Default)]
-    struct EnMemoria(Mutex<Vec<Cliente>>);
-
-    impl RepositorioClientes for EnMemoria {
-        fn listar(&self, filtro: &str) -> Result<Vec<Cliente>, ErrorRepositorio> {
-            let filtro = filtro.to_lowercase();
-            Ok(self.0.lock().unwrap().iter().filter(|c| c.datos.nombre.to_lowercase().contains(&filtro)).cloned().collect())
-        }
-        fn obtener(&self, id: i64) -> Result<Option<Cliente>, ErrorRepositorio> {
-            Ok(self.0.lock().unwrap().iter().find(|c| c.id == id).cloned())
-        }
-        fn obtener_por_codigo(&self, codigo: &str) -> Result<Option<Cliente>, ErrorRepositorio> {
-            Ok(self.0.lock().unwrap().iter().find(|c| c.datos.codigo == codigo).cloned())
-        }
-        fn codigos(&self) -> Result<Vec<String>, ErrorRepositorio> {
-            Ok(self.0.lock().unwrap().iter().map(|c| c.datos.codigo.clone()).collect())
-        }
-        fn insertar(&self, datos: &DatosCliente) -> Result<Cliente, ErrorRepositorio> {
-            let mut clientes = self.0.lock().unwrap();
-            let cliente = Cliente { id: clientes.len() as i64 + 1, datos: datos.clone() };
-            clientes.push(cliente.clone());
-            Ok(cliente)
-        }
-        fn actualizar(&self, cliente: &Cliente) -> Result<(), ErrorRepositorio> {
-            let mut clientes = self.0.lock().unwrap();
-            if let Some(c) = clientes.iter_mut().find(|c| c.id == cliente.id) {
-                *c = cliente.clone();
-            }
-            Ok(())
-        }
-        fn borrar(&self, id: i64) -> Result<bool, ErrorRepositorio> {
-            let mut clientes = self.0.lock().unwrap();
-            let antes = clientes.len();
-            clientes.retain(|c| c.id != id);
-            Ok(clientes.len() != antes)
-        }
-    }
+    use crate::pruebas::RepositoriosEnMemoria;
 
     fn servicio() -> ServicioClientes {
-        ServicioClientes::new(Arc::new(EnMemoria::default()))
+        ServicioClientes::new(Arc::new(RepositoriosEnMemoria::default()))
     }
 
     fn datos(nombre: &str) -> DatosCliente {

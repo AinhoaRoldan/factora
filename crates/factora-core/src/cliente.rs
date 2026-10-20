@@ -4,9 +4,9 @@
 //! nombre), Factora guarda los datos postales separados y referencia al cliente por su `id`.
 
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
 use crate::nif;
+use crate::validacion::{ErroresValidacion, Validador, es_codigo_postal, recortar};
 
 /// Datos editables de un cliente.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -46,24 +46,10 @@ pub struct Cliente {
     pub datos: DatosCliente,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Error)]
-#[error("{campo}: {mensaje}")]
-pub struct ErrorCampo {
-    pub campo: &'static str,
-    pub mensaje: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Error)]
-#[error("datos de cliente no válidos: {}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
-pub struct ErroresCliente(pub Vec<ErrorCampo>);
-
 impl DatosCliente {
     /// Normaliza y valida los datos; devuelve todos los errores encontrados a la vez.
-    pub fn validar(mut self) -> Result<Self, ErroresCliente> {
-        let mut errores = Vec::new();
-        let mut error = |campo, mensaje: &str| errores.push(ErrorCampo { campo, mensaje: mensaje.into() });
-
-        for campo in [
+    pub fn validar(mut self) -> Result<Self, ErroresValidacion> {
+        recortar(&mut [
             &mut self.codigo,
             &mut self.nombre,
             &mut self.nombre_fiscal,
@@ -74,9 +60,7 @@ impl DatosCliente {
             &mut self.provincia,
             &mut self.telefono,
             &mut self.email,
-        ] {
-            *campo = campo.trim().to_string();
-        }
+        ]);
         self.pais = match self.pais.trim() {
             "" => "ES".into(),
             pais => pais.to_uppercase(),
@@ -85,42 +69,34 @@ impl DatosCliente {
             self.tarifa = 1;
         }
 
-        if self.codigo.is_empty() {
-            error("codigo", "es obligatorio");
-        }
-        if self.nombre.is_empty() {
-            error("nombre", "es obligatorio");
-        }
-        if self.tarifa > 3 {
-            error("tarifa", "debe ser 1, 2 o 3");
-        }
+        let mut v = Validador::default();
+        v.obligatorio(&self.codigo, "codigo");
+        v.obligatorio(&self.nombre, "nombre");
+        v.exigir(self.tarifa <= 3, "tarifa", "debe ser 1, 2 o 3");
         if !self.nif.is_empty() && self.pais == "ES" {
             match nif::validar(&self.nif) {
                 Ok((normalizado, _)) => self.nif = normalizado,
-                Err(e) => error("nif", &e.to_string()),
+                Err(e) => v.error("nif", e.to_string()),
             }
         }
-        if self.pais == "ES" && !self.codigo_postal.is_empty() && !es_codigo_postal(&self.codigo_postal) {
-            error("codigo_postal", "debe tener 5 dígitos");
-        }
-        if !self.email.is_empty() && !self.email.contains('@') {
-            error("email", "no parece una dirección de correo");
-        }
-        if self.recargo_equivalencia && self.exento_iva {
-            error("recargo_equivalencia", "un cliente exento de IVA no puede estar en recargo de equivalencia");
-        }
-
-        if errores.is_empty() { Ok(self) } else { Err(ErroresCliente(errores)) }
+        v.exigir(
+            self.pais != "ES" || self.codigo_postal.is_empty() || es_codigo_postal(&self.codigo_postal),
+            "codigo_postal",
+            "debe tener 5 dígitos",
+        );
+        v.exigir(self.email.is_empty() || self.email.contains('@'), "email", "no parece una dirección de correo");
+        v.exigir(
+            !(self.recargo_equivalencia && self.exento_iva),
+            "recargo_equivalencia",
+            "un cliente exento de IVA no puede estar en recargo de equivalencia",
+        );
+        v.resultado(self)
     }
 
     /// Nombre que figura en las facturas.
     pub fn nombre_facturacion(&self) -> &str {
         if self.nombre_fiscal.is_empty() { &self.nombre } else { &self.nombre_fiscal }
     }
-}
-
-fn es_codigo_postal(cp: &str) -> bool {
-    cp.len() == 5 && cp.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Siguiente código correlativo a partir del mayor existente, conservando la longitud

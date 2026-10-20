@@ -19,3 +19,4 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std"] }
 
 [dev-dependencies]
 rmcp = { version = "3.6", features = ["client"] }
+tempfile = "3"

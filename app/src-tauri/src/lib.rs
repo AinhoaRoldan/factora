@@ -1,45 +1,52 @@
 //! Aplicación de escritorio de Factora.
 //!
-//! Adaptador fino: abre la base de datos, guarda [`Aplicacion`] en el estado de Tauri y expone
-//! los casos de uso como comandos. Ninguna regla de negocio vive aquí.
+//! Adaptador fino: prepara el almacén de empresas, guarda el [`Estado`] en Tauri y expone los
+//! casos de uso como comandos. Ninguna regla de negocio vive aquí.
 
 mod comandos;
+mod estado;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use factora_app::Aplicacion;
+use factora_app::GestorEmpresas;
+use factora_db::AlmacenSqlite;
 use tauri::Manager;
 
-/// Variable de entorno para usar otra base de datos (pruebas, varias empresas…).
-const VARIABLE_BASE: &str = "FACTORA_DB";
-const FICHERO_BASE: &str = "factora.sqlite";
+use crate::comandos::{clientes, empresas};
+use crate::estado::Estado;
+
+/// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
+const VARIABLE_DATOS: &str = "FACTORA_DATOS";
 
 pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
-            let ruta = ruta_base(app.handle())?;
-            let base = factora_db::BaseDatos::abrir(&ruta)
-                .map_err(|e| format!("no se puede abrir la base de datos {}: {e}", ruta.display()))?;
-            app.manage::<Aplicacion>(factora_db::aplicacion(base));
+            let datos = app.path().app_data_dir()?;
+            let directorio = std::env::var_os(VARIABLE_DATOS)
+                .filter(|r| !r.is_empty())
+                .map_or_else(|| datos.join("empresas"), PathBuf::from);
+            let almacen = AlmacenSqlite::new(&directorio)
+                .map_err(|e| format!("no se puede preparar el directorio de empresas {}: {e}", directorio.display()))?;
+            let ultima = directorio.join("ultima-empresa");
+            app.manage(Estado::new(GestorEmpresas::new(Arc::new(almacen)), ultima));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            comandos::listar_clientes,
-            comandos::obtener_cliente,
-            comandos::siguiente_codigo_cliente,
-            comandos::crear_cliente,
-            comandos::actualizar_cliente,
-            comandos::borrar_cliente,
+            empresas::listar_empresas,
+            empresas::siguiente_codigo_empresa,
+            empresas::crear_empresa,
+            empresas::abrir_empresa,
+            empresas::cerrar_empresa,
+            empresas::empresa_actual,
+            empresas::actualizar_empresa,
+            clientes::listar_clientes,
+            clientes::obtener_cliente,
+            clientes::siguiente_codigo_cliente,
+            clientes::crear_cliente,
+            clientes::actualizar_cliente,
+            clientes::borrar_cliente,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");
-}
-
-fn ruta_base(app: &tauri::AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    if let Some(ruta) = std::env::var_os(VARIABLE_BASE).filter(|r| !r.is_empty()) {
-        return Ok(PathBuf::from(ruta));
-    }
-    let directorio = app.path().app_data_dir()?;
-    std::fs::create_dir_all(&directorio)?;
-    Ok(directorio.join(FICHERO_BASE))
 }
