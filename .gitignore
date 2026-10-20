@@ -1,0 +1,12 @@
+# Material propietario de Binarema: solo como referencia local, NUNCA al repo
+/descargas/
+/re/demo_sfx/
+/re/prog2/
+/re/ayuda_html/
+/.tools/
+
+# Rust / Node
+target/
+node_modules/
+dist/
+/re/prog1/
