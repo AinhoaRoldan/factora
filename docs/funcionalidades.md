@@ -18,7 +18,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 9 | Ventas en mostrador (tiques) | 🟡 |
 | 10 | Gastos (facturas recibidas, epígrafes, deducible) | 🟡 |
 | 11 | Pedidos a proveedores (recepción) | 🟡 |
-| 12 | Bienes de inversión (amortización) | ⬜ |
+| 12 | Bienes de inversión (amortización) | ✅ |
 | 13 | Bancos: cuentas, movimientos, saldo, extracto | ⬜ |
 | 14 | Series de documentos | 🟡 |
 | 15 | Formas de pago y plazos, cobros | 🟡 |
@@ -47,16 +47,16 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 ## Contabilidad
 | # | Función | Estado |
 |---|---|---|
-| 29 | Liquidación de IVA (modelo 303) | ⬜ |
-| 30 | Pago fraccionado IRPF (modelo 130) | ⬜ |
-| 31 | Retenciones (modelo 111) | ⬜ |
-| 32 | Retenciones por arrendamientos (modelo 115) | ⬜ |
-| 33 | Libros de facturas emitidas y recibidas | ⬜ |
-| 34 | Libro de bienes de inversión | ⬜ |
-| 35 | Libros para el contable (exportación) | ⬜ |
-| 36 | Reordenar gastos | ⬜ |
-| 37 | Clientes/proveedores que superan cantidad (347) | ⬜ |
-| 38 | Resúmenes anuales (390, 180, 190, 347) | ⬜ |
+| 29 | Liquidación de IVA (modelo 303) | ✅ |
+| 30 | Pago fraccionado IRPF (modelo 130) | ✅ |
+| 31 | Retenciones (modelo 111) | ✅ |
+| 32 | Retenciones por arrendamientos (modelo 115) | ✅ |
+| 33 | Libros de facturas emitidas y recibidas | ✅ |
+| 34 | Libro de bienes de inversión | ✅ |
+| 35 | Libros para el contable (exportación) | ✅ |
+| 36 | Reordenar gastos | ✅ |
+| 37 | Clientes/proveedores que superan cantidad (347) | ✅ |
+| 38 | Resúmenes anuales (390, 180, 190, 347) | 🟡 |
 
 ## Operaciones
 | # | Función | Estado |
@@ -125,5 +125,8 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 |---|---|---|
 | 73 | Registro de facturación encadenado (huella SHA-256) y QR | ⬜ |
 | 74 | Certificados y envío a la AEAT | ➖ |
+
+Fila 38: cálculo, MCP e interfaz hechos; falta el fichero con el diseño de registro de la AEAT (y el PDF de libros
+y modelos, del módulo de impresión).
 
 **Progreso**: se calcula como (✅ + 0,5 × 🟡) / filas no excluidas.

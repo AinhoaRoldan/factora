@@ -20,6 +20,7 @@
     { id: "facturas", nombre: "Facturas", icono: "facturas", disponible: false },
     { id: "gastos", nombre: "Gastos", icono: "gastos", disponible: false },
     { id: "informes", nombre: "Informes", icono: "informes", disponible: false },
+    { id: "contabilidad", nombre: "Contabilidad", icono: "contabilidad", disponible: true },
   ];
 
   const temas: { valor: PreferenciaTema; nombre: string; icono: NombreIcono }[] = [

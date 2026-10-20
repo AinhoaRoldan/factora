@@ -14,6 +14,7 @@ mod impresion;
 mod informes;
 mod proveedores;
 mod verifactu;
+mod fiscal;
 
 use serde::{Deserialize, Serialize};
 

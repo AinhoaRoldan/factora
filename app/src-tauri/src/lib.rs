@@ -14,8 +14,8 @@ use factora_db::AlmacenSqlite;
 use tauri::Manager;
 
 use crate::comandos::{
-    agentes, articulos, catalogos, clientes, correo, documentos, edicion, empresas, impresion, informes, proveedores,
-    verifactu,
+    agentes, articulos, catalogos, clientes, correo, documentos, edicion, empresas, fiscal, impresion, informes,
+    proveedores, verifactu,
 };
 use crate::estado::Estado;
 
@@ -114,6 +114,29 @@ pub fn run() {
             edicion::editar_comisiones,
             edicion::editar_agentes_por_ruta,
             edicion::editar_existencias_a_cero,
+            fiscal::libro_fiscal,
+            fiscal::modelo_303,
+            fiscal::guardar_303,
+            fiscal::modelo_130,
+            fiscal::guardar_130,
+            fiscal::liquidaciones_fiscales,
+            fiscal::borrar_liquidacion,
+            fiscal::modelo_111,
+            fiscal::modelo_115,
+            fiscal::modelo_347,
+            fiscal::terceros_superan,
+            fiscal::modelo_390,
+            fiscal::modelo_180,
+            fiscal::modelo_190,
+            fiscal::reordenar_gastos,
+            fiscal::ruta_exportacion,
+            fiscal::exportar_libro_fiscal,
+            fiscal::listar_bienes,
+            fiscal::crear_bien,
+            fiscal::actualizar_bien,
+            fiscal::borrar_bien,
+            fiscal::cuadro_bien,
+            fiscal::libro_bienes,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

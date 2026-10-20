@@ -14,6 +14,7 @@ pub mod dinero;
 pub mod documento;
 pub mod edicion;
 pub mod empresa;
+pub mod fiscal;
 pub mod iban;
 pub mod impresion;
 pub mod informes;

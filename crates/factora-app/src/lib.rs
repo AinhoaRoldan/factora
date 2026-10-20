@@ -5,6 +5,7 @@
 //! conectan a través de [`Aplicacion`], de modo que la interfaz y el MCP ejecutan exactamente
 //! la misma lógica.
 
+mod bienes;
 mod calculo;
 mod clientes;
 mod correo;
@@ -13,6 +14,7 @@ mod empresa;
 mod error;
 mod impresion;
 mod informes;
+mod fiscal;
 #[cfg(test)]
 mod pruebas;
 mod reloj;
@@ -26,7 +28,9 @@ mod proveedores;
 use std::sync::Arc;
 
 use factora_core::calculo::RecargoVigente;
+use factora_core::fiscal::epigrafes::ClasificadorPorNombre;
 
+pub use bienes::{RepositorioBienes, ServicioBienes};
 pub use calculo::ServicioCalculo;
 pub use clientes::{RepositorioClientes, ServicioClientes};
 pub use correo::{EnviadorCorreo, RepositorioCorreo, ResultadoEnvio, ServicioCorreo};
@@ -38,6 +42,7 @@ pub use impresion::{
     RepositorioImpresion, ServicioImpresion, TerceroImprimible,
 };
 pub use informes::{ServicioInformes, SolicitudInforme};
+pub use fiscal::{Exportacion, FicheroExportado, RepositorioFiscal, ServicioFiscal};
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
 pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
 pub use agentes::{RepositorioAgentes, ServicioAgentes};
@@ -60,6 +65,8 @@ pub trait Repositorios:
     + RepositorioAgentes
     + RepositorioFormasPago
     + RepositorioListas
+    + RepositorioBienes
+    + RepositorioFiscal
     + 'static
 {
 }
@@ -76,6 +83,8 @@ impl<T> Repositorios for T where
         + RepositorioAgentes
         + RepositorioFormasPago
         + RepositorioListas
+        + RepositorioBienes
+        + RepositorioFiscal
         + 'static
 {
 }
@@ -97,6 +106,8 @@ pub struct Aplicacion {
     pub formas_pago: ServicioFormasPago,
     pub listas: ServicioListas,
     pub edicion: ServicioEdicion,
+    pub bienes: ServicioBienes,
+    pub fiscal: ServicioFiscal,
 }
 
 impl Aplicacion {
@@ -111,6 +122,15 @@ impl Aplicacion {
             ServicioVerifactu::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone());
         let impresion =
             ServicioImpresion::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), repositorios.clone());
+        let fiscal = ServicioFiscal::new(
+            repositorios.clone(),
+            repositorios.clone(),
+            repositorios.clone(),
+            repositorios.clone(),
+            Arc::new(ClasificadorPorNombre),
+            reloj.clone(),
+        );
+        let bienes = ServicioBienes::new(repositorios.clone(), repositorios.clone());
         Self {
             empresa: ServicioEmpresa::new(repositorios.clone()),
             clientes: ServicioClientes::new(repositorios.clone())
@@ -142,6 +162,8 @@ impl Aplicacion {
             formas_pago: ServicioFormasPago::new(repositorios.clone()),
             listas: ServicioListas::new(repositorios.clone()),
             edicion: ServicioEdicion::new(repositorios.clone(), repositorios.clone(), repositorios),
+            bienes,
+            fiscal,
         }
     }
 

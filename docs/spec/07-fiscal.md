@@ -607,6 +607,93 @@ salida.
 
 ---
 
+## Reglas fijadas en Factora (implementación)
+
+Código: `crates/factora-core/src/fiscal/` (cálculo puro), `crates/factora-app/src/fiscal.rs` y
+`bienes.rs` (casos de uso), migración `0005_fiscal.sql`, herramientas MCP `fiscal_*`, pantalla
+«Contabilidad». Solo cálculo, libros y CSV: no hay presentación, certificados ni fichero AEAT.
+
+**Cómputo de documentos** (responde a las dudas generales 2 y 5 y a la de doble cómputo de tiques)
+1. Computan facturas y tiques **emitidos** (libro de emitidas) y gastos (recibidas). Borradores y
+   anulados no computan.
+2. Periodo por **fecha de expedición** (`fecha`), como FactuCont. `fecha_operacion` solo se informa
+   en los libros. TODO: devengo por fecha de operación si difiere.
+3. Rectificativas: computan con su signo (bases negativas) en el periodo de **su** fecha.
+4. Un tique **ya facturado** (con destino) no computa; lo hace la factura. Si se anula esa factura,
+   el tique vuelve a computar.
+5. Bases e importes ya vienen netos de descuento y sin IVA (el cálculo de documentos los guarda así).
+
+**Modelo 303** (trimestral; también se puede ver el año)
+- Devengado por tipo de IVA (bases al 0 % aparte, informativas); recargo de equivalencia por tipo
+  de recargo; casilla «computar tiques» (por defecto sí).
+- Deducible: cuota de IVA (no el recargo) de los gastos **deducibles**. Gastos vinculados a un bien
+  de inversión → línea de bienes de inversión; bienes sin gasto vinculado → su cuota
+  (`valor × IVA %`) en el periodo de su **fecha de adquisición**. Así no hay doble deducción.
+- Resultado = devengado − deducible − cuotas a compensar aplicadas (como mucho hasta dejarlo a 0).
+  Resultado negativo → «a compensar» en el periodo siguiente; en el **4T**, con «solicitar
+  devolución», se aplica todo lo pendiente y se devuelve.
+- Cuotas a compensar de periodos anteriores = las **guardadas** del trimestre anterior (también
+  del 4T del año anterior, como la memoria de FactuCont) o, si no se guardó y es del mismo
+  ejercicio, las recalculadas. Se pueden teclear a mano (`cuotas_a_compensar`).
+- Empresa en recargo de equivalencia: se calcula pero se avisa de que no presenta 303.
+- Casillas citadas en la interfaz (contrastadas con el modelo vigente): 27 total devengado,
+  28-29 deducible en operaciones interiores corrientes, 30-31 en bienes de inversión, 45 total a
+  deducir, 46 resultado del régimen general. **TODO**: las casillas de cada tipo de devengo, del
+  recargo y de compensaciones (78/87/110…) cambian entre ejercicios; se muestran con nombres
+  descriptivos hasta versionar el diseño de registro.
+
+**Modelo 130** (solo trimestral; acumulado desde el 1 de enero)
+- 01 ingresos = bases de facturas (+ tiques, opcional); 02 gastos = bases de gastos deducibles
+  (sin los vinculados a bienes) + amortizaciones del 1 de enero al fin del trimestre; 03 = 01 − 02;
+  04 = 20 % de 03 si es positivo; 05 = pagos de trimestres anteriores (resultados **positivos**
+  guardados o, si no, recalculados); 06 = retenciones de las facturas emitidas; 07 = 04 − 05 − 06.
+- Empresa en recargo de equivalencia: el IVA y el recargo soportados son gasto.
+- Aviso si el NIF de la empresa no es de persona física. Sin minoraciones (13-16): TODO.
+
+**Modelos 111 y 115 / 190 y 180**
+- Gastos con retención ≠ 0 del periodo, deducibles o no. Clasificación por **nombre del epígrafe**
+  (trait `ClasificadorEpigrafes`, sustituible por un atributo explícito): alquiler/arrendamiento
+  (y equivalentes cooficiales) → 115/180; nómina/sueldo/salario → 111/190 trabajo (clave A);
+  resto → 111/190 actividades económicas (clave G).
+- Percepciones = base imponible del gasto; perceptores = NIF distintos (o nombre si no hay NIF).
+- 180/190: detalle por perceptor del año y retenciones de cada trimestre para cuadrar.
+
+**Modelo 347 y «superan cantidad»**
+- Agrupación por NIF (o nombre) y lado: clientes clave B (facturas), proveedores clave A (gastos).
+  Importe = total con IVA y recargo, sin restar retención; rectificativas restan. Desglose por
+  trimestre natural.
+- Fuera siempre: tiques y gastos de epígrafes de nóminas y Seguridad Social. En el 347 además las
+  operaciones con retención. Umbral 3.005,06 € estrictamente superado; en «superan cantidad»
+  el umbral y el periodo los elige el usuario.
+
+**Modelo 390**: el 303 aplicado al año entero (compensaciones del 4T anterior guardado) y el
+resultado de cada trimestre (guardado o recalculado). Volumen de operaciones = bases devengadas.
+
+**Bienes de inversión** (resuelve las dudas de 05 §3)
+- % anual entre 1 y 100, o años de vida útil (% = 100 / años, 4 decimales).
+- Prorrata **por días**: devengo diario `valor × % / días del año`, desde el inicio de uso hasta la
+  baja (incluidos). Año completo = cuota anual exacta; cada cuota redondeada y limitada a lo
+  pendiente; el último año completa el valor.
+- Variación patrimonial = importe de venta − (valor − amortización acumulada hasta la baja); no
+  genera documentos.
+- Un gasto solo puede originar un bien; al vincularlo se copian proveedor y nº de factura.
+
+**Liquidaciones guardadas**: tabla `liquidaciones` (modelo, ejercicio, periodo, resultado,
+a_compensar, fecha); guardar sustituye; borrar = «dejar de compensar».
+
+**Reordenar gastos**: por ejercicio y serie, ordena por (fecha, número actual, alta) y numera desde
+el número inicial (por defecto 1), en una transacción. No toca `referencia_externa` ni otros tipos.
+Al ser el ejercicio el año de la fecha no hay «solapamiento». Opción de simular.
+
+**CSV** (separador `;`, coma decimal, fechas DD/MM/AAAA, BOM UTF-8, CRLF)
+- Libro registro: una fila por documento y tipo de IVA; retención y total solo en la primera fila.
+- Libro para el contable: una fila por documento, columnas dinámicas por % de IVA (base y cuota),
+  % de recargo y % de retención, y fila TOTAL.
+- Libro de bienes de inversión del ejercicio.
+- TODO: formato unificado de la Orden HAC/773/2019 y ficheros con diseño de registro AEAT.
+
+---
+
 ## Notas de normativa vigente (2026) a revisar
 
 - **Veri\*factu** (RD 1007/2023 — Reglamento de requisitos de los sistemas informáticos de

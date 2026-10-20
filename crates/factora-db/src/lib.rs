@@ -11,6 +11,7 @@ mod empresa;
 mod impresion;
 mod proveedores;
 mod verifactu;
+mod fiscal;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -33,6 +34,7 @@ const MIGRACIONES: &[(&str, &str)] = &[
     migracion!("0002_empresa"),
     migracion!("0003_documentos"),
     migracion!("0004_maestros"),
+    migracion!("0005_fiscal"),
     migracion!("0008_impresion"),
     migracion!("0009_verifactu"),
     migracion!("0010_correo"),

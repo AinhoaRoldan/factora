@@ -5,9 +5,10 @@
   import PantallaProveedores from "./lib/proveedores/PantallaProveedores.svelte";
   import PantallaAgentes from "./lib/agentes/PantallaAgentes.svelte";
   import PantallaListas from "./lib/listas/PantallaListas.svelte";
+  import PantallaContabilidad from "./lib/contabilidad/PantallaContabilidad.svelte";
 
   // Navegación por el fragmento de la URL (#clientes, #articulos…), que usa la barra lateral.
-  const PANTALLAS = ["clientes", "articulos", "proveedores", "agentes", "listas"];
+  const PANTALLAS = ["clientes", "articulos", "proveedores", "agentes", "listas", "contabilidad"];
 
   function leerRuta() {
     const ruta = location.hash.slice(1);
@@ -31,6 +32,8 @@
         <PantallaAgentes />
       {:else if ruta === "listas"}
         <PantallaListas />
+      {:else if ruta === "contabilidad"}
+        <PantallaContabilidad />
       {:else}
         <PantallaClientes />
       {/if}

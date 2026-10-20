@@ -12,6 +12,7 @@ pub mod impresion;
 pub mod informes;
 pub mod proveedores;
 pub mod verifactu;
+pub mod fiscal;
 
 use factora_app::ErrorApp;
 
