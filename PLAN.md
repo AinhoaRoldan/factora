@@ -12,6 +12,13 @@ Programa de facturación y gestión para pymes y autónomos (España), multiplat
   el importador (interoperabilidad, art. 100 LPI / Directiva 2009/24/CE art. 6).
 - **Nada propietario en git.** `descargas/` y `re/demo_sfx/`, `re/prog2/`, `re/ayuda_html/`
   están en `.gitignore`.
+- **Diseño SOLID.** Cada crate con una responsabilidad (cálculo, persistencia, fiscal,
+  impresión, importación); la lógica depende de *traits* (repositorios, reloj, firma,
+  cliente AEAT), no de implementaciones concretas, para poder sustituirlas en tests.
+  La interfaz (Tauri) y el MCP son adaptadores finos sobre los mismos casos de uso.
+- **Controlable por MCP.** Un servidor MCP (`factora-mcp`) expone los casos de uso de la
+  aplicación (empresas, maestros, documentos, cálculo, listados, Veri*factu en modo pruebas)
+  para que un agente pueda manejar y probar Factora de punta a punta sin la interfaz gráfica.
 - **Cumplimiento desde el diseño:** Veri\*factu (FactuCont ya lo tiene, es requisito
   mínimo), factura rectificativa en vez de editar facturas emitidas, numeración por series.
 
@@ -21,7 +28,8 @@ Programa de facturación y gestión para pymes y autónomos (España), multiplat
 |---|---|
 | App de escritorio | Tauri 2 |
 | Interfaz | Svelte 5 + TypeScript + Tailwind, TanStack Table para rejillas |
-| Lógica | Rust (workspace: `core`, `db`, `fiscal`, `print`, `import`, `app`) |
+| Lógica | Rust (workspace: `core`, `db`, `fiscal`, `print`, `import`, `app`, `mcp`) |
+| Control por agentes | Servidor MCP (`rmcp`) sobre los mismos casos de uso que la UI |
 | Base de datos | SQLite (`sqlx`, migraciones) — un fichero por empresa |
 | Dinero | `rust_decimal` (nunca `f64`) |
 | Impresión/PDF | Typst embebido, plantillas editables |
