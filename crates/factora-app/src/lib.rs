@@ -11,6 +11,7 @@ mod documentos;
 mod empresa;
 mod error;
 mod impresion;
+mod informes;
 #[cfg(test)]
 mod pruebas;
 mod reloj;
@@ -29,6 +30,7 @@ pub use impresion::{
     DocumentoImprimible, EmpresaImprimible, GrupoImprimible, LineaImprimible, Maquetador, PlazoImprimible,
     RepositorioImpresion, ServicioImpresion, TerceroImprimible,
 };
+pub use informes::{ServicioInformes, SolicitudInforme};
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
 pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
 
@@ -53,6 +55,7 @@ pub struct Aplicacion {
     pub calculo: ServicioCalculo,
     pub impresion: ServicioImpresion,
     pub verifactu: ServicioVerifactu,
+    pub informes: ServicioInformes,
 }
 
 impl Aplicacion {
@@ -76,7 +79,13 @@ impl Aplicacion {
                 reloj,
             )
             .con_registro_fiscal(Arc::new(verifactu.clone())),
-            impresion: ServicioImpresion::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), repositorios),
+            impresion: ServicioImpresion::new(
+                repositorios.clone(),
+                repositorios.clone(),
+                repositorios.clone(),
+                repositorios.clone(),
+            ),
+            informes: ServicioInformes::new(repositorios),
             verifactu,
             calculo: ServicioCalculo::new(recargos),
         }

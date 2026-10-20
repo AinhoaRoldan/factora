@@ -12,6 +12,7 @@ pub mod documento;
 pub mod empresa;
 pub mod iban;
 pub mod impresion;
+pub mod informes;
 pub mod nif;
 pub mod plazos;
 pub mod validacion;

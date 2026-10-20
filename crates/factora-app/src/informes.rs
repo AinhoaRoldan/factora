@@ -1,0 +1,244 @@
+//! Listados y estadísticas (menús Listados y Estadística de FactuCont) como tablas genéricas.
+
+use std::sync::Arc;
+
+use chrono::NaiveDate;
+use factora_core::documento::{FiltroDocumentos, Lado, TipoDocumento};
+use factora_core::informes::{self, CosteMedioCompras, Informe};
+use serde::{Deserialize, Serialize};
+
+use crate::RepositorioDocumentos;
+use crate::error::ErrorApp;
+
+/// Informe pedido y sus parámetros. Las fechas acotan la fecha del documento (o el vencimiento
+/// en cobros y pagos).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "informe", rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum SolicitudInforme {
+    /// Listado de documentos de un tipo.
+    Documentos {
+        tipo: TipoDocumento,
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+        #[serde(default)]
+        serie: Option<String>,
+        #[serde(default)]
+        tercero_id: Option<i64>,
+    },
+    VentasFormaPago {
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+    },
+    /// Plazos de cobro de ventas. `pagados`: solo pagados (`true`) o pendientes (`false`).
+    Cobros {
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+        #[serde(default)]
+        pagados: Option<bool>,
+    },
+    /// Plazos de pago de gastos.
+    Pagos {
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+        #[serde(default)]
+        pagados: Option<bool>,
+    },
+    ConsumoArticulos {
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+    },
+    ConsumoClientes {
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+    },
+    ConsumidoresArticulo {
+        codigo: String,
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+    },
+    Beneficio {
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+    },
+    LiquidacionAgentes {
+        #[serde(default)]
+        desde: Option<NaiveDate>,
+        #[serde(default)]
+        hasta: Option<NaiveDate>,
+    },
+}
+
+#[derive(Clone)]
+pub struct ServicioInformes {
+    documentos: Arc<dyn RepositorioDocumentos>,
+}
+
+impl ServicioInformes {
+    pub fn new(documentos: Arc<dyn RepositorioDocumentos>) -> Self {
+        Self { documentos }
+    }
+
+    pub fn generar(&self, solicitud: &SolicitudInforme) -> Result<Informe, ErrorApp> {
+        use SolicitudInforme as S;
+        let periodo = |desde: &Option<NaiveDate>, hasta: &Option<NaiveDate>| FiltroDocumentos { desde: *desde, hasta: *hasta, ..Default::default() };
+        Ok(match solicitud {
+            S::Documentos { tipo, desde, hasta, serie, tercero_id } => {
+                let filtro = FiltroDocumentos { tipo: Some(*tipo), serie: serie.clone(), tercero_id: *tercero_id, ..periodo(desde, hasta) };
+                let mut docs = self.documentos.documentos(&filtro)?;
+                docs.sort_by_key(|d| (d.datos.fecha, d.datos.serie.clone(), d.numero));
+                informes::listado_documentos(&titulo_documentos(*tipo), &docs, *desde, *hasta)
+            }
+            S::VentasFormaPago { desde, hasta } => {
+                let docs = self.documentos.documentos(&periodo(desde, hasta))?;
+                informes::informe_ventas_forma_pago(&informes::ventas_por_forma_pago(&docs), *desde, *hasta)
+            }
+            S::Cobros { desde, hasta, pagados } | S::Pagos { desde, hasta, pagados } => {
+                let (lado, titulo) = if matches!(solicitud, S::Cobros { .. }) { (Lado::Venta, "Cobros") } else { (Lado::Compra, "Pagos") };
+                let titulo = match pagados {
+                    Some(true) => format!("{titulo} realizados"),
+                    Some(false) => format!("{titulo} pendientes"),
+                    None => format!("{titulo} (todos los plazos)"),
+                };
+                let docs = self.documentos.documentos(&FiltroDocumentos::default())?;
+                informes::informe_plazos(&informes::plazos(&docs, lado, *desde, *hasta, *pagados), &titulo, *desde, *hasta)
+            }
+            S::ConsumoArticulos { desde, hasta } => {
+                let docs = self.documentos.documentos(&periodo(desde, hasta))?;
+                informes::informe_consumo("Consumo de artículos", ("Código", "Descripción"), &informes::consumo_articulos(&docs), *desde, *hasta)
+            }
+            S::ConsumoClientes { desde, hasta } => {
+                let docs = self.documentos.documentos(&periodo(desde, hasta))?;
+                let mut informe = informes::informe_consumo("Consumo de clientes", ("NIF", "Cliente"), &informes::consumo_clientes(&docs), *desde, *hasta);
+                informe.columnas[2].titulo = "Documentos".into();
+                informe
+            }
+            S::ConsumidoresArticulo { codigo, desde, hasta } => {
+                let docs = self.documentos.documentos(&periodo(desde, hasta))?;
+                let titulo = format!("Consumidores del artículo {codigo}");
+                informes::informe_consumo(&titulo, ("NIF", "Cliente"), &informes::consumidores_articulo(&docs, codigo), *desde, *hasta)
+            }
+            S::Beneficio { desde, hasta } => {
+                let docs = self.documentos.documentos(&periodo(desde, hasta))?;
+                let compras = self.documentos.documentos(&FiltroDocumentos::de(TipoDocumento::Gasto))?;
+                informes::informe_beneficio(&informes::beneficio(&docs, &CosteMedioCompras::de(&compras)), *desde, *hasta)
+            }
+            S::LiquidacionAgentes { desde, hasta } => {
+                let docs = self.documentos.documentos(&periodo(desde, hasta))?;
+                informe_agentes(&informes::liquidacion_agentes(&docs), *desde, *hasta)
+            }
+        })
+    }
+}
+
+fn titulo_documentos(tipo: TipoDocumento) -> String {
+    match tipo {
+        TipoDocumento::Presupuesto => "Listado de presupuestos",
+        TipoDocumento::Albaran => "Listado de albaranes",
+        TipoDocumento::Factura => "Listado de facturas",
+        TipoDocumento::Tique => "Listado de ventas en mostrador",
+        TipoDocumento::Gasto => "Listado de gastos",
+        TipoDocumento::PedidoProveedor => "Listado de pedidos a proveedores",
+    }
+    .into()
+}
+
+fn informe_agentes(filas: &[informes::LiquidacionAgente], desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Informe {
+    use factora_core::dinero::euros;
+    let mut informe = informes::informe_consumo(
+        "Liquidación de agentes",
+        ("Agente", ""),
+        &filas
+            .iter()
+            .map(|f| informes::Consumo {
+                clave: format!("Agente {}", f.agente_id),
+                descripcion: String::new(),
+                unidades: f.documentos.into(),
+                importe: f.comision,
+            })
+            .collect::<Vec<_>>(),
+        desde,
+        hasta,
+    );
+    informe.columnas[1].titulo = "Base".into();
+    informe.columnas[2].titulo = "Documentos".into();
+    informe.columnas[3].titulo = "Comisión".into();
+    for (fila, f) in informe.filas.iter_mut().zip(filas) {
+        fila[1] = euros(f.base);
+    }
+    informe
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+    use factora_core::cliente::DatosCliente;
+    use factora_core::documento::{DatosDocumento, Linea, Tercero};
+    use factora_core::empresa::DatosEmpresa;
+    use rust_decimal_macros::dec;
+
+    use super::*;
+    use crate::pruebas::RepositoriosEnMemoria;
+    use crate::{Aplicacion, RelojFijo, RepositorioEmpresa};
+
+    fn app() -> Aplicacion {
+        let repos = Arc::new(RepositoriosEnMemoria::default());
+        repos.guardar_empresa(&DatosEmpresa { codigo: "00001".into(), nombre: "ACME".into(), nif: "12345671F".into(), ejercicio: 2026, ..Default::default() }).unwrap();
+        let app = Aplicacion::con_reloj(repos, Arc::new(RelojFijo(NaiveDate::from_ymd_opt(2026, 10, 20).unwrap())));
+        app.clientes.crear(DatosCliente { nombre: "Ana".into(), nif: "75546719E".into(), ..Default::default() }).unwrap();
+        for (tipo, cantidad, precio) in [(TipoDocumento::Factura, dec!(2), dec!(10)), (TipoDocumento::Factura, dec!(1), dec!(10)), (TipoDocumento::Albaran, dec!(5), dec!(10))] {
+            let mut d = DatosDocumento::nuevo(tipo, NaiveDate::from_ymd_opt(2026, 3, 1).unwrap());
+            d.tercero = Tercero { id: Some(1), ..Default::default() };
+            d.lineas = vec![Linea { codigo: "A".into(), descripcion: "Tornillo".into(), cantidad, precio, iva: dec!(21), ..Default::default() }];
+            app.documentos.crear(d, true).unwrap();
+        }
+        app
+    }
+
+    #[test]
+    fn genera_cada_informe() {
+        let app = app();
+        let marzo = (NaiveDate::from_ymd_opt(2026, 3, 1), NaiveDate::from_ymd_opt(2026, 3, 31));
+        let facturas = app
+            .informes
+            .generar(&SolicitudInforme::Documentos { tipo: TipoDocumento::Factura, desde: marzo.0, hasta: marzo.1, serie: None, tercero_id: None })
+            .unwrap();
+        assert_eq!(facturas.filas.len(), 2);
+        assert_eq!(facturas.totales.as_ref().unwrap()[4], "30,00 €");
+
+        let consumo = app.informes.generar(&SolicitudInforme::ConsumoArticulos { desde: None, hasta: None }).unwrap();
+        assert_eq!(consumo.filas, [vec!["A".to_string(), "Tornillo".into(), "3".into(), "30,00 €".into()]], "el albarán no es venta");
+
+        let cobros = app.informes.generar(&SolicitudInforme::Cobros { desde: None, hasta: None, pagados: Some(false) }).unwrap();
+        assert_eq!(cobros.filas.len(), 3, "dos facturas y un albarán sin facturar");
+        assert_eq!(cobros.titulo, "Cobros pendientes");
+
+        for solicitud in [
+            SolicitudInforme::VentasFormaPago { desde: None, hasta: None },
+            SolicitudInforme::ConsumoClientes { desde: None, hasta: None },
+            SolicitudInforme::ConsumidoresArticulo { codigo: "A".into(), desde: None, hasta: None },
+            SolicitudInforme::Beneficio { desde: None, hasta: None },
+            SolicitudInforme::LiquidacionAgentes { desde: None, hasta: None },
+            SolicitudInforme::Pagos { desde: None, hasta: None, pagados: None },
+        ] {
+            let informe = app.informes.generar(&solicitud).unwrap();
+            assert!(informe.totales.as_ref().is_none_or(|t| t.len() == informe.columnas.len()), "{}", informe.titulo);
+        }
+    }
+}

@@ -5,11 +5,13 @@
 
 use factora_app::{DocumentoImprimible, Maquetador};
 use factora_core::documento::TipoDocumento;
+use factora_core::informes::Informe;
 use typst::foundations::{Array, Dict, Value};
 use typst_layout::PagedDocument;
 use typst_as_lib::TypstEngine;
 
 const PLANTILLA_DOCUMENTO: &str = include_str!("../plantillas/documento.typ");
+const PLANTILLA_LISTADO: &str = include_str!("../plantillas/listado.typ");
 
 const FUENTES: [&[u8]; 4] = [
     include_bytes!("../fuentes/Inter-Regular.ttf"),
@@ -33,6 +35,12 @@ impl Maquetador for MaquetadorTypst {
         let qr_svg = datos.qr.as_deref().map(qr_svg).transpose()?;
         json["qr_svg"] = qr_svg.map_or(serde_json::Value::Null, serde_json::Value::String);
         pdf(plantilla, json)
+    }
+
+    fn informe(&self, empresa: &str, informe: &Informe) -> Result<Vec<u8>, String> {
+        let mut json = serde_json::to_value(informe).map_err(|e| e.to_string())?;
+        json["empresa"] = empresa.into();
+        pdf(PLANTILLA_LISTADO, json)
     }
 }
 
@@ -92,6 +100,21 @@ mod tests {
         let con_qr = MaquetadorTypst.documento(PLANTILLA_DOCUMENTO, &datos).unwrap();
         assert!(con_qr.len() > sin_qr.len());
         assert!(qr_svg("x").unwrap().starts_with("<?xml"));
+    }
+
+    #[test]
+    fn listado_generico_en_pdf() {
+        use factora_core::informes::Columna;
+        let columna = |t: &str, numerica| Columna { titulo: t.into(), numerica };
+        let informe = Informe {
+            titulo: "Consumo de artículos".into(),
+            subtitulo: "Todas las fechas".into(),
+            columnas: vec![columna("Código", false), columna("Descripción", false), columna("Importe", true)],
+            filas: (0..80).map(|i| vec![format!("A{i}"), "Tornillo".into(), "1,00 €".into()]).collect(),
+            totales: Some(vec!["Total".into(), String::new(), "80,00 €".into()]),
+        };
+        let pdf = MaquetadorTypst.informe("ACME", &informe).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
     }
 
     #[test]

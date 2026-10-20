@@ -8,6 +8,7 @@ use factora_core::documento::{Documento, Estado, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 use factora_core::iban;
 use factora_core::impresion::{self, Ejemplar};
+use factora_core::informes::Informe;
 use serde::Serialize;
 
 use crate::error::{ErrorApp, ErrorRepositorio};
@@ -19,6 +20,8 @@ pub trait Maquetador: Send + Sync {
     fn plantilla_por_defecto(&self, tipo: TipoDocumento) -> &'static str;
     /// Genera el PDF. `plantilla` es el código fuente de la plantilla a usar.
     fn documento(&self, plantilla: &str, datos: &DocumentoImprimible) -> Result<Vec<u8>, String>;
+    /// PDF de un listado o estadística (tabla genérica) con la cabecera de la empresa.
+    fn informe(&self, empresa: &str, informe: &Informe) -> Result<Vec<u8>, String>;
 }
 
 /// Puerto: plantillas personalizadas y contador de impresiones.
@@ -38,6 +41,9 @@ impl Maquetador for SinMaquetador {
         ""
     }
     fn documento(&self, _: &str, _: &DocumentoImprimible) -> Result<Vec<u8>, String> {
+        Err("la impresión no está disponible en este programa".into())
+    }
+    fn informe(&self, _: &str, _: &Informe) -> Result<Vec<u8>, String> {
         Err("la impresión no está disponible en este programa".into())
     }
 }
@@ -307,6 +313,12 @@ impl ServicioImpresion {
         Ok(self.repositorio.borrar_plantilla(tipo)?)
     }
 
+    /// PDF de un listado o estadística.
+    pub fn informe_pdf(&self, informe: &Informe) -> Result<Vec<u8>, ErrorApp> {
+        let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
+        self.maquetador.informe(empresa.nombre_facturacion(), informe).map_err(error_impresion)
+    }
+
     fn documento(&self, id: i64) -> Result<Documento, ErrorApp> {
         self.documentos.obtener_documento(id)?.ok_or(ErrorApp::NoEncontrado { entidad: "documento", id })
     }
@@ -465,6 +477,9 @@ mod tests {
                 return Err("error de sintaxis".into());
             }
             Ok(format!("{plantilla}:{}", datos.ejemplares.join(",")).into_bytes())
+        }
+        fn informe(&self, empresa: &str, informe: &Informe) -> Result<Vec<u8>, String> {
+            Ok(format!("{empresa}:{}", informe.titulo).into_bytes())
         }
     }
 
