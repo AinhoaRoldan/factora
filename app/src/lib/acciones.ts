@@ -23,8 +23,23 @@ export function atraparFoco(nodo: HTMLElement) {
       primero.focus();
     }
   }
+  // Si el foco se ha perdido (p. ej. el botón pulsado se ha deshabilitado y el foco ha caído en
+  // <body>), el tabulador vuelve al diálogo en lugar de ir a la barra lateral.
+  function recuperar(e: KeyboardEvent) {
+    if (e.key !== "Tab" || (document.activeElement !== document.body && document.activeElement !== null)) return;
+    const lista = enfocables(nodo);
+    if (lista.length === 0) return;
+    e.preventDefault();
+    (e.shiftKey ? lista[lista.length - 1] : lista[0]).focus();
+  }
   nodo.addEventListener("keydown", teclado);
-  return { destroy: () => nodo.removeEventListener("keydown", teclado) };
+  window.addEventListener("keydown", recuperar);
+  return {
+    destroy: () => {
+      nodo.removeEventListener("keydown", teclado);
+      window.removeEventListener("keydown", recuperar);
+    },
+  };
 }
 
 /** Indica si el elemento recibe texto (así las teclas de edición no disparan atajos). */

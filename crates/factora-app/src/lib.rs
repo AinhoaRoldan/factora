@@ -17,6 +17,11 @@ mod informes;
 mod pruebas;
 mod reloj;
 mod verifactu;
+mod agentes;
+mod articulos;
+mod catalogos;
+mod edicion;
+mod proveedores;
 
 use std::sync::Arc;
 
@@ -35,6 +40,11 @@ pub use impresion::{
 pub use informes::{ServicioInformes, SolicitudInforme};
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
 pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
+pub use agentes::{RepositorioAgentes, ServicioAgentes};
+pub use articulos::{RepositorioArticulos, ServicioArticulos};
+pub use catalogos::{RepositorioFormasPago, RepositorioListas, ServicioFormasPago, ServicioListas};
+pub use edicion::{ResultadoEdicion, ServicioEdicion};
+pub use proveedores::{RepositorioProveedores, ServicioProveedores};
 
 /// Todos los puertos de persistencia de una empresa. Un adaptador (p. ej. la base SQLite)
 /// implementa cada trait; al añadir un módulo nuevo se añade aquí su repositorio.
@@ -45,18 +55,28 @@ pub trait Repositorios:
     + RepositorioImpresion
     + RepositorioVerifactu
     + RepositorioCorreo
+    + RepositorioArticulos
+    + RepositorioProveedores
+    + RepositorioAgentes
+    + RepositorioFormasPago
+    + RepositorioListas
     + 'static
 {
 }
 
 impl<T> Repositorios for T where
     T: RepositorioEmpresa
-    + RepositorioClientes
-    + RepositorioDocumentos
-    + RepositorioImpresion
-    + RepositorioVerifactu
-    + RepositorioCorreo
-    + 'static
+        + RepositorioClientes
+        + RepositorioDocumentos
+        + RepositorioImpresion
+        + RepositorioVerifactu
+        + RepositorioCorreo
+        + RepositorioArticulos
+        + RepositorioProveedores
+        + RepositorioAgentes
+        + RepositorioFormasPago
+        + RepositorioListas
+        + 'static
 {
 }
 
@@ -71,6 +91,12 @@ pub struct Aplicacion {
     pub verifactu: ServicioVerifactu,
     pub informes: ServicioInformes,
     pub correo: ServicioCorreo,
+    pub articulos: ServicioArticulos,
+    pub proveedores: ServicioProveedores,
+    pub agentes: ServicioAgentes,
+    pub formas_pago: ServicioFormasPago,
+    pub listas: ServicioListas,
+    pub edicion: ServicioEdicion,
 }
 
 impl Aplicacion {
@@ -87,7 +113,8 @@ impl Aplicacion {
             ServicioImpresion::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), repositorios.clone());
         Self {
             empresa: ServicioEmpresa::new(repositorios.clone()),
-            clientes: ServicioClientes::new(repositorios.clone()),
+            clientes: ServicioClientes::new(repositorios.clone())
+                .con_agentes(repositorios.clone()),
             documentos: ServicioDocumentos::new(
                 repositorios.clone(),
                 repositorios.clone(),
@@ -95,6 +122,7 @@ impl Aplicacion {
                 recargos.clone(),
                 reloj.clone(),
             )
+            .con_maestros(repositorios.clone(), repositorios.clone())
             .con_registro_fiscal(Arc::new(verifactu.clone())),
             impresion: impresion.clone(),
             correo: ServicioCorreo::new(
@@ -105,9 +133,15 @@ impl Aplicacion {
                 impresion,
                 reloj.clone(),
             ),
-            informes: ServicioInformes::new(repositorios),
+            informes: ServicioInformes::new(repositorios.clone()),
             verifactu,
             calculo: ServicioCalculo::new(recargos),
+            articulos: ServicioArticulos::new(repositorios.clone(), repositorios.clone(), repositorios.clone()),
+            proveedores: ServicioProveedores::new(repositorios.clone()),
+            agentes: ServicioAgentes::new(repositorios.clone()),
+            formas_pago: ServicioFormasPago::new(repositorios.clone()),
+            listas: ServicioListas::new(repositorios.clone()),
+            edicion: ServicioEdicion::new(repositorios.clone(), repositorios.clone(), repositorios),
         }
     }
 

@@ -25,6 +25,216 @@ pub struct RepositoriosEnMemoria {
     correo: Mutex<Option<ConfiguracionCorreo>>,
     plantillas_correo: Mutex<Vec<(TipoDocumento, PlantillaCorreo)>>,
     mensajes: Mutex<Vec<Mensaje>>,
+    maestros: maestros::MaestrosEnMemoria,
+}
+
+/// Repositorios en memoria de artículos, proveedores, agentes, formas de pago y listas.
+mod maestros {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+
+    use factora_core::agente::{Agente, DatosAgente};
+    use factora_core::articulo::{Articulo, DatosArticulo};
+    use factora_core::listas::{FormaPagoGuardada, Lista};
+    use factora_core::plazos::FormaPago;
+    use factora_core::proveedor::{DatosProveedor, Proveedor};
+    use rust_decimal::Decimal;
+
+    use super::RepositoriosEnMemoria;
+    use crate::{
+        ErrorRepositorio, RepositorioAgentes, RepositorioArticulos, RepositorioFormasPago, RepositorioListas,
+        RepositorioProveedores,
+    };
+
+    #[derive(Default)]
+    pub struct MaestrosEnMemoria {
+        articulos: Mutex<Vec<(i64, DatosArticulo)>>,
+        proveedores: Mutex<Vec<Proveedor>>,
+        agentes: Mutex<Vec<Agente>>,
+        formas_pago: Mutex<Vec<FormaPagoGuardada>>,
+        listas: Mutex<HashMap<Lista, Vec<String>>>,
+    }
+
+    fn siguiente_id(ids: impl Iterator<Item = i64>) -> i64 {
+        ids.max().unwrap_or(0) + 1
+    }
+
+    fn contiene(campos: &[&str], filtro: &str) -> bool {
+        let filtro = filtro.to_lowercase();
+        campos.iter().any(|c| c.to_lowercase().contains(&filtro))
+    }
+
+    impl RepositoriosEnMemoria {
+        fn articulo(&self, id: i64, datos: DatosArticulo) -> Articulo {
+            let movimientos: Decimal = self
+                .documentos
+                .lock()
+                .unwrap()
+                .iter()
+                .flat_map(|d| d.movimientos_stock())
+                .filter(|(a, _)| *a == id)
+                .map(|(_, cantidad)| cantidad)
+                .sum();
+            Articulo { id, existencias: datos.existencias_iniciales + movimientos, datos }
+        }
+    }
+
+    impl RepositorioArticulos for RepositoriosEnMemoria {
+        fn listar_articulos(&self, texto: &str) -> Result<Vec<Articulo>, ErrorRepositorio> {
+            let mut lista: Vec<_> = self
+                .maestros
+                .articulos
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|(_, d)| contiene(&[&d.codigo, &d.descripcion, &d.referencia_proveedor, &d.codigo_barras], texto))
+                .cloned()
+                .collect();
+            lista.sort_by(|a, b| a.1.codigo.cmp(&b.1.codigo));
+            Ok(lista.into_iter().map(|(id, d)| self.articulo(id, d)).collect())
+        }
+        fn obtener_articulo(&self, id: i64) -> Result<Option<Articulo>, ErrorRepositorio> {
+            let datos = self.maestros.articulos.lock().unwrap().iter().find(|(i, _)| *i == id).map(|(_, d)| d.clone());
+            Ok(datos.map(|d| self.articulo(id, d)))
+        }
+        fn obtener_articulo_por_codigo(&self, codigo: &str) -> Result<Option<Articulo>, ErrorRepositorio> {
+            let encontrado = self.maestros.articulos.lock().unwrap().iter().find(|(_, d)| d.codigo == codigo).cloned();
+            Ok(encontrado.map(|(id, d)| self.articulo(id, d)))
+        }
+        fn insertar_articulo(&self, datos: &DatosArticulo) -> Result<Articulo, ErrorRepositorio> {
+            let id = {
+                let mut articulos = self.maestros.articulos.lock().unwrap();
+                let id = siguiente_id(articulos.iter().map(|(i, _)| *i));
+                articulos.push((id, datos.clone()));
+                id
+            };
+            Ok(self.articulo(id, datos.clone()))
+        }
+        fn actualizar_articulos(&self, lote: &[Articulo]) -> Result<(), ErrorRepositorio> {
+            let mut articulos = self.maestros.articulos.lock().unwrap();
+            for a in lote {
+                if let Some((_, d)) = articulos.iter_mut().find(|(i, _)| *i == a.id) {
+                    *d = a.datos.clone();
+                }
+            }
+            Ok(())
+        }
+        fn borrar_articulo(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+            let mut articulos = self.maestros.articulos.lock().unwrap();
+            let antes = articulos.len();
+            articulos.retain(|(i, _)| *i != id);
+            Ok(articulos.len() != antes)
+        }
+    }
+
+    impl RepositorioProveedores for RepositoriosEnMemoria {
+        fn listar_proveedores(&self, filtro: &str) -> Result<Vec<Proveedor>, ErrorRepositorio> {
+            let proveedores = self.maestros.proveedores.lock().unwrap();
+            Ok(proveedores.iter().filter(|p| contiene(&[&p.datos.codigo, &p.datos.nombre, &p.datos.nif], filtro)).cloned().collect())
+        }
+        fn obtener_proveedor(&self, id: i64) -> Result<Option<Proveedor>, ErrorRepositorio> {
+            Ok(self.maestros.proveedores.lock().unwrap().iter().find(|p| p.id == id).cloned())
+        }
+        fn obtener_proveedor_por_codigo(&self, codigo: &str) -> Result<Option<Proveedor>, ErrorRepositorio> {
+            Ok(self.maestros.proveedores.lock().unwrap().iter().find(|p| p.datos.codigo == codigo).cloned())
+        }
+        fn codigos_proveedores(&self) -> Result<Vec<String>, ErrorRepositorio> {
+            Ok(self.maestros.proveedores.lock().unwrap().iter().map(|p| p.datos.codigo.clone()).collect())
+        }
+        fn insertar_proveedor(&self, datos: &DatosProveedor) -> Result<Proveedor, ErrorRepositorio> {
+            let mut proveedores = self.maestros.proveedores.lock().unwrap();
+            let p = Proveedor { id: siguiente_id(proveedores.iter().map(|p| p.id)), datos: datos.clone() };
+            proveedores.push(p.clone());
+            Ok(p)
+        }
+        fn actualizar_proveedor(&self, proveedor: &Proveedor) -> Result<(), ErrorRepositorio> {
+            if let Some(p) = self.maestros.proveedores.lock().unwrap().iter_mut().find(|p| p.id == proveedor.id) {
+                *p = proveedor.clone();
+            }
+            Ok(())
+        }
+        fn borrar_proveedor(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+            let mut proveedores = self.maestros.proveedores.lock().unwrap();
+            let antes = proveedores.len();
+            proveedores.retain(|p| p.id != id);
+            Ok(proveedores.len() != antes)
+        }
+    }
+
+    impl RepositorioAgentes for RepositoriosEnMemoria {
+        fn listar_agentes(&self, filtro: &str) -> Result<Vec<Agente>, ErrorRepositorio> {
+            let agentes = self.maestros.agentes.lock().unwrap();
+            Ok(agentes.iter().filter(|a| contiene(&[&a.datos.codigo, &a.datos.nombre], filtro)).cloned().collect())
+        }
+        fn obtener_agente(&self, id: i64) -> Result<Option<Agente>, ErrorRepositorio> {
+            Ok(self.maestros.agentes.lock().unwrap().iter().find(|a| a.id == id).cloned())
+        }
+        fn obtener_agente_por_codigo(&self, codigo: &str) -> Result<Option<Agente>, ErrorRepositorio> {
+            Ok(self.maestros.agentes.lock().unwrap().iter().find(|a| a.datos.codigo == codigo).cloned())
+        }
+        fn codigos_agentes(&self) -> Result<Vec<String>, ErrorRepositorio> {
+            Ok(self.maestros.agentes.lock().unwrap().iter().map(|a| a.datos.codigo.clone()).collect())
+        }
+        fn insertar_agente(&self, datos: &DatosAgente) -> Result<Agente, ErrorRepositorio> {
+            let mut agentes = self.maestros.agentes.lock().unwrap();
+            let a = Agente { id: siguiente_id(agentes.iter().map(|a| a.id)), datos: datos.clone() };
+            agentes.push(a.clone());
+            Ok(a)
+        }
+        fn actualizar_agente(&self, agente: &Agente) -> Result<(), ErrorRepositorio> {
+            if let Some(a) = self.maestros.agentes.lock().unwrap().iter_mut().find(|a| a.id == agente.id) {
+                *a = agente.clone();
+            }
+            Ok(())
+        }
+        fn borrar_agente(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+            let mut agentes = self.maestros.agentes.lock().unwrap();
+            let antes = agentes.len();
+            agentes.retain(|a| a.id != id);
+            Ok(agentes.len() != antes)
+        }
+    }
+
+    impl RepositorioFormasPago for RepositoriosEnMemoria {
+        fn listar_formas_pago(&self) -> Result<Vec<FormaPagoGuardada>, ErrorRepositorio> {
+            Ok(self.maestros.formas_pago.lock().unwrap().clone())
+        }
+        fn obtener_forma_pago(&self, id: i64) -> Result<Option<FormaPagoGuardada>, ErrorRepositorio> {
+            Ok(self.maestros.formas_pago.lock().unwrap().iter().find(|f| f.id == id).cloned())
+        }
+        fn obtener_forma_pago_por_nombre(&self, nombre: &str) -> Result<Option<FormaPagoGuardada>, ErrorRepositorio> {
+            let formas = self.maestros.formas_pago.lock().unwrap();
+            Ok(formas.iter().find(|f| f.forma.nombre.to_lowercase() == nombre.to_lowercase()).cloned())
+        }
+        fn insertar_forma_pago(&self, forma: &FormaPago) -> Result<FormaPagoGuardada, ErrorRepositorio> {
+            let mut formas = self.maestros.formas_pago.lock().unwrap();
+            let f = FormaPagoGuardada { id: siguiente_id(formas.iter().map(|f| f.id)), forma: forma.clone() };
+            formas.push(f.clone());
+            Ok(f)
+        }
+        fn actualizar_forma_pago(&self, forma: &FormaPagoGuardada) -> Result<(), ErrorRepositorio> {
+            if let Some(f) = self.maestros.formas_pago.lock().unwrap().iter_mut().find(|f| f.id == forma.id) {
+                *f = forma.clone();
+            }
+            Ok(())
+        }
+        fn borrar_forma_pago(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+            let mut formas = self.maestros.formas_pago.lock().unwrap();
+            let antes = formas.len();
+            formas.retain(|f| f.id != id);
+            Ok(formas.len() != antes)
+        }
+    }
+
+    impl RepositorioListas for RepositoriosEnMemoria {
+        fn obtener_lista(&self, lista: Lista) -> Result<Vec<String>, ErrorRepositorio> {
+            Ok(self.maestros.listas.lock().unwrap().get(&lista).cloned().unwrap_or_default())
+        }
+        fn guardar_lista(&self, lista: Lista, valores: &[String]) -> Result<(), ErrorRepositorio> {
+            self.maestros.listas.lock().unwrap().insert(lista, valores.to_vec());
+            Ok(())
+        }
+    }
 }
 
 impl RepositorioEmpresa for RepositoriosEnMemoria {

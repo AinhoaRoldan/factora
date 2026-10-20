@@ -1,13 +1,18 @@
 //! Herramientas MCP por módulo. Cada fichero define un `#[tool_router(router = r_<módulo>)]`
 //! que se suma en [`crate::ServidorFactora::new`].
 
+mod agentes;
+mod articulos;
 mod calculo;
+mod catalogos;
 mod clientes;
 mod correo;
 mod documentos;
+mod edicion;
 mod empresas;
 mod impresion;
 mod informes;
+mod proveedores;
 mod verifactu;
 
 use serde::{Deserialize, Serialize};

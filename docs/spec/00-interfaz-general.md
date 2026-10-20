@@ -480,6 +480,17 @@ Ver §2, regla 9.
 1. Solo habilitado con alguna ventana de fichero abierta; su título incluye el nombre del fichero activo y contiene las mismas opciones que su menú contextual.
 2. Accesible por teclado: Alt+E, E.
 
+**Resolución en Factora** (`factora-core/src/edicion.rs`, `factora-app/src/edicion.rs`)
+- Precios: por porcentaje **o importe fijo**; filtros por familia, proveedor y rango de códigos; el
+  precio nuevo se redondea a los decimales del precio actual (mín. 2, máx. 5); si cambia la compra,
+  las tarifas con margen la siguen; si cambia una tarifa con margen, se recalcula su margen. Simular
+  no guarda; aplicar guarda todo en una transacción y falla entera si algún precio quedaría negativo.
+- Rutas: se comparan sin distinguir mayúsculas ni espacios sobrantes. Cada agente tiene además sus
+  rutas, y el diálogo propone el agente de la ruta elegida.
+- Existencias a cero: no hay tabla de movimientos, así que se ajustan las **existencias iniciales**
+  de cada artículo para que la existencia actual sea 0; los documentos posteriores vuelven a
+  moverla. Admite los mismos filtros que las demás operaciones (sin filtros, todos los artículos).
+
 **Mejoras para Factora (menú Editar)**
 - Todas las operaciones masivas con vista previa de diferencias, transacción única y registro en un log de auditoría con opción de deshacer.
 - Filtros más ricos (varias familias, rango de códigos) y modificación por importe fijo o redondeo a precios psicológicos (x,99).

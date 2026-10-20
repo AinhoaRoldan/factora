@@ -1,11 +1,15 @@
 //! Persistencia de Factora en SQLite: un fichero por empresa.
 
+mod agentes;
 mod almacen;
+mod articulos;
+mod catalogos;
 mod clientes;
 mod correo;
 mod documentos;
 mod empresa;
 mod impresion;
+mod proveedores;
 mod verifactu;
 
 use std::path::Path;
@@ -15,14 +19,23 @@ use std::time::Duration;
 use factora_app::{Aplicacion, ErrorRepositorio};
 use rusqlite::Connection;
 
-/// Migraciones en orden; `PRAGMA user_version` guarda cuántas se han aplicado.
-const MIGRACIONES: &[&str] = &[
-    include_str!("../migraciones/0001_clientes.sql"),
-    include_str!("../migraciones/0002_empresa.sql"),
-    include_str!("../migraciones/0003_documentos.sql"),
-    include_str!("../migraciones/0008_impresion.sql"),
-    include_str!("../migraciones/0009_verifactu.sql"),
-    include_str!("../migraciones/0010_correo.sql"),
+macro_rules! migracion {
+    ($nombre:literal) => {
+        ($nombre, include_str!(concat!("../migraciones/", $nombre, ".sql")))
+    };
+}
+
+/// Migraciones del esquema. Se registran por nombre en la tabla `_migraciones` y se aplican las
+/// que falten en orden de nombre, así que el orden de esta lista (y el de las fusiones de ramas)
+/// no importa. Nunca se edita una migración ya publicada: se añade otra.
+const MIGRACIONES: &[(&str, &str)] = &[
+    migracion!("0001_clientes"),
+    migracion!("0002_empresa"),
+    migracion!("0003_documentos"),
+    migracion!("0004_maestros"),
+    migracion!("0008_impresion"),
+    migracion!("0009_verifactu"),
+    migracion!("0010_correo"),
 ];
 
 /// Conexión compartida a la base de datos de una empresa.
@@ -66,11 +79,25 @@ pub fn aplicacion(base: BaseDatos) -> Aplicacion {
 }
 
 fn migrar(conexion: &mut Connection) -> Result<(), ErrorRepositorio> {
-    let aplicadas: u32 = conexion.pragma_query_value(None, "user_version", |f| f.get(0)).map_err(error)?;
-    for (version, sql) in (1u32..).zip(MIGRACIONES).skip(aplicadas as usize) {
+    conexion
+        .execute_batch(
+            "CREATE TABLE IF NOT EXISTS _migraciones (
+                 nombre   TEXT PRIMARY KEY,
+                 aplicada TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+             )",
+        )
+        .map_err(error)?;
+    let aplicadas: std::collections::HashSet<String> = {
+        let mut consulta = conexion.prepare("SELECT nombre FROM _migraciones").map_err(error)?;
+        let filas = consulta.query_map([], |f| f.get(0)).map_err(error)?;
+        filas.collect::<Result<_, _>>().map_err(error)?
+    };
+    let mut pendientes: Vec<_> = MIGRACIONES.iter().filter(|(nombre, _)| !aplicadas.contains(*nombre)).collect();
+    pendientes.sort();
+    for (nombre, sql) in pendientes {
         let tx = conexion.transaction().map_err(error)?;
-        tx.execute_batch(sql).map_err(error)?;
-        tx.pragma_update(None, "user_version", version).map_err(error)?;
+        tx.execute_batch(sql).map_err(|e| ErrorRepositorio(format!("migración {nombre}: {e}")))?;
+        tx.execute("INSERT INTO _migraciones (nombre) VALUES (?1)", [nombre]).map_err(error)?;
         tx.commit().map_err(error)?;
     }
     Ok(())
@@ -94,6 +121,11 @@ fn json<T: serde::de::DeserializeOwned>(fila: &rusqlite::Row<'_>, columna: &str)
 
 fn texto_json<T: serde::Serialize>(valor: &T) -> Result<String, ErrorRepositorio> {
     serde_json::to_string(valor).map_err(|e| ErrorRepositorio(e.to_string()))
+}
+
+/// Patrón LIKE «contiene» con los comodines del texto escapados (se usa con `ESCAPE '\'`).
+fn patron_like(texto: &str) -> String {
+    format!("%{}%", texto.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))
 }
 
 fn conversion(columna: &str, e: impl std::error::Error + Send + Sync + 'static) -> rusqlite::Error {
@@ -123,7 +155,20 @@ mod tests {
         let base = BaseDatos::en_memoria().unwrap();
         let mut conexion = base.conexion();
         migrar(&mut conexion).unwrap();
-        let version: u32 = conexion.pragma_query_value(None, "user_version", |f| f.get(0)).unwrap();
-        assert_eq!(version as usize, MIGRACIONES.len());
+        let aplicadas: i64 = conexion.query_row("SELECT COUNT(*) FROM _migraciones", [], |f| f.get(0)).unwrap();
+        assert_eq!(aplicadas as usize, MIGRACIONES.len());
+    }
+
+    #[test]
+    fn todas_las_migraciones_estan_registradas() {
+        let directorio = concat!(env!("CARGO_MANIFEST_DIR"), "/migraciones");
+        let mut ficheros: Vec<String> = std::fs::read_dir(directorio)
+            .unwrap()
+            .filter_map(|e| e.unwrap().file_name().to_str()?.strip_suffix(".sql").map(str::to_string))
+            .collect();
+        ficheros.sort();
+        let mut registradas: Vec<String> = MIGRACIONES.iter().map(|(n, _)| n.to_string()).collect();
+        registradas.sort();
+        assert_eq!(registradas, ficheros);
     }
 }

@@ -32,6 +32,10 @@ app/src               Interfaz Svelte 5: solo presenta; nunca valida ni calcula 
   casillas nativas, `<input type=date>`…): usar/crear componentes en `app/src/lib/componentes`
   (`Selector`, `Casilla`, `Campo`…). Texto no seleccionable salvo en campos. Atajos de FactuCont.
   Sin dependencias de red (fuentes, iconos, CDN).
+- Ficheros (maestros): `componentes/Fichero.svelte` (lista, búsqueda, Ins/Intro/Supr, confirmación,
+  barra de atajos) + editor sobre `PanelEditor.svelte`; importes y porcentajes con
+  `CampoDecimal.svelte` (formato «1.234,56»); diálogos con `Dialogo.svelte`, menús con `MenuAcciones.svelte`;
+  errores por campo con `lib/formulario.ts`.
 
 ## Receta: añadir un módulo (p. ej. «artículos»)
 

@@ -19,6 +19,7 @@ factora-core.workspace = true
 factora-correo.workspace = true
 factora-db.workspace = true
 factora-print.workspace = true
+rust_decimal.workspace = true
 serde.workspace = true
 tauri = { version = "2.12", features = [] }
 tauri-plugin-opener = "2"

@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, Row, named_params};
 use crate::{BaseDatos, error};
 
 const COLUMNAS: &str = "id, codigo, nombre, nombre_fiscal, nif, pais, direccion, codigo_postal, poblacion, \
-    provincia, telefono, email, tarifa, recargo_equivalencia, retiene, exento_iva, notas";
+    provincia, telefono, email, tarifa, recargo_equivalencia, retiene, exento_iva, notas, agente_id, comision, ruta";
 
 fn desde_fila(fila: &Row<'_>) -> rusqlite::Result<Cliente> {
     Ok(Cliente {
@@ -27,6 +27,9 @@ fn desde_fila(fila: &Row<'_>) -> rusqlite::Result<Cliente> {
             retiene: fila.get("retiene")?,
             exento_iva: fila.get("exento_iva")?,
             notas: fila.get("notas")?,
+            agente_id: fila.get("agente_id")?,
+            comision: crate::decimal(fila, "comision")?,
+            ruta: fila.get("ruta")?,
         },
     })
 }
@@ -73,17 +76,20 @@ impl RepositorioClientes for BaseDatos {
         conexion
             .execute(
                 "INSERT INTO clientes (codigo, nombre, nombre_fiscal, nif, pais, direccion, codigo_postal,
-                    poblacion, provincia, telefono, email, tarifa, recargo_equivalencia, retiene, exento_iva, notas)
+                    poblacion, provincia, telefono, email, tarifa, recargo_equivalencia, retiene, exento_iva, notas,
+                    agente_id, comision, ruta)
                  VALUES (:codigo, :nombre, :nombre_fiscal, :nif, :pais, :direccion, :codigo_postal,
-                    :poblacion, :provincia, :telefono, :email, :tarifa, :recargo, :retiene, :exento, :notas)",
-                parametros(d).as_slice(),
+                    :poblacion, :provincia, :telefono, :email, :tarifa, :recargo, :retiene, :exento, :notas,
+                    :agente_id, :comision, :ruta)",
+                parametros(d, &d.comision.to_string()).as_slice(),
             )
             .map_err(error)?;
         Ok(Cliente { id: conexion.last_insert_rowid(), datos: d.clone() })
     }
 
     fn actualizar(&self, cliente: &Cliente) -> Result<(), ErrorRepositorio> {
-        let mut params = parametros(&cliente.datos);
+        let comision = cliente.datos.comision.to_string();
+        let mut params = parametros(&cliente.datos, &comision);
         params.push((":id", &cliente.id));
         self.conexion()
             .execute(
@@ -91,7 +97,7 @@ impl RepositorioClientes for BaseDatos {
                     nif = :nif, pais = :pais, direccion = :direccion, codigo_postal = :codigo_postal,
                     poblacion = :poblacion, provincia = :provincia, telefono = :telefono, email = :email,
                     tarifa = :tarifa, recargo_equivalencia = :recargo, retiene = :retiene,
-                    exento_iva = :exento, notas = :notas
+                    exento_iva = :exento, notas = :notas, agente_id = :agente_id, comision = :comision, ruta = :ruta
                  WHERE id = :id",
                 params.as_slice(),
             )
@@ -107,8 +113,12 @@ impl RepositorioClientes for BaseDatos {
     }
 }
 
-fn parametros(d: &DatosCliente) -> Vec<(&'static str, &dyn rusqlite::ToSql)> {
+/// `comision` va aparte porque el decimal se guarda como texto.
+fn parametros<'a>(d: &'a DatosCliente, comision: &'a dyn rusqlite::ToSql) -> Vec<(&'static str, &'a dyn rusqlite::ToSql)> {
     vec![
+        (":agente_id", &d.agente_id),
+        (":comision", comision),
+        (":ruta", &d.ruta),
         (":codigo", &d.codigo),
         (":nombre", &d.nombre),
         (":nombre_fiscal", &d.nombre_fiscal),

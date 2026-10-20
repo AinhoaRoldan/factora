@@ -11,8 +11,10 @@
 
   const modulos: Modulo[] = [
     { id: "clientes", nombre: "Clientes", icono: "clientes", disponible: true },
-    { id: "articulos", nombre: "Artículos", icono: "articulos", disponible: false },
-    { id: "proveedores", nombre: "Proveedores", icono: "proveedores", disponible: false },
+    { id: "articulos", nombre: "Artículos", icono: "articulos", disponible: true },
+    { id: "proveedores", nombre: "Proveedores", icono: "proveedores", disponible: true },
+    { id: "agentes", nombre: "Agentes", icono: "agentes", disponible: true },
+    { id: "listas", nombre: "Listas", icono: "listas", disponible: true },
     { id: "presupuestos", nombre: "Presupuestos", icono: "presupuestos", disponible: false },
     { id: "albaranes", nombre: "Albaranes", icono: "albaranes", disponible: false },
     { id: "facturas", nombre: "Facturas", icono: "facturas", disponible: false },
