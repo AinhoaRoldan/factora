@@ -62,8 +62,12 @@ describe("tutoriales", () => {
       it("solo escribe en campos de texto", () => {
         for (const paso of definicion.pasos.filter((p) => p.escribir)) {
           const id = paso.elemento?.match(/data-campo="([^"]+)"/)?.[1];
-          expect(id, `${paso.titulo}: escribir necesita un campo`).toBeTruthy();
-          expect(new RegExp(`<(input|textarea)[^>]*id="${id}"`).test(fuente), `${paso.titulo}: ${id} no es un campo de texto`).toBe(true);
+          if (id) {
+            const control = new RegExp(`<(input|textarea|CampoDecimal)[^>]*\\sid="${id}"`);
+            expect(control.test(fuente), `${paso.titulo}: ${id} no es un campo de texto`).toBe(true);
+          } else {
+            expect(paso.elemento, `${paso.titulo}: escribir necesita un campo`).toMatch(/\b(input|textarea)$/);
+          }
         }
       });
     });

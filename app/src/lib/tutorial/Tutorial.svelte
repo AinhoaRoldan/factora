@@ -165,6 +165,8 @@
       await pulsar();
     }
     campo.focus();
+    // Algunos campos (importes) reescriben su texto al recibir el foco: se espera a que lo hagan.
+    await esperar(40);
     campo.value = "";
     campo.dispatchEvent(new Event("input", { bubbles: true }));
     for (const letra of texto) {
@@ -174,6 +176,8 @@
       await esperar(duracion(38));
     }
     campo.dispatchEvent(new Event("change", { bubbles: true }));
+    // Al salir del campo se confirma el valor (los importes recalculan lo que dependa de ellos).
+    campo.blur();
     setTimeout(() => (cursorVisible = false), 500);
   }
 

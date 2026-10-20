@@ -10,7 +10,9 @@
   import DialogoComisiones from "../edicion/DialogoComisiones.svelte";
   import DialogoExistenciasCero from "../edicion/DialogoExistenciasCero.svelte";
   import DialogoPrecios from "../edicion/DialogoPrecios.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
   import EditorArticulo from "./EditorArticulo.svelte";
+  import { tutorialArticulos } from "./tutorial";
 
   const COLUMNAS = [
     { etiqueta: "Código", ancho: "w-28" },
@@ -21,6 +23,8 @@
     { etiqueta: "IVA", ancho: "w-20", derecha: true },
     { etiqueta: "Existencias", ancho: "w-28", derecha: true },
   ];
+
+  usarTutorial(tutorialArticulos);
 
   let fichero = $state<ReturnType<typeof Fichero<Articulo>>>();
   let menu = $state<ReturnType<typeof MenuAcciones>>();

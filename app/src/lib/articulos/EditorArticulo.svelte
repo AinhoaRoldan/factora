@@ -14,6 +14,8 @@
   import type { ConfiguracionVariantes } from "../tipos";
   import PestanaLotes from "./PestanaLotes.svelte";
   import PestanaVariantes from "./PestanaVariantes.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEditorArticulo } from "./tutorial";
 
   /** `id` nulo = alta de un artículo nuevo. */
   let {
@@ -21,6 +23,8 @@
     onguardado,
     oncerrar,
   }: { id: number | null; onguardado: (articulo: Articulo) => void; oncerrar: () => void } = $props();
+
+  usarTutorial(tutorialEditorArticulo);
 
   let datos = $state<DatosArticulo>(datosArticuloVacios());
   let existencias = $state<string | null>(null);
@@ -145,7 +149,7 @@
   {oncerrar}
 >
   {#if id !== null && pestanas.length > 1}
-    <div class="mb-4">
+    <div class="mb-4" data-tutorial="articulo-pestanas">
       <Segmentado etiqueta="Pestaña del artículo" opciones={pestanas} bind:valor={pestana} />
     </div>
   {/if}
@@ -212,7 +216,7 @@
       </div>
     </div>
 
-    <table class="tarifas mt-4 w-full text-[13px]" aria-describedby="articulo-tarifas-mensaje">
+    <table class="tarifas mt-4 w-full text-[13px]" aria-describedby="articulo-tarifas-mensaje" data-tutorial="articulo-tarifas">
       <thead>
         <tr>
           <th scope="col" class="w-24"></th>

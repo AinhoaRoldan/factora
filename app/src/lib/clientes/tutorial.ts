@@ -1,23 +1,16 @@
 // Tutorial de Clientes (F1). La lista explica cada botón, abre un cliente nuevo de ejemplo y
 // recorre todos los campos escribiendo datos de muestra; al final cancela, así que no se guarda nada.
 
-import { campo, esperarElemento, marca, type DefinicionTutorial, type Paso } from "../tutorial/tutorial.svelte";
-
-const EDITOR = '[role="dialog"][aria-labelledby="editor-titulo"]';
-
-const editorAbierto = () => document.querySelector(EDITOR) !== null;
-
-async function abrirNuevo() {
-  if (editorAbierto()) return;
-  document.querySelector<HTMLButtonElement>(marca("nuevo"))?.click();
-  await esperarElemento(EDITOR);
-}
-
-async function cerrarEditor() {
-  document.querySelector<HTMLButtonElement>(`${EDITOR} footer button[type="button"]`)?.click();
-  // El panel tarda un instante en salir; los pasos de la lista no deben verlo.
-  for (let i = 0; i < 20 && editorAbierto(); i++) await new Promise((r) => setTimeout(r, 25));
-}
+import {
+  abrirEditorNuevo as abrirNuevo,
+  campo,
+  cerrarEditor,
+  EDITOR,
+  editorAbierto,
+  marca,
+  type DefinicionTutorial,
+  type Paso,
+} from "../tutorial/tutorial.svelte";
 
 /** Pasos del formulario. Los datos de ejemplo solo se escriben desde el tutorial completo. */
 const PASOS_EDITOR: Paso[] = [

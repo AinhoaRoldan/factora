@@ -83,3 +83,23 @@ function esVisible(elemento: HTMLElement) {
   const caja = elemento.getBoundingClientRect();
   return caja.width > 0 && caja.height > 0;
 }
+
+// --- Fichas que se abren en el panel lateral (PanelEditor) ---
+
+/** Selector del panel de edición abierto. */
+export const EDITOR = '[role="dialog"][aria-labelledby="editor-titulo"]';
+
+export const editorAbierto = () => document.querySelector(EDITOR) !== null;
+
+/** Abre una ficha nueva pulsando el botón «Nuevo» del fichero, si no hay ya una abierta. */
+export async function abrirEditorNuevo() {
+  if (editorAbierto()) return;
+  document.querySelector<HTMLButtonElement>(marca("nuevo"))?.click();
+  await esperarElemento(EDITOR);
+}
+
+/** Cierra la ficha abierta con su botón Cancelar (sin guardar) y espera a que salga. */
+export async function cerrarEditor() {
+  document.querySelector<HTMLButtonElement>(`${EDITOR} footer button[type="button"]`)?.click();
+  for (let i = 0; i < 20 && editorAbierto(); i++) await esperar(25);
+}
