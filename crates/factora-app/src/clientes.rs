@@ -24,11 +24,28 @@ pub trait RepositorioClientes: Send + Sync {
 #[derive(Clone)]
 pub struct ServicioClientes {
     repositorio: Arc<dyn RepositorioClientes>,
+    /// Para comprobar que el agente asignado existe (opcional en pruebas unitarias).
+    agentes: Option<Arc<dyn crate::RepositorioAgentes>>,
 }
 
 impl ServicioClientes {
     pub fn new(repositorio: Arc<dyn RepositorioClientes>) -> Self {
-        Self { repositorio }
+        Self { repositorio, agentes: None }
+    }
+
+    /// Comprueba al guardar que el agente asignado existe.
+    pub fn con_agentes(mut self, agentes: Arc<dyn crate::RepositorioAgentes>) -> Self {
+        self.agentes = Some(agentes);
+        self
+    }
+
+    fn comprobar_agente(&self, datos: &DatosCliente) -> Result<(), ErrorApp> {
+        if let (Some(agentes), Some(id)) = (&self.agentes, datos.agente_id)
+            && agentes.obtener_agente(id)?.is_none()
+        {
+            return Err(crate::articulos::validacion("agente_id", "el agente no existe"));
+        }
+        Ok(())
     }
 
     pub fn listar(&self, filtro: &str) -> Result<Vec<Cliente>, ErrorApp> {
@@ -51,6 +68,7 @@ impl ServicioClientes {
             datos.codigo = self.siguiente_codigo()?;
         }
         let datos = validar(datos)?;
+        self.comprobar_agente(&datos)?;
         self.comprobar_codigo_libre(&datos.codigo, None)?;
         Ok(self.repositorio.insertar(&datos)?)
     }
@@ -58,6 +76,7 @@ impl ServicioClientes {
     pub fn actualizar(&self, id: i64, datos: DatosCliente) -> Result<Cliente, ErrorApp> {
         self.obtener(id)?;
         let datos = validar(datos)?;
+        self.comprobar_agente(&datos)?;
         self.comprobar_codigo_libre(&datos.codigo, Some(id))?;
         let cliente = Cliente { id, datos };
         self.repositorio.actualizar(&cliente)?;
@@ -126,5 +145,16 @@ mod tests {
         let s = servicio();
         assert!(matches!(s.crear(DatosCliente::default()), Err(ErrorApp::Validacion { .. })));
         assert_eq!(s.borrar(99), Err(ErrorApp::NoEncontrado { entidad: "cliente", id: 99 }));
+    }
+
+    #[test]
+    fn el_agente_asignado_debe_existir() {
+        let repos = Arc::new(RepositoriosEnMemoria::default());
+        let s = ServicioClientes::new(repos.clone()).con_agentes(repos.clone());
+        let con_agente = DatosCliente { agente_id: Some(1), ..datos("Uno") };
+        assert!(matches!(s.crear(con_agente.clone()), Err(ErrorApp::Validacion { .. })));
+        let agentes = crate::ServicioAgentes::new(repos);
+        agentes.crear(factora_core::agente::DatosAgente { nombre: "Ana".into(), ..Default::default() }).unwrap();
+        assert_eq!(s.crear(con_agente).unwrap().datos.agente_id, Some(1));
     }
 }

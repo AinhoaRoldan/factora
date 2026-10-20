@@ -50,6 +50,36 @@ pub fn es_codigo_postal(cp: &str) -> bool {
     cp.len() == 5 && cp.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// Siguiente código correlativo a partir del mayor código numérico existente, conservando su
+/// longitud ("009" → "010"). Si no hay ninguno numérico, el 1 con `ancho` cifras.
+pub fn siguiente_codigo_numerico<'a>(existentes: impl IntoIterator<Item = &'a str>, ancho: usize) -> String {
+    existentes
+        .into_iter()
+        .filter(|c| !c.is_empty() && c.bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|c| c.parse::<u64>().ok().map(|n| (n, c.len())))
+        .max()
+        .map_or_else(|| format!("{:0ancho$}", 1), |(n, ancho)| format!("{:0ancho$}", n + 1))
+}
+
+/// Exige un porcentaje entre 0 y 100 (descuentos, comisiones…).
+pub fn porcentaje(v: &mut Validador, valor: rust_decimal::Decimal, campo: &'static str) {
+    v.exigir(
+        (rust_decimal::Decimal::ZERO..=rust_decimal::Decimal::ONE_HUNDRED).contains(&valor),
+        campo,
+        "debe estar entre 0 y 100",
+    );
+}
+
+/// Valida y normaliza un NIF español (solo si el país es España y no está vacío).
+pub fn nif_espanol(v: &mut Validador, nif: &mut String, pais: &str) {
+    if !nif.is_empty() && pais == "ES" {
+        match crate::nif::validar(nif) {
+            Ok((normalizado, _)) => *nif = normalizado,
+            Err(e) => v.error("nif", e.to_string()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -62,6 +92,12 @@ mod tests {
         v.exigir(true, "otro", "nunca");
         let errores = v.resultado(()).unwrap_err().0;
         assert_eq!(errores.iter().map(|e| e.campo).collect::<Vec<_>>(), ["nombre", "nif"]);
+    }
+
+    #[test]
+    fn codigos_correlativos_con_ancho() {
+        assert_eq!(siguiente_codigo_numerico(["001", "009", "AB"], 3), "010");
+        assert_eq!(siguiente_codigo_numerico(Vec::<&str>::new(), 3), "001");
     }
 
     #[test]

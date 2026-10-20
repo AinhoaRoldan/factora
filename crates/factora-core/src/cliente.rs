@@ -3,10 +3,13 @@
 //! A diferencia de FactuCont (que mezcla CP y población en un campo y enlaza documentos por
 //! nombre), Factora guarda los datos postales separados y referencia al cliente por su `id`.
 
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::nif;
-use crate::validacion::{ErroresValidacion, Validador, es_codigo_postal, recortar};
+use crate::validacion::{
+    ErroresValidacion, Validador, es_codigo_postal, porcentaje, recortar, siguiente_codigo_numerico,
+};
 
 /// Datos editables de un cliente.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -35,6 +38,12 @@ pub struct DatosCliente {
     pub retiene: bool,
     pub exento_iva: bool,
     pub notas: String,
+    /// Agente comercial asignado.
+    pub agente_id: Option<i64>,
+    /// % de comisión del agente para este cliente (se propone el del agente al asignarlo).
+    pub comision: Decimal,
+    /// Ruta comercial (de la lista de rutas de la empresa).
+    pub ruta: String,
 }
 
 /// Cliente guardado.
@@ -90,6 +99,8 @@ impl DatosCliente {
             "recargo_equivalencia",
             "un cliente exento de IVA no puede estar en recargo de equivalencia",
         );
+        self.ruta = self.ruta.trim().to_string();
+        porcentaje(&mut v, self.comision, "comision");
         v.resultado(self)
     }
 
@@ -102,12 +113,13 @@ impl DatosCliente {
 /// Siguiente código correlativo a partir del mayor existente, conservando la longitud
 /// ("000009" → "000010"). Si no hay ninguno numérico, empieza en "000001".
 pub fn siguiente_codigo<'a>(existentes: impl IntoIterator<Item = &'a str>) -> String {
-    existentes
-        .into_iter()
-        .filter(|c| !c.is_empty() && c.bytes().all(|b| b.is_ascii_digit()))
-        .filter_map(|c| c.parse::<u64>().ok().map(|n| (n, c.len())))
-        .max()
-        .map_or_else(|| "000001".into(), |(n, ancho)| format!("{:0ancho$}", n + 1))
+    siguiente_codigo_numerico(existentes, 6)
+}
+
+/// Dos rutas son la misma sin distinguir mayúsculas ni espacios sobrantes.
+/// (Duda abierta de la especificación: FactuCont no documenta cómo compara.)
+pub fn misma_ruta(a: &str, b: &str) -> bool {
+    a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
 #[cfg(test)]
@@ -150,6 +162,16 @@ mod tests {
     fn exento_y_recargo_son_incompatibles() {
         let datos = DatosCliente { exento_iva: true, recargo_equivalencia: true, ..valido() };
         assert!(datos.validar().is_err());
+    }
+
+    #[test]
+    fn comision_entre_0_y_100_y_ruta_recortada() {
+        let datos = DatosCliente { comision: Decimal::from(101), ..valido() };
+        assert_eq!(datos.validar().unwrap_err().0[0].campo, "comision");
+        let datos = DatosCliente { ruta: " Norte ".into(), ..valido() }.validar().unwrap();
+        assert_eq!(datos.ruta, "Norte");
+        assert!(misma_ruta("norte ", "NORTE"));
+        assert!(!misma_ruta("Norte", "Sur"));
     }
 
     #[test]

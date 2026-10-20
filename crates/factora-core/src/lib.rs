@@ -14,3 +14,8 @@ pub mod iban;
 pub mod nif;
 pub mod plazos;
 pub mod validacion;
+pub mod agente;
+pub mod articulo;
+pub mod edicion;
+pub mod listas;
+pub mod proveedor;

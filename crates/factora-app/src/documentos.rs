@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::reloj::Reloj;
 use crate::{RepositorioClientes, RepositorioEmpresa};
+use crate::{RepositorioArticulos, RepositorioProveedores};
 
 const ENTIDAD: &str = "documento";
 
@@ -64,6 +65,14 @@ pub struct ServicioDocumentos {
     empresa: Arc<dyn RepositorioEmpresa>,
     recargos: Arc<dyn TablaRecargo + Send + Sync>,
     reloj: Arc<dyn Reloj>,
+    maestros: Option<Maestros>,
+}
+
+/// Ficheros de proveedores y artículos de los que se proponen datos para los documentos.
+#[derive(Clone)]
+struct Maestros {
+    proveedores: Arc<dyn RepositorioProveedores>,
+    articulos: Arc<dyn RepositorioArticulos>,
 }
 
 impl ServicioDocumentos {
@@ -74,7 +83,59 @@ impl ServicioDocumentos {
         recargos: Arc<dyn TablaRecargo + Send + Sync>,
         reloj: Arc<dyn Reloj>,
     ) -> Self {
-        Self { documentos, clientes, empresa, recargos, reloj }
+        Self { documentos, clientes, empresa, recargos, reloj, maestros: None }
+    }
+
+    /// Conecta los ficheros de proveedores y artículos (propuestas de proveedor y de línea).
+    pub fn con_maestros(mut self, proveedores: Arc<dyn RepositorioProveedores>, articulos: Arc<dyn RepositorioArticulos>) -> Self {
+        self.maestros = Some(Maestros { proveedores, articulos });
+        self
+    }
+
+    fn maestros(&self) -> Result<&Maestros, ErrorApp> {
+        self.maestros.as_ref().ok_or_else(|| no_permitido("los ficheros de proveedores y artículos no están disponibles"))
+    }
+
+    /// Tercero y condiciones de compra de un proveedor: su retención y exención, y el recargo de
+    /// equivalencia si la empresa es minorista en recargo (el proveedor se lo repercute).
+    pub fn propuesta_proveedor(&self, proveedor_id: i64) -> Result<PropuestaTercero, ErrorApp> {
+        let proveedor = self
+            .maestros()?
+            .proveedores
+            .obtener_proveedor(proveedor_id)?
+            .ok_or(ErrorApp::NoEncontrado { entidad: "proveedor", id: proveedor_id })?;
+        let empresa = self.empresa()?;
+        let p = &proveedor.datos;
+        Ok(PropuestaTercero {
+            tercero: Tercero {
+                id: Some(proveedor.id),
+                nombre: p.nombre_facturacion().to_string(),
+                nif: p.nif.clone(),
+                direccion: p.direccion.clone(),
+                codigo_postal: p.codigo_postal.clone(),
+                poblacion: p.poblacion.clone(),
+                provincia: p.provincia.clone(),
+                pais: p.pais.clone(),
+            },
+            condiciones: Condiciones {
+                recargo_equivalencia: empresa.recargo_equivalencia && !p.exento_iva,
+                retencion: p.retencion,
+                exento: p.exento_iva,
+                ..Default::default()
+            },
+        })
+    }
+
+    /// Línea con un artículo: código, descripción, precio de la `tarifa` (1 a 3; 0 = precio de
+    /// compra) convertido si el documento y el artículo difieren en «IVA incluido», IVA y descuento
+    /// propios. La cantidad es 1.
+    pub fn propuesta_linea(&self, articulo_id: i64, tarifa: u8, iva_incluido_documento: bool) -> Result<Linea, ErrorApp> {
+        let articulo = self
+            .maestros()?
+            .articulos
+            .obtener_articulo(articulo_id)?
+            .ok_or(ErrorApp::NoEncontrado { entidad: "artículo", id: articulo_id })?;
+        articulo.linea(tarifa, iva_incluido_documento).map_err(|e| validacion("tarifa", &e))
     }
 
     pub fn listar(&self, filtro: &FiltroDocumentos) -> Result<Vec<ResumenDocumento>, ErrorApp> {
@@ -322,6 +383,7 @@ impl ServicioDocumentos {
     fn completar_tercero(&self, lado: Lado, tercero: Tercero) -> Result<Tercero, ErrorApp> {
         match (lado, tercero.id) {
             (Lado::Venta, Some(id)) if tercero.nombre.trim().is_empty() => Ok(self.propuesta_cliente(id)?.tercero),
+            (Lado::Compra, Some(id)) if tercero.nombre.trim().is_empty() => Ok(self.propuesta_proveedor(id)?.tercero),
             _ => Ok(tercero),
         }
     }
@@ -620,5 +682,52 @@ mod tests {
         assert_eq!(app.documentos.recibir_pedido(p.id, true).unwrap().movimientos_stock(), [(10, dec!(5))]);
         let f = app.documentos.crear(datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(1))]), true).unwrap();
         assert!(app.documentos.recibir_pedido(f.id, true).is_err());
+    }
+
+    #[test]
+    fn propuesta_de_proveedor_y_gasto_con_sus_datos() {
+        let app = app();
+        let mut empresa = app.empresa.obtener().unwrap();
+        empresa.recargo_equivalencia = true;
+        app.empresa.actualizar(empresa).unwrap();
+        let p = app
+            .proveedores
+            .crear(factora_core::proveedor::DatosProveedor {
+                nombre: "Suministros Sur".into(),
+                nif: "B12345674".into(),
+                retencion: dec!(15),
+                ..Default::default()
+            })
+            .unwrap();
+        let propuesta = app.documentos.propuesta_proveedor(p.id).unwrap();
+        assert_eq!((propuesta.tercero.nif.as_str(), propuesta.condiciones.retencion), ("B12345674", dec!(15)));
+        assert!(propuesta.condiciones.recargo_equivalencia, "la empresa está en recargo");
+        assert!(matches!(app.documentos.propuesta_proveedor(99), Err(ErrorApp::NoEncontrado { .. })));
+
+        let mut gasto = datos(TipoDocumento::Gasto, vec![linea(None, dec!(1), dec!(10))]);
+        gasto.tercero.id = Some(p.id);
+        gasto.referencia_externa = "FS-1".into();
+        assert_eq!(app.documentos.crear(gasto, true).unwrap().datos.tercero.nombre, "Suministros Sur");
+    }
+
+    #[test]
+    fn propuesta_de_linea_con_la_tarifa_del_articulo() {
+        let app = app();
+        let mut d = factora_core::articulo::DatosArticulo {
+            codigo: "TOR6".into(),
+            descripcion: "Tornillo".into(),
+            precio_compra: dec!(10.00),
+            iva: dec!(10),
+            descuento: dec!(5),
+            ..Default::default()
+        };
+        d.tarifas[1].precio = dec!(22.00);
+        let a = app.articulos.crear(d).unwrap();
+        let l = app.documentos.propuesta_linea(a.id, 2, false).unwrap();
+        assert_eq!((l.articulo_id, l.codigo.as_str(), l.precio, l.iva, l.descuento), (Some(a.id), "TOR6", dec!(22.00), dec!(10), dec!(5)));
+        assert_eq!(app.documentos.propuesta_linea(a.id, 2, true).unwrap().precio, dec!(24.200));
+        assert_eq!(app.documentos.propuesta_linea(a.id, 0, false).unwrap().precio, dec!(10.00));
+        assert!(matches!(app.documentos.propuesta_linea(a.id, 5, false), Err(ErrorApp::Validacion { .. })));
+        assert!(matches!(app.documentos.propuesta_linea(99, 1, false), Err(ErrorApp::NoEncontrado { .. })));
     }
 }

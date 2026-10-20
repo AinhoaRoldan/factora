@@ -13,6 +13,11 @@ mod error;
 #[cfg(test)]
 mod pruebas;
 mod reloj;
+mod agentes;
+mod articulos;
+mod catalogos;
+mod edicion;
+mod proveedores;
 
 use std::sync::Arc;
 
@@ -24,12 +29,40 @@ pub use documentos::{OpcionesConversion, PropuestaTercero, RepositorioDocumentos
 pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioEmpresa};
 pub use error::{ErrorApp, ErrorRepositorio};
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
+pub use agentes::{RepositorioAgentes, ServicioAgentes};
+pub use articulos::{RepositorioArticulos, ServicioArticulos};
+pub use catalogos::{RepositorioFormasPago, RepositorioListas, ServicioFormasPago, ServicioListas};
+pub use edicion::{ResultadoEdicion, ServicioEdicion};
+pub use proveedores::{RepositorioProveedores, ServicioProveedores};
 
 /// Todos los puertos de persistencia de una empresa. Un adaptador (p. ej. la base SQLite)
 /// implementa cada trait; al añadir un módulo nuevo se añade aquí su repositorio.
-pub trait Repositorios: RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + 'static {}
+pub trait Repositorios:
+    RepositorioEmpresa
+    + RepositorioClientes
+    + RepositorioDocumentos
+    + RepositorioArticulos
+    + RepositorioProveedores
+    + RepositorioAgentes
+    + RepositorioFormasPago
+    + RepositorioListas
+    + 'static
+{
+}
 
-impl<T: RepositorioEmpresa + RepositorioClientes + RepositorioDocumentos + 'static> Repositorios for T {}
+impl<
+    T: RepositorioEmpresa
+        + RepositorioClientes
+        + RepositorioDocumentos
+        + RepositorioArticulos
+        + RepositorioProveedores
+        + RepositorioAgentes
+        + RepositorioFormasPago
+        + RepositorioListas
+        + 'static,
+> Repositorios for T
+{
+}
 
 /// Casos de uso de la empresa abierta. Es lo único que ven los adaptadores.
 #[derive(Clone)]
@@ -38,6 +71,12 @@ pub struct Aplicacion {
     pub clientes: ServicioClientes,
     pub documentos: ServicioDocumentos,
     pub calculo: ServicioCalculo,
+    pub articulos: ServicioArticulos,
+    pub proveedores: ServicioProveedores,
+    pub agentes: ServicioAgentes,
+    pub formas_pago: ServicioFormasPago,
+    pub listas: ServicioListas,
+    pub edicion: ServicioEdicion,
 }
 
 impl Aplicacion {
@@ -50,15 +89,23 @@ impl Aplicacion {
         let recargos = Arc::new(RecargoVigente);
         Self {
             empresa: ServicioEmpresa::new(repositorios.clone()),
-            clientes: ServicioClientes::new(repositorios.clone()),
+            clientes: ServicioClientes::new(repositorios.clone())
+                .con_agentes(repositorios.clone()),
             documentos: ServicioDocumentos::new(
                 repositorios.clone(),
                 repositorios.clone(),
-                repositorios,
+                repositorios.clone(),
                 recargos.clone(),
                 reloj,
-            ),
+            )
+            .con_maestros(repositorios.clone(), repositorios.clone()),
             calculo: ServicioCalculo::new(recargos),
+            articulos: ServicioArticulos::new(repositorios.clone(), repositorios.clone(), repositorios.clone()),
+            proveedores: ServicioProveedores::new(repositorios.clone()),
+            agentes: ServicioAgentes::new(repositorios.clone()),
+            formas_pago: ServicioFormasPago::new(repositorios.clone()),
+            listas: ServicioListas::new(repositorios.clone()),
+            edicion: ServicioEdicion::new(repositorios.clone(), repositorios.clone(), repositorios),
         }
     }
 }

@@ -4,6 +4,10 @@ mod almacen;
 mod clientes;
 mod documentos;
 mod empresa;
+mod agentes;
+mod articulos;
+mod catalogos;
+mod proveedores;
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -17,6 +21,7 @@ const MIGRACIONES: &[&str] = &[
     include_str!("../migraciones/0001_clientes.sql"),
     include_str!("../migraciones/0002_empresa.sql"),
     include_str!("../migraciones/0003_documentos.sql"),
+    include_str!("../migraciones/0004_maestros.sql"),
 ];
 
 /// Conexión compartida a la base de datos de una empresa.
@@ -88,6 +93,11 @@ fn json<T: serde::de::DeserializeOwned>(fila: &rusqlite::Row<'_>, columna: &str)
 
 fn texto_json<T: serde::Serialize>(valor: &T) -> Result<String, ErrorRepositorio> {
     serde_json::to_string(valor).map_err(|e| ErrorRepositorio(e.to_string()))
+}
+
+/// Patrón LIKE «contiene» con los comodines del texto escapados (se usa con `ESCAPE '\'`).
+fn patron_like(texto: &str) -> String {
+    format!("%{}%", texto.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"))
 }
 
 fn conversion(columna: &str, e: impl std::error::Error + Send + Sync + 'static) -> rusqlite::Error {
