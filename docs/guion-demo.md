@@ -28,7 +28,7 @@ Después de cada bloque, avisar para que se haga un volcado de los `.dbf` genera
 9. ~~Factura en una **segunda serie**~~ ✅ prefijo de 3 caracteres dentro de NUMERO (ver hallazgos).
 10. ✅ (ver hallazgos) Factura con forma de pago a 3 plazos. Marcar un plazo como pagado.
     → ¿cómo guarda el estado del plazo?
-11. Albarán → facturarlo. Luego desmarcar "Facturado" con la factura existente y tras borrarla.
+11. ✅ (ver hallazgos) Albarán → facturarlo. Luego desmarcar "Facturado" con la factura existente y tras borrarla.
     → existencias en cada caso.
 12. Presupuesto → facturarlo.
 13. Venta en mostrador con IVA incluido de 3 líneas → facturar ventas en mostrador.

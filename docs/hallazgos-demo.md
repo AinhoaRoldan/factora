@@ -210,3 +210,36 @@ forma de pago "30/60/90 días"; se marca pagado el plazo 1.
 
 **Factora**: reparto determinista con el sobrante en el último plazo, numeración continua al
 recalcular y vencimientos configurables (meses naturales o días).
+
+## 2026-10-20 — Paso 11: facturar albaranes y existencias
+
+Artículo `ART1` (existencias 100, compra 5, venta 10). Albarán `2600002` con 10 × ART1.
+
+| Acción | Existencias ART1 | Albaranes |
+|---|---|---|
+| Alta del artículo | 100 | — |
+| Grabar albarán 2600002 (10 uds.) | **90** | FACTURADO=F |
+| Facturar albaranes 2600001 + 2600002 → factura 2600008 | **90** (no descuenta otra vez) | ambos FACTURADO=T |
+| Borrar la factura 2600008 | **100** (devuelve las 10 uds.) | siguen FACTURADO=T ⚠️ |
+| Desmarcar *Facturado* en albarán 2600002 | **90** | 2600002 FACTURADO=F |
+
+**Reglas confirmadas**
+1. El albarán mueve existencias al grabarse; no pasa por Veri*factu.
+2. *Operaciones → Facturar albaranes*: filtro (serie, cliente, fechas, solo pagados) → Buscar →
+   Añadir / Marcar todos → Aceptar. Varios albaranes del mismo cliente generan **una factura**.
+3. Con "Usar cabeceras como separadores" (activo por defecto) se inserta antes de cada albarán una
+   línea de comentario `===== albarán nº {numero} de {fecha} =====` (`COMENTARIO=T`, `VALESTOCK=F`).
+4. Las líneas copiadas llevan `VALESTOCK=T` pero **no vuelven a descontar** existencias al facturar.
+5. Borrar una factura: el registro queda **marcado como borrado** en el DBF (borrado lógico dBase),
+   **devuelve existencias** de sus líneas y **no** desmarca los albaranes de origen → estado
+   incoherente hasta que el usuario desmarca *Facturado* a mano (que vuelve a descontar).
+   El albarán 2600001 queda FACTURADO=T sin factura (huérfano).
+6. Al borrar, el editor se abre en solo lectura con un botón **Borrar** (Espacio/Intro confirma).
+7. En el artículo, `IVA` guarda la **posición** del tipo en la tabla de la empresa (21 % → `4`), no el %.
+8. Al teclear un código de artículo existente en una línea se rellenan descripción y precio y el
+   cursor **salta a una línea nueva** (cantidad 1 por defecto).
+9. Lista de albaranes: columna **S/F** con punto verde = sin facturar.
+
+**Factora**: la factura guarda la relación con sus albaranes de origen; una factura emitida no se
+borra (rectificativa), y anular el vínculo albarán-factura es una operación explícita y coherente
+con el almacén. El importador debe leer registros con borrado lógico (`*`) y descartarlos.
