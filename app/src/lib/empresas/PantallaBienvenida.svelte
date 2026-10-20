@@ -6,6 +6,7 @@
   import type { ResumenEmpresa } from "../tipos";
   import Icono from "../componentes/Icono.svelte";
   import AsistenteEmpresa from "./AsistenteEmpresa.svelte";
+  import AsistenteImportacion from "../importacion/AsistenteImportacion.svelte";
 
   // Sin empresa abierta: elegir una de las existentes (Intro o doble clic) o crear una nueva.
 
@@ -13,6 +14,7 @@
   let activa = $state(0);
   let cargando = $state(true);
   let creando = $state(false);
+  let importando = $state(false);
   let abriendo = $state(false);
   let error = $state<string | null>(null);
   let lista = $state<HTMLUListElement>();
@@ -45,7 +47,7 @@
   }
 
   function teclado(e: KeyboardEvent) {
-    if (creando || e.defaultPrevented || (e.target instanceof HTMLElement && e.target.closest("button"))) return;
+    if (creando || importando || e.defaultPrevented || (e.target instanceof HTMLElement && e.target.closest("button"))) return;
     switch (e.key) {
       case "ArrowDown":
         activa = Math.min(empresas.length - 1, activa + 1);
@@ -75,20 +77,39 @@
 <svelte:window onkeydown={teclado} />
 
 <div class="grid h-screen place-items-center overflow-y-auto bg-fondo p-6 text-texto">
-  <div class="w-full max-w-2xl">
+  <div class={["w-full", importando ? "max-w-3xl" : "max-w-2xl"]}>
     <div class="mb-6 flex items-center gap-3">
       <img src="/icon.svg" alt="" width="40" height="40" />
       <div>
         <h1 class="text-2xl font-semibold tracking-tight">Factora</h1>
         <p class="text-[13px] text-texto-2">
-          {creando ? "Crea la empresa con la que vas a facturar." : "Elige la empresa con la que vas a trabajar."}
+          {importando
+            ? "Trae tus datos de FactuCont a una empresa nueva."
+            : creando
+              ? "Crea la empresa con la que vas a facturar."
+              : "Elige la empresa con la que vas a trabajar."}
         </p>
       </div>
     </div>
 
     <div class="rounded-xl border border-borde bg-superficie p-6 shadow-panel">
-      {#if creando}
-        <h2 class="mb-4 flex items-center gap-2 text-[15px] font-semibold"><Icono nombre="empresa" clase="text-acento" /> Nueva empresa</h2>
+      {#if importando}
+        <h2 class="mb-4 flex items-center gap-2 text-[15px] font-semibold"><Icono nombre="importar" clase="text-acento" /> Importar desde FactuCont</h2>
+        <AsistenteImportacion
+          onabrir={(codigo) => sesion.abrir(codigo)}
+          oncancelar={async () => {
+            importando = false;
+            await tick();
+            lista?.focus();
+          }}
+        />
+      {:else if creando}
+        <h2 class="mb-4 flex items-center gap-2 text-[15px] font-semibold">
+          <Icono nombre="empresa" clase="text-acento" /> Nueva empresa
+          <button type="button" class="boton boton-secundario ml-auto font-normal" onclick={() => (importando = true)}>
+            <Icono nombre="importar" /> Importar desde FactuCont
+          </button>
+        </h2>
         <AsistenteEmpresa
           oncancelar={empresas.length
             ? async () => {
@@ -101,7 +122,10 @@
       {:else}
         <div class="mb-3 flex items-center">
           <h2 class="text-[15px] font-semibold">Empresas</h2>
-          <button type="button" class="boton boton-secundario ml-auto" onclick={() => (creando = true)}>
+          <button type="button" class="boton boton-secundario ml-auto" onclick={() => (importando = true)}>
+            <Icono nombre="importar" /> Importar desde FactuCont
+          </button>
+          <button type="button" class="boton boton-secundario ml-2" onclick={() => (creando = true)}>
             <Icono nombre="mas" /> Nueva empresa <kbd>Ins</kbd>
           </button>
         </div>

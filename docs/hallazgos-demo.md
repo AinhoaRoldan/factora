@@ -243,3 +243,28 @@ Artículo `ART1` (existencias 100, compra 5, venta 10). Albarán `2600002` con 1
 **Factora**: la factura guarda la relación con sus albaranes de origen; una factura emitida no se
 borra (rectificativa), y anular el vínculo albarán-factura es una operación explícita y coherente
 con el almacén. El importador debe leer registros con borrado lógico (`*`) y descartarlos.
+
+## 2026-10-20 — Importador (módulo I): prueba con la carpeta de la demo
+
+Copia de `~/.wine-factucont9/drive_c/Binarema/FC5` (sin modificarla) importada con `importacion_ejecutar`
+y con el asistente de la interfaz. Resultado:
+
+- **Análisis**: 1 empresa (00001, sin clave); `INGRESO1` 8 vigentes + 1 borrada, `CONTENI1` 32 + 4 borradas,
+  `PLAZOS1` 7, `MOSTRAD1` 3, `ALBARAN1` 2, `PRESUPU1`, `GASTOS1`, `PEDIDOS1` 1, maestros 1 cliente,
+  1 proveedor, 1 artículo, 0 agentes.
+- **Importado todo**: 8 facturas (incluida la de serie B), 2 albaranes, 1 presupuesto, 3 tiques, 1 gasto,
+  1 pedido; 0 omitidos; **0 descuadres** de bases ni de retención (también en las facturas con descuento
+  general, RE, retención e IVA incluido). Totales iguales a los de FactuCont salvo la factura con IVA incluido
+  de 10,00 € (FactuCont 9,99; Factora 10,00: diferencia intencionada de cálculo, las bases coinciden).
+- Factura 2600007: plazo 1 cobrado y 3 pendientes de 26,89 → pendiente 80,67 como en FactuCont.
+- Artículo ART1: IVA en posición `4` → 21 %; existencias 90 (iniciales ajustadas a 100 porque el albarán
+  2600002 resta 10 al importarse).
+- 1 aviso: el albarán 2600001 figura como facturado pero su factura (2600008) está borrada: queda pendiente de
+  facturar (el estado incoherente de FactuCont descrito en el paso 11).
+- La tabla de impuestos está en `FactuCont.ini` (global), `[General] IVA y RE=(IVA,RE,"0","0","4","0,5","5",
+  "0,62","10","1,4","21","5,2")`: nombres y luego pares IVA/RE; la posición del artículo es el índice del par
+  (base 0).
+
+**Hipótesis aplicadas (sin confirmar en la demo)**: `EPIGRAFE` de gastos y proveedores es la posición base 0
+(0–9); `DEDUCIBLE` 0 = sí, 1 = no, 2 = solo IVA (se importa como deducible); `EURO = F` = pesetas (÷ 166,386);
+los ficheros con otro sufijo (`INGRESO2`…) son otro juego de documentos con su `CONTENI2`/`PLAZOS2`.

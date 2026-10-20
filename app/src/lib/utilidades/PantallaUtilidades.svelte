@@ -8,6 +8,7 @@
   import PanelCopias from "./PanelCopias.svelte";
   import PanelEjercicios from "./PanelEjercicios.svelte";
   import PanelOptimizar from "./PanelOptimizar.svelte";
+  import PanelImportarFactuCont from "./PanelImportarFactuCont.svelte";
 
   // Utilidades de FactuCont repartidas por sus menús: Ficheros (copias, optimizar), Editar
   // (borrar un rango de documentos) y Otros (suprimir ejercicio, códigos de barras).
@@ -17,10 +18,11 @@
     { id: "ejercicios", nombre: "Ejercicios", icono: "archivar", panel: PanelEjercicios },
     { id: "borrar", nombre: "Borrar un rango", icono: "borrar", panel: PanelBorrarRango },
     { id: "codigos", nombre: "Códigos de barras", icono: "codigo_barras", panel: PanelCodigosBarras },
+    { id: "importar", nombre: "Importar de FactuCont", icono: "importar", panel: PanelImportarFactuCont },
   ];
 
   const atajos: Atajo[] = [
-    { teclas: ["Ctrl+1…5"], accion: "Cambiar de apartado" },
+    { teclas: [`Ctrl+1…${PANELES.length}`], accion: "Cambiar de apartado" },
     { teclas: ["←", "→"], accion: "Apartado (en las pestañas)" },
     { teclas: ["F9"], accion: "Calculadora" },
   ];
@@ -29,7 +31,7 @@
   const Panel = $derived(PANELES.find((p) => p.id === activo)!.panel);
 
   function teclado(e: KeyboardEvent) {
-    if (e.ctrlKey && /^[1-5]$/.test(e.key)) {
+    if (e.ctrlKey && /^[1-9]$/.test(e.key) && Number(e.key) <= PANELES.length) {
       e.preventDefault();
       activo = PANELES[Number(e.key) - 1].id;
       document.getElementById(`pestana-${activo}`)?.focus();

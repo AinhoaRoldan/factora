@@ -17,6 +17,7 @@ use crate::comandos::{
     agentes, articulos, bancos, catalogos, clientes, configuracion, correo, documentos, edicion, empresas, fiscal,
     impresion, informes, proveedores, utilidades, verifactu,
 };
+use crate::comandos::importacion;
 use crate::estado::Estado;
 
 /// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
@@ -169,6 +170,8 @@ pub fn run() {
             documentos::siguiente_numero_documento,
             documentos::acciones_documento,
             documentos::facturar_documentos,
+            importacion::analizar_factucont,
+            importacion::importar_factucont,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

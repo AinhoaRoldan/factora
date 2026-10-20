@@ -265,3 +265,9 @@ export const documentos = {
   calcularTotales: (lineas: Linea[], condiciones: Condiciones) =>
     llamar<Totales>("calcular_totales", { lineas, condiciones }),
 };
+
+export const importacion = {
+  analizar: (carpeta: string) => llamar<T.AnalisisFactuCont>("analizar_factucont", { carpeta }),
+  importar: (carpeta: string, empresa: string, codigoDestino: string | null) =>
+    llamar<T.InformeImportacion>("importar_factucont", { carpeta, empresa, codigoDestino }),
+};
