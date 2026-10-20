@@ -113,7 +113,8 @@ impl RepositorioClientes for BaseDatos {
     }
 }
 
-fn parametros<'a>(d: &'a DatosCliente, comision: &'a String) -> Vec<(&'static str, &'a dyn rusqlite::ToSql)> {
+/// `comision` va aparte porque el decimal se guarda como texto.
+fn parametros<'a>(d: &'a DatosCliente, comision: &'a dyn rusqlite::ToSql) -> Vec<(&'static str, &'a dyn rusqlite::ToSql)> {
     vec![
         (":agente_id", &d.agente_id),
         (":comision", comision),

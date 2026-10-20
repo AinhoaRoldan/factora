@@ -14,6 +14,7 @@ use factora_db::AlmacenSqlite;
 use tauri::Manager;
 
 use crate::comandos::{clientes, documentos, empresas};
+use crate::comandos::{agentes, articulos, catalogos, edicion, proveedores};
 use crate::estado::Estado;
 
 /// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
@@ -60,6 +61,36 @@ pub fn run() {
             documentos::series_documento,
             documentos::propuesta_cliente,
             documentos::calcular_totales,
+            articulos::listar_articulos,
+            articulos::obtener_articulo,
+            articulos::crear_articulo,
+            articulos::actualizar_articulo,
+            articulos::borrar_articulo,
+            articulos::recalcular_articulo,
+            articulos::propuesta_linea,
+            proveedores::listar_proveedores,
+            proveedores::obtener_proveedor,
+            proveedores::siguiente_codigo_proveedor,
+            proveedores::crear_proveedor,
+            proveedores::actualizar_proveedor,
+            proveedores::borrar_proveedor,
+            proveedores::propuesta_proveedor,
+            agentes::listar_agentes,
+            agentes::obtener_agente,
+            agentes::siguiente_codigo_agente,
+            agentes::crear_agente,
+            agentes::actualizar_agente,
+            agentes::borrar_agente,
+            catalogos::listar_formas_pago,
+            catalogos::crear_forma_pago,
+            catalogos::actualizar_forma_pago,
+            catalogos::borrar_forma_pago,
+            catalogos::obtener_lista,
+            catalogos::guardar_lista,
+            edicion::editar_precios,
+            edicion::editar_comisiones,
+            edicion::editar_agentes_por_ruta,
+            edicion::editar_existencias_a_cero,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

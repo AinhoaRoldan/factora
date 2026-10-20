@@ -5,6 +5,11 @@ mod calculo;
 mod clientes;
 mod documentos;
 mod empresas;
+mod agentes;
+mod articulos;
+mod catalogos;
+mod edicion;
+mod proveedores;
 
 use serde::{Deserialize, Serialize};
 

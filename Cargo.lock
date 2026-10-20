@@ -811,6 +811,7 @@ dependencies = [
  "factora-core",
  "rusqlite",
  "rust_decimal",
+ "rust_decimal_macros",
  "serde",
  "serde_json",
 ]
@@ -822,6 +823,7 @@ dependencies = [
  "factora-app",
  "factora-core",
  "factora-db",
+ "rust_decimal",
  "serde",
  "tauri",
  "tauri-build",
