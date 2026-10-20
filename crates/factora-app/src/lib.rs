@@ -10,6 +10,7 @@ mod borrado;
 mod calculo;
 mod clientes;
 mod cobros;
+mod codigos_barras;
 mod configuracion;
 mod copias;
 mod documentos;
@@ -30,6 +31,7 @@ pub use borrado::{DocumentoOmitido, InformeBorrado, RangoDocumentos, ServicioBor
 pub use calculo::ServicioCalculo;
 pub use clientes::{RepositorioClientes, ServicioClientes};
 pub use cobros::{CobroPlazo, ResultadoCobro, ServicioCobros};
+pub use codigos_barras::{CodigoBarras, ServicioCodigosBarras};
 pub use configuracion::{ReglaLimiteTiques, RepositorioConfiguracion, ServicioConfiguracion};
 pub use copias::{
     ArchivoCopias, DatosCopia, EXTENSION_COPIA, InfoCopia, InformeOptimizacion, MantenimientoBase, ManifiestoCopia,

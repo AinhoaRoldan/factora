@@ -186,7 +186,16 @@ pub fn extracto(cuenta: &Cuenta, apuntes: &[Apunte], desde: Option<NaiveDate>, h
         }
         lineas.push(LineaExtracto { apunte: a.clone(), saldo });
     }
-    Extracto { cuenta: cuenta.clone(), desde, hasta, saldo_anterior, lineas, ingresos, cargos, saldo_final: saldo }
+    Extracto {
+        cuenta: cuenta.clone(),
+        desde,
+        hasta,
+        saldo_anterior: redondear(saldo_anterior),
+        lineas,
+        ingresos: redondear(ingresos),
+        cargos: redondear(cargos),
+        saldo_final: redondear(saldo),
+    }
 }
 
 #[cfg(test)]

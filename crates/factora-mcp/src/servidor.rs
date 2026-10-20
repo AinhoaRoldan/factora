@@ -31,7 +31,8 @@ pub struct ServidorFactora {
 
 impl ServidorFactora {
     pub fn new(empresas: GestorEmpresas, abierta: Option<Aplicacion>) -> Self {
-        let tool_router = Self::r_empresas() + Self::r_clientes() + Self::r_documentos() + Self::r_calculo();
+        let tool_router = Self::r_empresas() + Self::r_clientes() + Self::r_documentos() + Self::r_calculo()
+            + Self::r_bancos() + Self::r_utilidades() + Self::r_configuracion() + Self::r_codigo_barras();
         Self { empresas, abierta: Arc::new(RwLock::new(abierta)), tool_router }
     }
 

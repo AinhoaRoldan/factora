@@ -12,7 +12,7 @@ use crate::dinero::redondear;
 use crate::validacion::{ErroresValidacion, Validador};
 
 /// Límite general de la factura simplificada (art. 4.1 del Reglamento de facturación).
-pub const LIMITE_FACTURA_SIMPLIFICADA: Decimal = Decimal::from_parts(400, 0, 0, false, 0);
+pub const LIMITE_FACTURA_SIMPLIFICADA: Decimal = Decimal::from_parts(40000, 0, 0, false, 2);
 
 /// Dónde se aplica el descuento habitual del cliente.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
