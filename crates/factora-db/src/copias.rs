@@ -147,7 +147,7 @@ impl MantenimientoBase for BaseDatos {
         let integra = mensajes == ["ok"];
         // Con la base dañada no se compacta: primero hay que restaurar una copia.
         if integra {
-            conexion.execute_batch("VACUUM; ANALYZE; PRAGMA optimize;").map_err(error)?;
+            conexion.execute_batch("ANALYZE; PRAGMA optimize; VACUUM;").map_err(error)?;
             conexion.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).map_err(error)?;
         }
         Ok(InformeOptimizacion { integra, mensajes, tamano_antes, tamano_despues: tamano(&conexion).map_err(error)?, paginas_libres })

@@ -19,12 +19,12 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 10 | Gastos (facturas recibidas, epígrafes, deducible) | 🟡 |
 | 11 | Pedidos a proveedores (recepción) | 🟡 |
 | 12 | Bienes de inversión (amortización) | ⬜ |
-| 13 | Bancos: cuentas, movimientos, saldo, extracto | ⬜ |
+| 13 | Bancos: cuentas, movimientos, saldo, extracto | ✅ |
 | 14 | Series de documentos | 🟡 |
 | 15 | Formas de pago y plazos, cobros | 🟡 |
 | 16 | Importar datos (desde FactuCont) | ⬜ |
-| 17 | Optimizar ficheros | ⬜ |
-| 18 | Copias de seguridad y restauración | ⬜ |
+| 17 | Optimizar ficheros | ✅ |
+| 18 | Copias de seguridad y restauración | ✅ |
 | 19 | Seleccionar impresora / imprimir | ⬜ |
 
 ## Editor de formatos e impresión
@@ -42,7 +42,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 25 | Asignar comisiones a artículos | ⬜ |
 | 26 | Asignar agentes a clientes por rutas | ⬜ |
 | 27 | Poner las existencias a cero | ⬜ |
-| 28 | Borrar un rango de documentos | ⬜ |
+| 28 | Borrar un rango de documentos | ✅ |
 
 ## Contabilidad
 | # | Función | Estado |
@@ -103,10 +103,10 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 |---|---|---|
 | 63 | Etiquetas de correspondencia | ⬜ |
 | 64 | Etiquetas de artículos | ⬜ |
-| 65 | Suprimir (archivar) un ejercicio | ⬜ |
-| 66 | Configurar (opciones de funcionamiento, listas, epígrafes) | ⬜ |
-| 67 | Códigos de barras (EAN-13, Code39) | ⬜ |
-| 68 | Calculadora | ⬜ |
+| 65 | Suprimir (archivar) un ejercicio | ✅ |
+| 66 | Configurar (opciones de funcionamiento, listas, epígrafes) | 🟡 |
+| 67 | Códigos de barras (EAN-13, Code39) | ✅ |
+| 68 | Calculadora | ✅ |
 
 ## Tallas y colores
 | # | Función | Estado |
@@ -125,5 +125,18 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 |---|---|---|
 | 73 | Registro de facturación encadenado (huella SHA-256) y QR | ⬜ |
 | 74 | Certificados y envío a la AEAT | ➖ |
+
+Notas del módulo de bancos y utilidades:
+- 13: cuentas con IBAN validado y saldo inicial a una fecha, apuntes con conceptos sugeridos, saldo a
+  una fecha y extracto con saldo acumulado; cobrar un plazo apuntándolo en una cuenta (mejora).
+- 18: copias `.factora` (zip con la base y un manifiesto) en caliente con la API de backup de SQLite;
+  restauración como empresa nueva o sobrescribiendo con confirmación.
+- 28: respeta las reglas de documentos (omite facturas o tiques emitidos, convertidos y de ejercicios
+  archivados, e informa del motivo); permite previsualizar.
+- 65: **diferencia intencionada**: «archivar» hace copia y cierra el ejercicio; no borra documentos.
+- 66: 🟡 opciones de funcionamiento y conceptos bancarios; los epígrafes están en los datos de la
+  empresa; faltan las opciones de programa (estética, TPV) y el resto de listas.
+- 67: EAN-13, EAN-8 y Code39 (validación, control y SVG); la impresión de etiquetas es otro módulo.
+- 68: calculadora de escritorio con teclado (F9), memoria y volcado en campos de importe.
 
 **Progreso**: se calcula como (✅ + 0,5 × 🟡) / filas no excluidas.

@@ -1,0 +1,83 @@
+<script lang="ts">
+  import type { Component } from "svelte";
+  import "./utilidades.css";
+  import BarraAtajos, { type Atajo } from "../componentes/BarraAtajos.svelte";
+  import Icono, { type NombreIcono } from "../componentes/Icono.svelte";
+  import PanelBorrarRango from "./PanelBorrarRango.svelte";
+  import PanelCodigosBarras from "./PanelCodigosBarras.svelte";
+  import PanelCopias from "./PanelCopias.svelte";
+  import PanelEjercicios from "./PanelEjercicios.svelte";
+  import PanelOptimizar from "./PanelOptimizar.svelte";
+
+  // Utilidades de FactuCont repartidas por sus menús: Ficheros (copias, optimizar), Editar
+  // (borrar un rango de documentos) y Otros (suprimir ejercicio, códigos de barras).
+  const PANELES: { id: string; nombre: string; icono: NombreIcono; panel: Component }[] = [
+    { id: "copias", nombre: "Copias de seguridad", icono: "guardar", panel: PanelCopias },
+    { id: "optimizar", nombre: "Optimizar", icono: "optimizar", panel: PanelOptimizar },
+    { id: "ejercicios", nombre: "Ejercicios", icono: "archivar", panel: PanelEjercicios },
+    { id: "borrar", nombre: "Borrar un rango", icono: "borrar", panel: PanelBorrarRango },
+    { id: "codigos", nombre: "Códigos de barras", icono: "codigo_barras", panel: PanelCodigosBarras },
+  ];
+
+  const atajos: Atajo[] = [
+    { teclas: ["Ctrl+1…5"], accion: "Cambiar de apartado" },
+    { teclas: ["←", "→"], accion: "Apartado (en las pestañas)" },
+    { teclas: ["F9"], accion: "Calculadora" },
+  ];
+
+  let activo = $state(PANELES[0].id);
+  const Panel = $derived(PANELES.find((p) => p.id === activo)!.panel);
+
+  function teclado(e: KeyboardEvent) {
+    if (e.ctrlKey && /^[1-5]$/.test(e.key)) {
+      e.preventDefault();
+      activo = PANELES[Number(e.key) - 1].id;
+      document.getElementById(`pestana-${activo}`)?.focus();
+    }
+  }
+
+  function teclaPestana(e: KeyboardEvent) {
+    const i = PANELES.findIndex((p) => p.id === activo);
+    const siguiente = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : null;
+    if (siguiente === null) return;
+    e.preventDefault();
+    activo = PANELES[(siguiente + PANELES.length) % PANELES.length].id;
+    document.getElementById(`pestana-${activo}`)?.focus();
+  }
+</script>
+
+<svelte:window onkeydown={teclado} />
+
+<div class="flex min-h-0 flex-1 flex-col">
+  <header class="px-6 pt-5">
+    <h1 class="text-xl font-semibold tracking-tight">Utilidades</h1>
+    <div role="tablist" aria-label="Utilidades" tabindex="-1" class="mt-3 flex gap-1 border-b border-borde" onkeydown={teclaPestana}>
+      {#each PANELES as p, i (p.id)}
+        <button
+          id="pestana-{p.id}"
+          type="button"
+          role="tab"
+          aria-selected={p.id === activo}
+          aria-controls="panel-utilidades"
+          tabindex={p.id === activo ? 0 : -1}
+          title="Ctrl+{i + 1}"
+          onclick={() => (activo = p.id)}
+          class={[
+            "-mb-px flex h-9 items-center gap-2 border-b-2 px-3 text-[13px] font-medium",
+            p.id === activo ? "border-acento text-texto" : "border-transparent text-texto-2 hover:text-texto",
+          ]}
+        >
+          <Icono nombre={p.icono} tamano={15} clase={p.id === activo ? "text-acento" : ""} />
+          {p.nombre}
+        </button>
+      {/each}
+    </div>
+  </header>
+  <div id="panel-utilidades" role="tabpanel" aria-labelledby="pestana-{activo}" class="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+    {#key activo}
+      <Panel />
+    {/key}
+  </div>
+</div>
+
+<BarraAtajos {atajos} />
