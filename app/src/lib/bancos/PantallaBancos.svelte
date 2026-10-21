@@ -14,6 +14,10 @@
   import SelectorFecha from "../componentes/SelectorFecha.svelte";
   import EditorApunte from "./EditorApunte.svelte";
   import EditorCuenta from "./EditorCuenta.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialBancos } from "./tutorial";
+
+  usarTutorial(tutorialBancos);
 
   let cuentas = $state<CuentaConSaldo[]>([]);
   let cuentaId = $state<number | null>(null);
@@ -216,10 +220,10 @@
 <svelte:window onkeydown={teclado} />
 
 <div class="flex min-h-0 flex-1">
-  <aside class="flex w-72 shrink-0 flex-col border-r border-borde bg-superficie" aria-label="Cuentas bancarias">
+  <aside class="flex w-72 shrink-0 flex-col border-r border-borde bg-superficie" aria-label="Cuentas bancarias" data-tutorial="bancos-cuentas">
     <div class="flex h-14 items-center gap-2 px-4">
       <h1 class="text-[15px] font-semibold">Bancos</h1>
-      <button type="button" class="boton boton-secundario ml-auto h-7 px-2 text-[12px]" onclick={() => (editandoCuenta = null)}>
+      <button type="button" class="boton boton-secundario ml-auto h-7 px-2 text-[12px]" onclick={() => (editandoCuenta = null)} data-tutorial="bancos-nueva-cuenta">
         <Icono nombre="mas" tamano={14} /> Cuenta
       </button>
     </div>
@@ -262,7 +266,7 @@
     {/if}
 
     {#if cuenta && extracto}
-      <header class="flex items-start gap-4">
+      <header class="flex items-start gap-4" data-tutorial="bancos-cabecera">
         <div class="min-w-0">
           <h2 class="truncate text-xl font-semibold tracking-tight">{cuenta.nombre}</h2>
           <p class="mt-0.5 text-[12px] text-texto-2 tabular-nums">
@@ -286,21 +290,21 @@
           <SelectorFecha id="extracto-hasta" vacio placeholder="Sin límite" bind:valor={hasta} oncambio={() => cargarExtracto()} />
         </Campo>
         <div class="ml-auto flex items-center gap-2">
-          <button type="button" class="boton boton-secundario" onclick={abrirSaldo} title="Saldo a una fecha (F5)">Saldo a fecha…</button>
-          <button type="button" class="boton boton-secundario" onclick={() => (editandoCuenta = cuenta)}>
+          <button type="button" class="boton boton-secundario" onclick={abrirSaldo} title="Saldo a una fecha (F5)" data-tutorial="bancos-saldo-fecha">Saldo a fecha…</button>
+          <button type="button" class="boton boton-secundario" onclick={() => (editandoCuenta = cuenta)} data-tutorial="bancos-editar-cuenta">
             <Icono nombre="editar" /> Cuenta
           </button>
-          <button type="button" class="boton boton-secundario" title="Borrar la cuenta"
+          <button type="button" class="boton boton-secundario" title="Borrar la cuenta" data-tutorial="bancos-borrar-cuenta"
             onclick={() => { errorBorrado = null; if (cuenta) aBorrar = { tipo: "cuenta", cuenta }; }}>
             <Icono nombre="borrar" />
           </button>
-          <button type="button" class="boton boton-primario" onclick={() => (editandoApunte = null)} title="Nuevo apunte (Ins)">
+          <button type="button" class="boton boton-primario" onclick={() => (editandoApunte = null)} title="Nuevo apunte (Ins)" data-tutorial="bancos-nuevo-apunte">
             <Icono nombre="mas" /> Nuevo apunte
           </button>
         </div>
       </div>
 
-      <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie">
+      <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie" data-tutorial="bancos-extracto">
         <div class="min-h-0 flex-1 overflow-auto">
           <table
             bind:this={tabla}
@@ -356,7 +360,7 @@
             </div>
           {/if}
         </div>
-        <footer class="flex h-10 shrink-0 items-center gap-6 border-t border-borde px-4 text-[12px]">
+        <footer class="flex h-10 shrink-0 items-center gap-6 border-t border-borde px-4 text-[12px]" data-tutorial="bancos-totales">
           <span class="text-texto-2">{lineas.length} {lineas.length === 1 ? "apunte" : "apuntes"}</span>
           <span class="ml-auto">Ingresos <strong class="tabular-nums text-estado-cobrada">{formatoImporte(extracto.ingresos)}</strong></span>
           <span>Cargos <strong class="tabular-nums text-peligro">{formatoImporte(extracto.cargos)}</strong></span>
@@ -428,7 +432,7 @@
       {/if}
     </div>
     {#snippet pie()}
-      <button type="button" class="boton boton-secundario" onclick={() => (saldoAbierto = false)}>Cerrar <kbd>Esc</kbd></button>
+      <button type="button" class="boton boton-secundario" onclick={() => (saldoAbierto = false)} data-tutorial="bancos-saldo-cerrar">Cerrar <kbd>Esc</kbd></button>
     {/snippet}
   </Dialogo>
 {/if}

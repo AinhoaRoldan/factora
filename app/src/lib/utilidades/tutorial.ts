@@ -1,0 +1,378 @@
+// Tutorial de Utilidades (F1). Recorre los seis apartados cambiando de pestaña con el puntero.
+// Abre las ventanas de restaurar y de archivar solo para enseñarlas y las cancela; no hace copias,
+// no optimiza, no borra, no archiva ni importa. Solo escribe un código de barras de prueba, que
+// no se guarda en ningún sitio.
+
+import {
+  abrirCon,
+  campo,
+  cerrarCon,
+  elegirPestana,
+  marca,
+  type DefinicionTutorial,
+  type Paso,
+} from "../tutorial/tutorial.svelte";
+
+const RESTAURAR = `[role="dialog"]:has(${marca("utilidades-restaurar-modo")})`;
+const ARCHIVAR = '[role="dialog"]:has([data-campo="archivar-destino"])';
+
+const cerrarRestaurar = () => cerrarCon(marca("utilidades-restaurar-cancelar"), RESTAURAR);
+const cerrarArchivar = () => cerrarCon(marca("utilidades-archivar-cancelar"), ARCHIVAR);
+
+async function cerrarTodo() {
+  await cerrarRestaurar();
+  await cerrarArchivar();
+}
+
+/** Deja la pantalla en un apartado, sin ventanas abiertas. */
+const en = (id: string) => async () => {
+  await cerrarTodo();
+  await elegirPestana(`#pestana-${id}`);
+};
+
+async function abrirRestaurar() {
+  await cerrarArchivar();
+  await elegirPestana("#pestana-copias");
+  await abrirCon(marca("utilidades-restaurar"), RESTAURAR);
+}
+
+async function abrirArchivar() {
+  await cerrarRestaurar();
+  await elegirPestana("#pestana-ejercicios");
+  await abrirCon(marca("utilidades-archivar-boton"), ARCHIVAR);
+}
+
+/** Pasos de la ventana de restaurar (sin acciones: solo explican). */
+const PASOS_RESTAURAR: Paso[] = [
+  {
+    elemento: marca("utilidades-restaurar-datos"),
+    titulo: "Qué hay en la copia",
+    texto: "La empresa, el día y la hora en que se hizo, si es completa o el archivo de un ejercicio, y el fichero.",
+  },
+  {
+    elemento: marca("utilidades-restaurar-modo"),
+    titulo: "Cómo restaurar",
+    texto:
+      "«Como una empresa nueva» crea otra empresa con la copia y no toca la actual: lo más seguro si solo quieres consultar algo antiguo.\n\n«Sobrescribir» cambia los datos actuales de la empresa por los de la copia: lo que hiciste después de la copia se pierde. Por eso pide que marques una casilla de confirmación.",
+  },
+  {
+    elemento: marca("utilidades-restaurar-confirmar"),
+    titulo: "Restaurar",
+    texto: "Restaura la copia y abre la empresa restaurada (también con Ctrl+Intro).",
+  },
+];
+
+/** Tutorial de la ventana de restaurar abierta por el usuario. */
+export const tutorialDialogoRestaurar: DefinicionTutorial = {
+  titulo: "Restaurar copia",
+  pasos: [
+    {
+      elemento: RESTAURAR,
+      titulo: "Restaurar una copia",
+      texto: "Devuelve los datos tal como estaban cuando se hizo la copia. Antes de hacerlo, lee bien las dos opciones.",
+    },
+    ...PASOS_RESTAURAR,
+  ],
+};
+
+export const tutorialUtilidades: DefinicionTutorial = {
+  titulo: "Utilidades",
+  alSalir: cerrarTodo,
+  pasos: [
+    {
+      titulo: "Bienvenido a Utilidades",
+      texto:
+        "Aquí están las tareas de mantenimiento: copias de seguridad, reparar la base de datos, cerrar años antiguos, borrar documentos en bloque, probar códigos de barras e importar datos de FactuCont.\n\nVamos a verlas todas, pero tranquilo: en esta demostración no se ejecuta ninguna.\n\nUsa → para avanzar, ← para volver y Esc para salir.",
+    },
+    {
+      elemento: marca("utilidades-pestanas"),
+      antes: en("copias"),
+      titulo: "Los apartados",
+      texto: "Una pestaña por herramienta. Salta con Ctrl+1 a Ctrl+6, o con ← y → cuando una pestaña tiene el foco.",
+    },
+
+    // --- Copias ---
+    {
+      elemento: "#pestana-copias",
+      antes: en("copias"),
+      titulo: "Copias de seguridad",
+      texto:
+        "Una copia es una foto de todos los datos de la empresa guardada en un fichero. Si el ordenador se estropea, te lo roban o borras algo sin querer, con la copia lo recuperas.\n\nConsejo: haz una copia a menudo (por ejemplo, cada semana) y guarda alguna fuera del ordenador, en un pendrive o en la nube.",
+    },
+    {
+      elemento: marca("utilidades-copia"),
+      antes: en("copias"),
+      titulo: "Copia de la empresa abierta",
+      texto: "Se hace al momento, sin cerrar el programa. El resultado es un fichero .factora con todos los datos de la empresa.",
+    },
+    {
+      elemento: marca("utilidades-hacer-copia"),
+      antes: en("copias"),
+      titulo: "Hacer copia",
+      texto: "Guarda la copia en la carpeta de copias de Factora, con un nombre automático. No lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("utilidades-guardar-en"),
+      antes: en("copias"),
+      titulo: "Guardar en…",
+      texto: "Igual, pero eligiendo tú dónde: un pendrive, un disco externo, una carpeta sincronizada con la nube…",
+    },
+    {
+      elemento: marca("utilidades-copias"),
+      antes: en("copias"),
+      titulo: "Copias guardadas",
+      texto:
+        "Las copias de la carpeta de copias, de la más nueva a la más antigua: cuándo se hicieron, de qué empresa, si son completas o el archivo de un ejercicio, y su tamaño.\n\nMuévete con ↑ y ↓; Intro o doble clic abre la ventana para restaurarla.",
+    },
+    {
+      elemento: marca("utilidades-restaurar-fichero"),
+      antes: en("copias"),
+      titulo: "Restaurar otro fichero…",
+      texto: "Para restaurar una copia que no está en la lista, por ejemplo la que guardaste en un pendrive.",
+    },
+    {
+      elemento: marca("utilidades-restaurar"),
+      antes: en("copias"),
+      clic: true,
+      titulo: "Restaurar…",
+      texto:
+        "Restaura la copia seleccionada en la lista. Pulsa «Hazlo por mí» y abro la ventana para que la veas; no restauraremos nada.",
+    },
+    ...PASOS_RESTAURAR.map((paso) => ({ ...paso, antes: abrirRestaurar })),
+    {
+      elemento: marca("utilidades-restaurar-cancelar"),
+      antes: abrirRestaurar,
+      clic: true,
+      titulo: "Cancelar",
+      texto: "Cierra la ventana sin restaurar (también con Esc).",
+    },
+
+    // --- Optimizar ---
+    {
+      elemento: "#pestana-optimizar",
+      antes: en("copias"),
+      clic: true,
+      titulo: "Optimizar",
+      texto: "Pulsa «Hazlo por mí» y abro el apartado.",
+    },
+    {
+      elemento: marca("utilidades-optimizar"),
+      antes: en("optimizar"),
+      titulo: "Revisar y ordenar los datos",
+      texto:
+        "Comprueba que la base de datos no tenga daños, recupera el espacio que dejó lo borrado y la deja más ágil. Úsalo si notas algo raro o el programa va lento.\n\nSi encuentra daños, no toca nada y te lo dice: entonces lo que toca es restaurar una copia.",
+    },
+    {
+      elemento: marca("utilidades-optimizar-ahora"),
+      antes: en("optimizar"),
+      titulo: "Optimizar ahora",
+      texto: "Lo ejecuta y muestra el tamaño antes y después y el espacio recuperado. No lo pulsamos: es solo una demostración.",
+    },
+
+    // --- Ejercicios ---
+    {
+      elemento: "#pestana-ejercicios",
+      antes: en("optimizar"),
+      clic: true,
+      titulo: "Ejercicios",
+      texto: "Un ejercicio es un año de tu negocio, del 1 de enero al 31 de diciembre. Pulsa «Hazlo por mí» y abro el apartado.",
+    },
+    {
+      elemento: marca("utilidades-ejercicio-curso"),
+      antes: en("ejercicios"),
+      titulo: "Ejercicio en curso",
+      texto: "El año que se propone en los documentos nuevos. Al empezar un año nuevo, cámbialo aquí para que las facturas salgan con el año correcto.",
+    },
+    {
+      elemento: campo("ejercicio-en-curso"),
+      antes: en("ejercicios"),
+      titulo: "Nuevo ejercicio",
+      texto: "Elige el año. No puede ser uno archivado.",
+    },
+    {
+      elemento: marca("utilidades-cambiar-ejercicio"),
+      antes: en("ejercicios"),
+      titulo: "Cambiar",
+      texto: "Aplica el cambio. Solo se activa si eliges un año distinto del actual.",
+    },
+    {
+      elemento: marca("utilidades-archivar"),
+      antes: en("ejercicios"),
+      titulo: "Archivar un ejercicio",
+      texto:
+        "Cuando un año ya está cerrado y declarado, puedes archivarlo: Factora hace una copia y lo bloquea. Sus documentos se siguen viendo e imprimiendo, y puedes marcar cobros, pero ya no se pueden crear, cambiar ni borrar.\n\nNo se borra nada: las facturas hay que conservarlas varios años.",
+    },
+    {
+      elemento: marca("utilidades-archivar-boton"),
+      antes: en("ejercicios"),
+      clic: true,
+      titulo: "Archivar…",
+      texto:
+        "Solo aparece en los años anteriores al ejercicio en curso que aún no están archivados. Pulsa «Hazlo por mí» y abro la ventana para que la veas; no archivaremos nada.",
+    },
+    {
+      elemento: campo("archivar-destino"),
+      antes: abrirArchivar,
+      titulo: "Copia del ejercicio",
+      texto: "Dónde se guarda la copia que se hace al archivar. Por omisión, en la carpeta de copias con un nombre automático.",
+    },
+    {
+      elemento: marca("utilidades-archivar-elegir"),
+      antes: abrirArchivar,
+      titulo: "Elegir…",
+      texto: "Para guardar esa copia en otro sitio.",
+    },
+    {
+      elemento: marca("utilidades-archivar-confirmar"),
+      antes: abrirArchivar,
+      titulo: "Archivar",
+      texto: "Hace la copia y cierra el año (también con Ctrl+Intro). Piénsalo bien: un año archivado ya no se puede modificar.",
+    },
+    {
+      elemento: marca("utilidades-archivar-cancelar"),
+      antes: abrirArchivar,
+      clic: true,
+      titulo: "Cancelar",
+      texto: "Cierra la ventana sin archivar (también con Esc).",
+    },
+
+    // --- Borrar un rango ---
+    {
+      elemento: "#pestana-borrar",
+      antes: en("ejercicios"),
+      clic: true,
+      titulo: "Borrar un rango",
+      texto: "Para quitar de una vez muchos documentos que ya no te sirven, como presupuestos viejos. Pulsa «Hazlo por mí» y abro el apartado.",
+    },
+    {
+      elemento: marca("utilidades-borrar"),
+      antes: en("borrar"),
+      titulo: "Qué se puede borrar",
+      texto:
+        "Las facturas y tiques emitidos nunca se borran (si hay un error, se anulan o rectifican). Tampoco los documentos ya convertidos en otro (un albarán ya facturado) ni los de años archivados: si caen en el rango, se listan como conservados. Las existencias se recalculan solas.",
+    },
+    {
+      elemento: campo("rango-tipo"),
+      antes: en("borrar"),
+      titulo: "Documentos",
+      texto: "Qué tipo de documento quieres borrar: albaranes, presupuestos, gastos, pedidos a proveedores…",
+    },
+    {
+      elemento: campo("rango-serie"),
+      antes: en("borrar"),
+      titulo: "Serie",
+      texto: "La serie de numeración. Vacía es la general.",
+    },
+    {
+      elemento: campo("rango-ejercicio"),
+      antes: en("borrar"),
+      titulo: "Ejercicio",
+      texto: "El año de los documentos.",
+    },
+    {
+      elemento: campo("rango-desde-numero"),
+      antes: en("borrar"),
+      titulo: "Desde el nº",
+      texto: "Primer número del rango. Por ejemplo, del 1 al 50 borra esos cincuenta presupuestos.",
+    },
+    {
+      elemento: campo("rango-hasta-numero"),
+      antes: en("borrar"),
+      titulo: "Hasta el nº",
+      texto: "Último número del rango.",
+    },
+    {
+      elemento: campo("rango-desde"),
+      antes: en("borrar"),
+      titulo: "Desde la fecha",
+      texto: "También puedes limitar por fechas, solas o junto con los números.",
+    },
+    {
+      elemento: campo("rango-hasta"),
+      antes: en("borrar"),
+      titulo: "Hasta la fecha",
+      texto: "Última fecha del rango.",
+    },
+    {
+      elemento: marca("utilidades-previsualizar"),
+      antes: en("borrar"),
+      titulo: "Previsualizar",
+      texto: "Primero, siempre: muestra qué se borraría y qué se conservaría, sin borrar nada. También con Intro desde cualquier campo.",
+    },
+    {
+      elemento: marca("utilidades-borrar-rango"),
+      antes: en("borrar"),
+      titulo: "Borrar",
+      texto:
+        "Solo se activa después de previsualizar y pide confirmación. No se puede deshacer: haz antes una copia de seguridad. No lo pulsamos: es solo una demostración.",
+    },
+
+    // --- Códigos de barras ---
+    {
+      elemento: "#pestana-codigos",
+      antes: en("borrar"),
+      clic: true,
+      titulo: "Códigos de barras",
+      texto: "Para probar cómo quedará un código en las etiquetas antes de imprimirlas. Pulsa «Hazlo por mí» y abro el apartado.",
+    },
+    {
+      elemento: campo("barras-simbologia"),
+      antes: en("codigos"),
+      titulo: "Simbología",
+      texto:
+        "El tipo de código. EAN-13 es el de los productos del súper; EAN-8, su versión corta; Code39 admite también letras. «Óptima» elige el que ocupa menos.",
+    },
+    {
+      elemento: campo("barras-codigo"),
+      antes: en("codigos"),
+      titulo: "Código",
+      texto:
+        "Escribe el código. En EAN-13, si pones menos cifras se completa con ceros y se añade la última, el dígito de control que usan los lectores para detectar errores. Escribo uno de prueba: no se guarda en ningún sitio.",
+      escribir: "123456",
+    },
+    {
+      elemento: campo("barras-texto"),
+      antes: en("codigos"),
+      titulo: "Texto legible",
+      texto: "Pone los números debajo de las barras, para poder teclearlos si el lector falla.",
+    },
+    {
+      elemento: marca("utilidades-barras-muestra"),
+      antes: en("codigos"),
+      titulo: "Resultado",
+      texto: "Así quedará: el dibujo, el código completo con su dígito de control y su anchura.",
+    },
+
+    // --- Importar ---
+    {
+      elemento: "#pestana-importar",
+      antes: en("codigos"),
+      clic: true,
+      titulo: "Importar de FactuCont",
+      texto: "Si vienes de FactuCont 5, puedes traer aquí tus datos. Pulsa «Hazlo por mí» y abro el apartado.",
+    },
+    {
+      elemento: marca("utilidades-importar"),
+      antes: en("importar"),
+      titulo: "Cómo funciona",
+      texto:
+        "Son tres pasos: eliges la carpeta de datos de FactuCont, eliges la empresa que quieres traer y Factora la copia en una empresa nueva, con un informe al final.\n\nLos ficheros de FactuCont solo se leen y la empresa que tienes abierta no cambia.",
+    },
+    {
+      elemento: campo("importar-carpeta"),
+      antes: en("importar"),
+      titulo: "Carpeta de FactuCont",
+      texto: "La carpeta donde FactuCont guarda sus datos (la que contiene EMPRESA.dbf). Escríbela o búscala con «Examinar…» y pulsa «Analizar».",
+    },
+    {
+      elemento: marca("atajos"),
+      antes: cerrarTodo,
+      titulo: "Atajos de teclado",
+      texto: "Abajo tienes siempre las teclas de esta pantalla. Con F1 vuelves a ver este tutorial cuando quieras.",
+    },
+    {
+      titulo: "¡Listo!",
+      texto: "Ya conoces las utilidades. Recuerda: una copia de seguridad a tiempo evita muchos disgustos. Pulsa F1 en cualquier pantalla para ver su tutorial.",
+    },
+  ],
+};

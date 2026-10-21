@@ -75,7 +75,7 @@
   {#if error}
     <p role="alert" class="u-resultado u-error"><Icono nombre="alerta" clase="mt-px" />{error}</p>
   {:else if resultado}
-    <section class="u-tarjeta flex items-center gap-6">
+    <section class="u-tarjeta flex items-center gap-6" data-tutorial="utilidades-barras-muestra">
       <div class="rounded-md border border-borde bg-white p-3">
         <!-- SVG generado por el backend (texto escapado). -->
         {@html svg}

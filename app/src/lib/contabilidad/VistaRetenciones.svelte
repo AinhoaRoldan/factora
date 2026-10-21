@@ -38,14 +38,14 @@
       <Icono nombre="alerta" />{error}
     </p>
   {/if}
-  <p class="text-[12px] text-texto-2">
+  <p class="text-[12px] text-texto-2" data-tutorial="contabilidad-retenciones-nota">
     Retenciones que la empresa practica en sus gastos. El epígrafe decide el modelo: alquileres → 115; nóminas → 111
     (trabajo); el resto con retención → 111 (actividades económicas).
   </p>
 
   {#if m111 && m115}
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-3" data-tutorial="contabilidad-111">
         <Tarjeta titulo="Modelo 111 · Retenciones del trabajo y profesionales" columnas={["Percepciones", "Retenciones"]}>
           <LineaModelo
             etiqueta="Rendimientos del trabajo"
@@ -70,7 +70,7 @@
         <TablaPerceptores perceptores={m111.perceptores} />
       </div>
 
-      <div class="flex flex-col gap-3">
+      <div class="flex flex-col gap-3" data-tutorial="contabilidad-115">
         <Tarjeta titulo="Modelo 115 · Retenciones de arrendamientos" columnas={["Base", "Retenciones"]}>
           <LineaModelo
             etiqueta="Arrendamientos de inmuebles urbanos"

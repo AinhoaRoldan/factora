@@ -103,3 +103,35 @@ export async function cerrarEditor() {
   document.querySelector<HTMLButtonElement>(`${EDITOR} footer button[type="button"]`)?.click();
   for (let i = 0; i < 20 && editorAbierto(); i++) await esperar(25);
 }
+
+// --- Pestañas y diálogos que abre el tutorial (Contabilidad, Bancos, Recibos, Utilidades) ---
+// Pensadas para `antes`: no hacen nada si la pantalla ya está como se pide, así que pueden
+// repetirse al ir y volver entre pasos.
+
+/** Pulsa el botón si existe y no está deshabilitado. */
+export function pulsarSiHay(selector: string) {
+  const boton = document.querySelector<HTMLButtonElement>(selector);
+  if (boton && !boton.disabled) boton.click();
+}
+
+/** Selecciona una pestaña o una opción (`aria-selected` / `aria-checked`) si no lo está ya. */
+export async function elegirPestana(selector: string) {
+  const pestana = document.querySelector<HTMLElement>(selector);
+  if (!pestana || pestana.getAttribute("aria-selected") === "true" || pestana.getAttribute("aria-checked") === "true") return;
+  pestana.click();
+  await esperar(80);
+}
+
+/** Abre un diálogo pulsando `boton` si `abierto` (un elemento de dentro) no está a la vista. */
+export async function abrirCon(boton: string, abierto: string) {
+  if (document.querySelector(abierto)) return;
+  pulsarSiHay(boton);
+  await esperarElemento(abierto);
+}
+
+/** Cierra un diálogo pulsando `boton` (su Cancelar, sin guardar) y espera a que `abierto` desaparezca. */
+export async function cerrarCon(boton: string, abierto: string) {
+  if (!document.querySelector(abierto)) return;
+  pulsarSiHay(boton);
+  for (let i = 0; i < 20 && document.querySelector(abierto); i++) await esperar(25);
+}

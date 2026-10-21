@@ -79,12 +79,13 @@
     <div class="ml-auto flex items-center gap-2">
       {#if guardada}
         <span class="text-[12px] text-texto-2">Guardado el {fecha(guardada.fecha)}</span>
-        <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={olvidar}>Olvidar</button>
+        <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={olvidar} data-tutorial="contabilidad-303-olvidar">Olvidar</button>
       {/if}
       <button
         type="button"
         class="boton boton-primario"
         disabled={!trimestral || ocupado || !modelo}
+        data-tutorial="contabilidad-303-guardar"
         title={trimestral ? "Guarda el resultado para arrastrar las cuotas a compensar" : "Elige un trimestre"}
         onclick={guardar}
       >
@@ -108,58 +109,82 @@
     {/each}
 
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      <Tarjeta titulo="IVA devengado" columnas={["Base imponible", "Cuota"]}>
-        {#each modelo.devengado as l (l.tipo)}
-          <LineaModelo etiqueta="Régimen general al {porcentaje(l.tipo)}" base={l.base} valor={l.cuota} />
-        {:else}
-          <p class="px-4 py-1.5 text-[13px] text-texto-2">Sin ventas en el periodo.</p>
-        {/each}
-        {#each modelo.recargo_equivalencia as l (l.tipo)}
-          <LineaModelo etiqueta="Recargo de equivalencia al {porcentaje(l.tipo)}" base={l.base} valor={l.cuota} />
-        {/each}
-        {#if !esCero(modelo.base_exenta)}
-          <LineaModelo etiqueta="Operaciones exentas o al 0 %" nota="Informativo: no generan cuota" base={modelo.base_exenta} valor="0" />
-        {/if}
-        <LineaModelo etiqueta="Total cuota devengada" casilla="27" valor={modelo.total_devengado} nivel="total" />
-      </Tarjeta>
+      <div data-tutorial="contabilidad-303-devengado">
+        <Tarjeta titulo="IVA devengado" columnas={["Base imponible", "Cuota"]}>
+          {#each modelo.devengado as l (l.tipo)}
+            <LineaModelo etiqueta="Régimen general al {porcentaje(l.tipo)}" base={l.base} valor={l.cuota} />
+          {:else}
+            <p class="px-4 py-1.5 text-[13px] text-texto-2">Sin ventas en el periodo.</p>
+          {/each}
+          {#each modelo.recargo_equivalencia as l (l.tipo)}
+            <LineaModelo etiqueta="Recargo de equivalencia al {porcentaje(l.tipo)}" base={l.base} valor={l.cuota} />
+          {/each}
+          {#if !esCero(modelo.base_exenta)}
+            <LineaModelo etiqueta="Operaciones exentas o al 0 %" nota="Informativo: no generan cuota" base={modelo.base_exenta} valor="0" />
+          {/if}
+          <div data-tutorial="contabilidad-303-c27">
+            <LineaModelo etiqueta="Total cuota devengada" casilla="27" valor={modelo.total_devengado} nivel="total" />
+          </div>
+        </Tarjeta>
+      </div>
 
-      <Tarjeta titulo="IVA deducible" columnas={["Base imponible", "Cuota"]}>
-        <LineaModelo
-          etiqueta="Operaciones interiores corrientes"
-          casilla="28-29"
-          base={modelo.deducible_corrientes.base}
-          valor={modelo.deducible_corrientes.cuota}
-        />
-        <LineaModelo
-          etiqueta="Operaciones interiores con bienes de inversión"
-          casilla="30-31"
-          base={modelo.deducible_bienes_inversion.base}
-          valor={modelo.deducible_bienes_inversion.cuota}
-        />
-        <LineaModelo etiqueta="Total a deducir" casilla="45" valor={modelo.total_deducir} nivel="total" />
+      <div data-tutorial="contabilidad-303-deducible">
+        <Tarjeta titulo="IVA deducible" columnas={["Base imponible", "Cuota"]}>
+          <div data-tutorial="contabilidad-303-c28">
+            <LineaModelo
+              etiqueta="Operaciones interiores corrientes"
+              casilla="28-29"
+              base={modelo.deducible_corrientes.base}
+              valor={modelo.deducible_corrientes.cuota}
+            />
+          </div>
+          <div data-tutorial="contabilidad-303-c30">
+            <LineaModelo
+              etiqueta="Operaciones interiores con bienes de inversión"
+              casilla="30-31"
+              base={modelo.deducible_bienes_inversion.base}
+              valor={modelo.deducible_bienes_inversion.cuota}
+            />
+          </div>
+          <div data-tutorial="contabilidad-303-c45">
+            <LineaModelo etiqueta="Total a deducir" casilla="45" valor={modelo.total_deducir} nivel="total" />
+          </div>
+        </Tarjeta>
+      </div>
+    </div>
+
+    <div data-tutorial="contabilidad-303-liquidacion">
+      <Tarjeta titulo="Liquidación">
+        <div data-tutorial="contabilidad-303-c46">
+          <LineaModelo etiqueta="Resultado del régimen general (devengado − deducible)" casilla="46" valor={modelo.diferencia} />
+        </div>
+        <div data-tutorial="contabilidad-303-compensar">
+          <LineaModelo
+            etiqueta="Cuotas a compensar de periodos anteriores"
+            nota="Pendientes al empezar el periodo (guardadas o recalculadas en el mismo ejercicio)"
+            valor={modelo.compensar_pendiente}
+          />
+          <LineaModelo etiqueta="Cuotas a compensar aplicadas en este periodo" valor={modelo.compensar_aplicado} />
+        </div>
+        <div data-tutorial="contabilidad-303-final">
+          <LineaModelo etiqueta="Resultado de la liquidación" valor={modelo.resultado} nivel="total" />
+        </div>
+        <div data-tutorial="contabilidad-303-quedan">
+          <LineaModelo etiqueta="Quedan para compensar en periodos posteriores" valor={modelo.a_compensar} />
+        </div>
       </Tarjeta>
     </div>
 
-    <Tarjeta titulo="Liquidación">
-      <LineaModelo etiqueta="Resultado del régimen general (devengado − deducible)" casilla="46" valor={modelo.diferencia} />
-      <LineaModelo
-        etiqueta="Cuotas a compensar de periodos anteriores"
-        nota="Pendientes al empezar el periodo (guardadas o recalculadas en el mismo ejercicio)"
-        valor={modelo.compensar_pendiente}
-      />
-      <LineaModelo etiqueta="Cuotas a compensar aplicadas en este periodo" valor={modelo.compensar_aplicado} />
-      <LineaModelo etiqueta="Resultado de la liquidación" valor={modelo.resultado} nivel="total" />
-      <LineaModelo etiqueta="Quedan para compensar en periodos posteriores" valor={modelo.a_compensar} />
-    </Tarjeta>
-
-    {#if !esCero(modelo.a_ingresar)}
-      <Resultado etiqueta="A ingresar" tono="ingresar" valor={modelo.a_ingresar} detalle={nombrePeriodo(modelo.periodo)} />
-    {:else if !esCero(modelo.a_devolver)}
-      <Resultado etiqueta="A devolver" tono="favor" valor={modelo.a_devolver} detalle="Solicitud de devolución en el último periodo" />
-    {:else if Number(modelo.resultado) < 0}
-      <Resultado etiqueta="A compensar" tono="favor" valor={modelo.a_compensar} detalle="Se arrastra al periodo siguiente" />
-    {:else}
-      <Resultado etiqueta="Sin actividad o resultado cero" valor="0" />
-    {/if}
+    <div data-tutorial="contabilidad-303-resultado">
+      {#if !esCero(modelo.a_ingresar)}
+        <Resultado etiqueta="A ingresar" tono="ingresar" valor={modelo.a_ingresar} detalle={nombrePeriodo(modelo.periodo)} />
+      {:else if !esCero(modelo.a_devolver)}
+        <Resultado etiqueta="A devolver" tono="favor" valor={modelo.a_devolver} detalle="Solicitud de devolución en el último periodo" />
+      {:else if Number(modelo.resultado) < 0}
+        <Resultado etiqueta="A compensar" tono="favor" valor={modelo.a_compensar} detalle="Se arrastra al periodo siguiente" />
+      {:else}
+        <Resultado etiqueta="Sin actividad o resultado cero" valor="0" />
+      {/if}
+    </div>
   {/if}
 </div>

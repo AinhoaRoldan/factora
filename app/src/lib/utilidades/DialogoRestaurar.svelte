@@ -7,6 +7,10 @@
   import Casilla from "../componentes/Casilla.svelte";
   import Dialogo from "../componentes/DialogoModal.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialDialogoRestaurar } from "./tutorial";
+
+  usarTutorial(tutorialDialogoRestaurar);
 
   let {
     copia,
@@ -50,14 +54,14 @@
 
 <Dialogo id="restaurar" titulo="Restaurar copia de seguridad" ancho="max-w-lg" {oncerrar}
   onteclado={(e) => { if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); restaurar(); } }}>
-  <dl class="grid grid-cols-[8rem_1fr] gap-y-1 rounded-md bg-fondo px-3 py-2.5 text-[13px]">
+  <dl class="grid grid-cols-[8rem_1fr] gap-y-1 rounded-md bg-fondo px-3 py-2.5 text-[13px]" data-tutorial="utilidades-restaurar-datos">
     <dt class="text-texto-2">Empresa</dt><dd>{m.empresa.codigo} · {m.empresa.nombre} <span class="text-texto-2">({m.empresa.nif})</span></dd>
     <dt class="text-texto-2">Hecha el</dt><dd class="tabular-nums">{fechaHora(m.creada)}</dd>
     <dt class="text-texto-2">Contenido</dt><dd>{m.ejercicio ? `Archivo del ejercicio ${m.ejercicio}` : "Copia completa"} · {tamano(copia.tamano)}</dd>
     <dt class="text-texto-2">Fichero</dt><dd class="seleccionable truncate" title={copia.ruta}>{copia.ruta}</dd>
   </dl>
 
-  <div role="radiogroup" aria-label="Cómo restaurar" class="mt-4 flex flex-col gap-2">
+  <div role="radiogroup" aria-label="Cómo restaurar" class="mt-4 flex flex-col gap-2" data-tutorial="utilidades-restaurar-modo">
     {#each [{ v: "nueva" as const, t: "Como una empresa nueva", d: "Se crea con el siguiente código libre; la empresa actual no se toca." },
       { v: "sobrescribir" as const, t: `Sobrescribir la empresa ${m.empresa.codigo}`, d: existente ? `Los datos actuales de ${existente.nombre} se sustituirán por los de la copia.` : "No existe ninguna empresa con ese código." }] as op (op.v)}
       <button
@@ -94,8 +98,8 @@
   {/if}
 
   {#snippet pie()}
-    <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar <kbd>Esc</kbd></button>
-    <button type="button" class={["boton", modo === "sobrescribir" ? "boton-peligro" : "boton-primario"]} disabled={!listo || restaurando} onclick={restaurar}>
+    <button type="button" class="boton boton-secundario" onclick={oncerrar} data-tutorial="utilidades-restaurar-cancelar">Cancelar <kbd>Esc</kbd></button>
+    <button type="button" class={["boton", modo === "sobrescribir" ? "boton-peligro" : "boton-primario"]} disabled={!listo || restaurando} onclick={restaurar} data-tutorial="utilidades-restaurar-confirmar">
       <Icono nombre="restaurar" /> {restaurando ? "Restaurando…" : "Restaurar"} <kbd>Ctrl+Intro</kbd>
     </button>
   {/snippet}

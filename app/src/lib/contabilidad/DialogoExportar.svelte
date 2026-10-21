@@ -93,7 +93,7 @@
       </Campo>
     </div>
     <div class="mt-5 flex justify-end gap-2">
-      <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar <kbd>Esc</kbd></button>
+      <button type="button" class="boton boton-secundario" onclick={oncerrar} data-tutorial="contabilidad-exportar-cancelar">Cancelar <kbd>Esc</kbd></button>
       <button type="button" class="boton boton-primario" disabled={ocupado || !ruta.trim()} onclick={exportar}>
         <Icono nombre="hecho" />{ocupado ? "Exportando…" : "Exportar"}
       </button>

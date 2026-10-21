@@ -79,17 +79,17 @@
 </script>
 
 <div class="flex max-w-5xl flex-col gap-4">
-  <section class="u-tarjeta flex items-center gap-4">
+  <section class="u-tarjeta flex items-center gap-4" data-tutorial="utilidades-copia">
     <div class="grid size-10 shrink-0 place-items-center rounded-full bg-acento-suave text-acento"><Icono nombre="guardar" tamano={20} /></div>
     <div class="min-w-0">
       <h2 class="u-titulo">Copia de la empresa abierta</h2>
       <p class="u-texto">Se hace en caliente, sin cerrar el programa: un fichero <strong>.factora</strong> con la base de datos y sus datos de identificación.</p>
     </div>
     <div class="ml-auto flex shrink-0 gap-2">
-      <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={() => hacerCopia(true)}>
+      <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={() => hacerCopia(true)} data-tutorial="utilidades-guardar-en">
         <Icono nombre="carpeta" /> Guardar en…
       </button>
-      <button type="button" class="boton boton-primario" disabled={ocupado} onclick={() => hacerCopia(false)}>
+      <button type="button" class="boton boton-primario" disabled={ocupado} onclick={() => hacerCopia(false)} data-tutorial="utilidades-hacer-copia">
         <Icono nombre="guardar" /> {ocupado ? "Copiando…" : "Hacer copia"}
       </button>
     </div>
@@ -102,17 +102,17 @@
     </p>
   {/if}
 
-  <section class="u-tarjeta p-0!">
+  <section class="u-tarjeta p-0!" data-tutorial="utilidades-copias">
     <header class="flex items-center gap-3 px-4 py-3">
       <div>
         <h2 class="u-titulo">Copias guardadas</h2>
         <p class="text-[12px] text-texto-2">En la carpeta de copias, de la más reciente a la más antigua.</p>
       </div>
       <div class="ml-auto flex gap-2">
-        <button type="button" class="boton boton-secundario" onclick={restaurarDeFichero}>
+        <button type="button" class="boton boton-secundario" onclick={restaurarDeFichero} data-tutorial="utilidades-restaurar-fichero">
           <Icono nombre="carpeta" /> Restaurar otro fichero…
         </button>
-        <button type="button" class="boton boton-secundario" disabled={!seleccionada}
+        <button type="button" class="boton boton-secundario" disabled={!seleccionada} data-tutorial="utilidades-restaurar"
           onclick={() => (aRestaurar = copias.find((c) => c.ruta === seleccionada) ?? null)}>
           <Icono nombre="restaurar" /> Restaurar…
         </button>

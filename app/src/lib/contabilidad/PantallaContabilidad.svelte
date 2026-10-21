@@ -13,6 +13,10 @@
   import VistaRetenciones from "./VistaRetenciones.svelte";
   import VistaUtilidades from "./VistaUtilidades.svelte";
   import { NOMBRES_PERIODO } from "./formato";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialContabilidad } from "./tutorial";
+
+  usarTutorial(tutorialContabilidad);
 
   type Pestana = "303" | "130" | "retenciones" | "libros" | "anuales" | "bienes" | "utilidades";
   const PESTANAS: { id: Pestana; nombre: string; detalle: string; anual?: boolean }[] = [
@@ -97,9 +101,9 @@
 <div class="flex min-h-0 flex-1 flex-col gap-4 px-6 pt-5 pb-4">
   <header class="flex flex-wrap items-center gap-3">
     <h1 class="text-xl font-semibold tracking-tight">Contabilidad</h1>
-    <div class="ml-auto flex items-center gap-2">
+    <div class="ml-auto flex items-center gap-2" data-tutorial="contabilidad-periodo">
       <span id="etiqueta-ejercicio" class="text-[12px] font-medium text-texto-2">Ejercicio</span>
-      <div class="w-24">
+      <div class="w-24" data-tutorial="contabilidad-ejercicio">
         <Selector id="contabilidad-ejercicio" opciones={EJERCICIOS} bind:valor={ejercicio} describedby="etiqueta-ejercicio" />
       </div>
       <button
@@ -111,7 +115,7 @@
       >
         <Icono nombre="desplegar" clase="rotate-90" />
       </button>
-      <div class={[actual.anual && "opacity-50"]} title={actual.anual ? "Este apartado es anual" : undefined}>
+      <div class={[actual.anual && "opacity-50"]} data-tutorial="contabilidad-trimestre" title={actual.anual ? "Este apartado es anual" : undefined}>
         <Segmentos id="contabilidad-periodo" etiqueta="Periodo" opciones={PERIODOS} bind:valor={periodoElegido} />
       </div>
       <button
@@ -126,7 +130,7 @@
     </div>
   </header>
 
-  <div role="tablist" aria-label="Apartados de contabilidad" class="flex gap-1 border-b border-borde">
+  <div role="tablist" aria-label="Apartados de contabilidad" class="flex gap-1 border-b border-borde" data-tutorial="contabilidad-pestanas">
     {#each PESTANAS as p, i (p.id)}
       <button
         type="button"
@@ -170,7 +174,7 @@
     {/if}
   </div>
 
-  <p class="text-[11px] text-texto-2">
+  <p class="text-[11px] text-texto-2" data-tutorial="contabilidad-aviso">
     Cálculo orientativo para preparar las declaraciones; Factora no presenta modelos ante la AEAT. Revisa los datos
     antes de presentarlos.
   </p>

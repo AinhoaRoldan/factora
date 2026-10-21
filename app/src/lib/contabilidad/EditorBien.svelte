@@ -11,6 +11,10 @@
   import Selector from "../componentes/Selector.svelte";
   import Segmentos from "./Segmentos.svelte";
   import { fecha, importe, textoError } from "./formato";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEditorBien } from "./tutorial";
+
+  usarTutorial(tutorialEditorBien);
 
   type CampoBien = keyof DatosBien;
 

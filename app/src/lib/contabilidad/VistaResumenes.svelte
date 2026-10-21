@@ -64,47 +64,51 @@
 
   {#if resumen === "390" && m390}
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
-      <Tarjeta titulo="IVA del año" columnas={["Base imponible", "Cuota"]}>
-        {#each m390.anual.devengado as l (l.tipo)}
-          <LineaModelo etiqueta="Devengado al {porcentaje(l.tipo)}" base={l.base} valor={l.cuota} />
-        {/each}
-        {#each m390.anual.recargo_equivalencia as l (l.tipo)}
-          <LineaModelo etiqueta="Recargo de equivalencia al {porcentaje(l.tipo)}" base={l.base} valor={l.cuota} />
-        {/each}
-        <LineaModelo etiqueta="Total devengado" valor={m390.anual.total_devengado} nivel="subtotal" />
-        <LineaModelo
-          etiqueta="Deducible en operaciones corrientes"
-          base={m390.anual.deducible_corrientes.base}
-          valor={m390.anual.deducible_corrientes.cuota}
-        />
-        <LineaModelo
-          etiqueta="Deducible en bienes de inversión"
-          base={m390.anual.deducible_bienes_inversion.base}
-          valor={m390.anual.deducible_bienes_inversion.cuota}
-        />
-        <LineaModelo etiqueta="Total a deducir" valor={m390.anual.total_deducir} nivel="subtotal" />
-        <LineaModelo etiqueta="Compensaciones del ejercicio anterior aplicadas" valor={m390.anual.compensar_aplicado} />
-        <LineaModelo etiqueta="Resultado del año" nota="Devengado − deducible − compensaciones del año anterior" valor={m390.anual.resultado} nivel="total" />
-        <LineaModelo etiqueta="Volumen de operaciones" nota="Bases devengadas, incluidas las exentas" valor={m390.volumen_operaciones} />
-      </Tarjeta>
-      <Tarjeta titulo="Resultado de las autoliquidaciones (303)" columnas={["Cuota devengada", "Resultado"]}>
-        {#each m390.trimestres as t (t.periodo.periodo)}
+      <div data-tutorial="contabilidad-390-anual">
+        <Tarjeta titulo="IVA del año" columnas={["Base imponible", "Cuota"]}>
+          {#each m390.anual.devengado as l (l.tipo)}
+            <LineaModelo etiqueta="Devengado al {porcentaje(l.tipo)}" base={l.base} valor={l.cuota} />
+          {/each}
+          {#each m390.anual.recargo_equivalencia as l (l.tipo)}
+            <LineaModelo etiqueta="Recargo de equivalencia al {porcentaje(l.tipo)}" base={l.base} valor={l.cuota} />
+          {/each}
+          <LineaModelo etiqueta="Total devengado" valor={m390.anual.total_devengado} nivel="subtotal" />
           <LineaModelo
-            etiqueta="{t.periodo.periodo} {t.periodo.ejercicio}"
-            nota={t.guardado ? "Guardado" : "Calculado"}
-            base={t.total_devengado}
-            valor={t.resultado}
+            etiqueta="Deducible en operaciones corrientes"
+            base={m390.anual.deducible_corrientes.base}
+            valor={m390.anual.deducible_corrientes.cuota}
           />
-        {/each}
-        <LineaModelo etiqueta="Suma de resultados" valor={m390.suma_resultados} nivel="total" />
-      </Tarjeta>
+          <LineaModelo
+            etiqueta="Deducible en bienes de inversión"
+            base={m390.anual.deducible_bienes_inversion.base}
+            valor={m390.anual.deducible_bienes_inversion.cuota}
+          />
+          <LineaModelo etiqueta="Total a deducir" valor={m390.anual.total_deducir} nivel="subtotal" />
+          <LineaModelo etiqueta="Compensaciones del ejercicio anterior aplicadas" valor={m390.anual.compensar_aplicado} />
+          <LineaModelo etiqueta="Resultado del año" nota="Devengado − deducible − compensaciones del año anterior" valor={m390.anual.resultado} nivel="total" />
+          <LineaModelo etiqueta="Volumen de operaciones" nota="Bases devengadas, incluidas las exentas" valor={m390.volumen_operaciones} />
+        </Tarjeta>
+      </div>
+      <div data-tutorial="contabilidad-390-trimestres">
+        <Tarjeta titulo="Resultado de las autoliquidaciones (303)" columnas={["Cuota devengada", "Resultado"]}>
+          {#each m390.trimestres as t (t.periodo.periodo)}
+            <LineaModelo
+              etiqueta="{t.periodo.periodo} {t.periodo.ejercicio}"
+              nota={t.guardado ? "Guardado" : "Calculado"}
+              base={t.total_devengado}
+              valor={t.resultado}
+            />
+          {/each}
+          <LineaModelo etiqueta="Suma de resultados" valor={m390.suma_resultados} nivel="total" />
+        </Tarjeta>
+      </div>
     </div>
   {:else if resumen === "347" && m347}
     <p class="text-[12px] text-texto-2">
       Clientes (clave B) y proveedores (clave A) con más de {importe(m347.umbral)} € en el año, IVA incluido. No se incluyen
       tiques, operaciones con retención (van al 190/180), nóminas ni Seguridad Social.
     </p>
-    <div class="overflow-hidden rounded-lg border border-borde bg-superficie">
+    <div class="overflow-hidden rounded-lg border border-borde bg-superficie" data-tutorial="contabilidad-347-tabla">
       <table class="tabla-fiscal">
         <thead>
           <tr>
@@ -135,12 +139,12 @@
         </tbody>
       </table>
     </div>
-    <div class="grid grid-cols-2 gap-3">
+    <div class="grid grid-cols-2 gap-3" data-tutorial="contabilidad-347-totales">
       <Resultado etiqueta="Total clientes (B)" valor={m347.total_clientes} />
       <Resultado etiqueta="Total proveedores (A)" valor={m347.total_proveedores} />
     </div>
   {:else if (resumen === "190" || resumen === "180") && retenciones}
-    <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
+    <div class="grid grid-cols-1 gap-4 xl:grid-cols-2" data-tutorial="contabilidad-190-180">
       <Tarjeta titulo="Modelo {retenciones.modelo} · {ejercicio}" columnas={["Base", "Retenciones"]}>
         <LineaModelo
           etiqueta="Perceptores"

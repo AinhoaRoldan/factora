@@ -83,7 +83,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="flex max-w-5xl flex-col gap-4" onkeydown={teclado}>
-  <section class="u-tarjeta">
+  <section class="u-tarjeta" data-tutorial="utilidades-borrar">
     <h2 class="u-titulo">Borrar un rango de documentos</h2>
     <p class="u-texto">
       Borra los documentos de una serie entre dos números o fechas. Nunca se borran las facturas ni los tiques emitidos
@@ -115,10 +115,10 @@
         <SelectorFecha id="rango-hasta" vacio placeholder="Cualquiera" bind:valor={hasta} oncambio={invalidar} invalido={Boolean(errores.hasta)} />
       </Campo>
       <div class="col-span-6 flex items-end justify-end gap-2">
-        <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={() => ejecutar(true)}>
+        <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={() => ejecutar(true)} data-tutorial="utilidades-previsualizar">
           <Icono nombre="buscar" /> Previsualizar <kbd>Intro</kbd>
         </button>
-        <button type="button" class="boton boton-peligro" disabled={ocupado || !informe?.simulado || informe.borrados.length === 0}
+        <button type="button" class="boton boton-peligro" disabled={ocupado || !informe?.simulado || informe.borrados.length === 0} data-tutorial="utilidades-borrar-rango"
           onclick={() => (confirmar = true)}>
           <Icono nombre="borrar" /> Borrar {informe?.simulado && informe.borrados.length ? informe.borrados.length : ""}
         </button>

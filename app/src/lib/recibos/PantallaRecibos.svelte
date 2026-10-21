@@ -15,6 +15,10 @@
   import Selector from "../componentes/Selector.svelte";
   import TablaRecibos from "./TablaRecibos.svelte";
   import DialogoRemesa from "./DialogoRemesa.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialRecibos } from "./tutorial";
+
+  usarTutorial(tutorialRecibos);
 
   // Listados → Impresión de recibos: búsquedas sucesivas (por cliente o por vencimiento) llenan
   // «Disponibles»; los marcados pasan a «Seleccionados», que se imprimen o se remesan en SEPA.
@@ -166,8 +170,8 @@
             <CampoFecha id="recibos-hasta" bind:valor={hasta} />
           </Campo>
           <div class="col-span-3 flex justify-end gap-2">
-            <button type="button" class="boton boton-secundario" onclick={() => { clienteId = null; desde = null; hasta = null; buscar(); }}>Todos</button>
-            <button type="submit" class="boton boton-primario" disabled={buscando}><Icono nombre="buscar" /> Buscar <kbd>F5</kbd></button>
+            <button type="button" class="boton boton-secundario" onclick={() => { clienteId = null; desde = null; hasta = null; buscar(); }} data-tutorial="recibos-todos">Todos</button>
+            <button type="submit" class="boton boton-primario" disabled={buscando} data-tutorial="recibos-buscar"><Icono nombre="buscar" /> Buscar <kbd>F5</kbd></button>
           </div>
         </form>
       </section>
@@ -180,29 +184,33 @@
       {/if}
 
       <div class="grid grid-cols-2 gap-4">
-        <TablaRecibos
-          id="disponibles"
-          titulo="Disponibles"
-          vacio={buscando ? "Buscando…" : "No hay recibos pendientes con estos criterios."}
-          recibos={visibles}
-          accion="Añadir"
-          iconoAccion="derecha"
-          tecla="Intro"
-          onaccion={anadir}
-        />
-        <TablaRecibos
-          id="seleccionados"
-          titulo="Seleccionados"
-          vacio="Añade recibos desde la lista de disponibles."
-          recibos={seleccionados}
-          accion="Quitar"
-          iconoAccion="izquierda"
-          tecla="Supr"
-          onaccion={quitar}
-        />
+        <div class="min-w-0" data-tutorial="recibos-disponibles">
+          <TablaRecibos
+            id="disponibles"
+            titulo="Disponibles"
+            vacio={buscando ? "Buscando…" : "No hay recibos pendientes con estos criterios."}
+            recibos={visibles}
+            accion="Añadir"
+            iconoAccion="derecha"
+            tecla="Intro"
+            onaccion={anadir}
+          />
+        </div>
+        <div class="min-w-0" data-tutorial="recibos-seleccionados">
+          <TablaRecibos
+            id="seleccionados"
+            titulo="Seleccionados"
+            vacio="Añade recibos desde la lista de disponibles."
+            recibos={seleccionados}
+            accion="Quitar"
+            iconoAccion="izquierda"
+            tecla="Supr"
+            onaccion={quitar}
+          />
+        </div>
       </div>
 
-      <section class="u-tarjeta flex items-center gap-3">
+      <section class="u-tarjeta flex items-center gap-3" data-tutorial="recibos-resumen">
         <div class="text-[13px]">
           <span class="font-semibold tabular-nums">{seleccionados.length}</span> recibos seleccionados ·
           <span class="font-semibold tabular-nums">{euros(total)}</span>
@@ -211,16 +219,16 @@
           {/if}
         </div>
         <div class="ml-auto flex gap-2">
-          <button type="button" class="boton boton-secundario" disabled={ocupado || seleccionados.length === 0} onclick={imprimir}>
+          <button type="button" class="boton boton-secundario" disabled={ocupado || seleccionados.length === 0} onclick={imprimir} data-tutorial="recibos-imprimir">
             <Icono nombre="facturas" /> Imprimir recibos <kbd>Ctrl+P</kbd>
           </button>
-          <button type="button" class="boton boton-primario" disabled={ocupado || seleccionados.length === 0} onclick={() => (generando = true)}>
+          <button type="button" class="boton boton-primario" disabled={ocupado || seleccionados.length === 0} onclick={() => (generando = true)} data-tutorial="recibos-remesa">
             <Icono nombre="bancos" /> Generar remesa SEPA… <kbd>Ctrl+R</kbd>
           </button>
         </div>
       </section>
 
-      <section class="u-tarjeta p-0!">
+      <section class="u-tarjeta p-0!" data-tutorial="recibos-remesas">
         <header class="px-4 py-3">
           <h2 class="u-titulo">Remesas generadas</h2>
           <p class="text-[12px] text-texto-2">Ficheros de adeudos directos SEPA CORE (pain.008). Deshacer devuelve sus recibos a pendientes.</p>
