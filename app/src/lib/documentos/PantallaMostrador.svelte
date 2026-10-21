@@ -6,7 +6,7 @@
   import { esCero, esNegativo, formatearFecha, formatearImporte, formatearNumero, formatearPorcentaje, hoyIso, restarImportes, sumarImportes } from "../numeros";
   import { navegacion } from "../navegacion.svelte";
   import { sesion } from "../sesion.svelte";
-  import { datosDocumentoVacios, lineaVacia, type Documento, type Linea, type ResumenDocumento, type Totales } from "../tipos";
+  import { datosDocumentoVacios, lineaVacia, type Configuracion, type Documento, type Linea, type ResumenDocumento, type Totales } from "../tipos";
   import BarraAtajos from "../componentes/BarraAtajos.svelte";
   import CampoNumero from "../componentes/CampoNumero.svelte";
   import Icono from "../componentes/Icono.svelte";
@@ -15,6 +15,7 @@
   import DialogoFacturar from "./DialogoFacturar.svelte";
   import SalidaDocumento from "../salida/SalidaDocumento.svelte";
   import { MEDIOS_MOSTRADOR, numeroVisible } from "./configuracion";
+  import { avisosExistencias, datosDeArticulo, resumirLinea } from "./lineaArticulo";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialMostrador } from "./tutorial";
 
@@ -35,6 +36,9 @@
   let facturando = $state(false);
   let entradaDescripcion: HTMLInputElement;
   let salidaAbierta = $state(false);
+  let configuracion = $state<Configuracion | null>(null);
+  let existencias = $state(new Map<number, string>());
+  const faltan = $derived(configuracion?.aviso_existencias ? avisosExistencias(lineas, existencias) : []);
   /** Último tique cobrado hoy: el que se imprime o envía desde la cabecera. */
   const ultimoTique = $derived(tiquesHoy.reduce<ResumenDocumento | null>((a, t) => (a === null || t.id > a.id ? t : a), null));
 
@@ -45,8 +49,9 @@
 
   onMount(() => {
     nueva = lineaVacia(sesion.tiposIva[0] ?? "21");
+    api.configuracion.obtener().then((c) => (configuracion = c)).catch(() => {});
     cargarTiques();
-    entradaDescripcion.focus();
+    document.getElementById("tpv-codigo")?.focus();
   });
 
   async function cargarTiques() {
@@ -70,13 +75,33 @@
       .catch(() => {});
   });
 
+  /**
+   * Busca el artículo del código tecleado o leído con el lector y rellena la fila con su
+   * descripción y su precio de la tarifa 1 (con IVA incluido). Devuelve si lo ha encontrado.
+   */
+  async function buscarArticulo(): Promise<boolean> {
+    const codigo = nueva.codigo.trim();
+    if (!codigo) return false;
+    try {
+      const lectura = await api.variantes.leerCodigo(codigo);
+      if (!lectura) return false;
+      const [propuesta, articulo] = await Promise.all([api.documentos.propuestaLinea(lectura.articulo_id, 1, true), api.articulos.obtener(lectura.articulo_id)]);
+      if (nueva.codigo.trim() !== codigo) return false;
+      existencias = new Map(existencias).set(articulo.id, articulo.existencias);
+      Object.assign(nueva, datosDeArticulo(nueva, lectura, propuesta, articulo, { venta: true, descuentoCliente: "0", descuentoEnLineas: false }));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function anadirLinea() {
     if (!nueva.descripcion.trim() && !nueva.codigo.trim()) {
       entradaDescripcion.focus();
       return;
     }
     lineas.push({ ...nueva });
-    lineaActiva = lineas.length - 1;
+    lineaActiva = (configuracion?.resumir_articulos ? resumirLinea(lineas, lineas.length - 1) : null) ?? lineas.length - 1;
     const iva = nueva.iva;
     nueva = { ...lineaVacia(iva) };
     error = null;
@@ -98,7 +123,7 @@
     lineaActiva = null;
     error = null;
     nueva = lineaVacia(nueva.iva);
-    entradaDescripcion.focus();
+    document.getElementById("tpv-codigo")?.focus();
   }
 
   async function cobrar() {
@@ -149,11 +174,19 @@
     }
   }
 
-  function alPulsarEntrada(e: KeyboardEvent) {
-    if (e.key === "Enter" && !e.ctrlKey && (e.target as HTMLElement).getAttribute("aria-expanded") !== "true") {
-      e.preventDefault();
-      anadirLinea();
+  async function alPulsarEntrada(e: KeyboardEvent) {
+    if (e.key !== "Enter" || e.ctrlKey || (e.target as HTMLElement).getAttribute("aria-expanded") === "true") return;
+    e.preventDefault();
+    // Intro en el código (o el lector, que acaba en Intro): si es un artículo, se añade sin más.
+    if ((e.target as HTMLElement).id === "tpv-codigo" && nueva.articulo_id === null && nueva.codigo.trim()) {
+      if (await buscarArticulo()) anadirLinea();
+      else {
+        error = `No hay ningún artículo con el código «${nueva.codigo.trim()}»: escribe la descripción y el precio.`;
+        entradaDescripcion.focus();
+      }
+      return;
     }
+    anadirLinea();
   }
 </script>
 
@@ -188,7 +221,14 @@
     <div class="grid grid-cols-12 items-end gap-2 rounded-lg border border-borde bg-superficie p-3" onkeydown={alPulsarEntrada} data-tutorial="mostrador-entrada">
       <label class="col-span-2 flex flex-col gap-1 text-[12px] font-medium text-texto-2" data-campo="tpv-codigo">
         Código
-        <input id="tpv-codigo" class="entrada" autocomplete="off" bind:value={nueva.codigo} />
+        <input
+          id="tpv-codigo"
+          class="entrada"
+          autocomplete="off"
+          bind:value={nueva.codigo}
+          oninput={() => (nueva.articulo_id = null)}
+          onchange={() => nueva.articulo_id === null && buscarArticulo()}
+        />
       </label>
       <label class="col-span-3 flex flex-col gap-1 text-[12px] font-medium text-texto-2" data-campo="tpv-descripcion">
         Descripción
@@ -216,7 +256,7 @@
         <div class="flex h-full flex-col items-center justify-center p-8 text-center text-texto-2">
           <Icono nombre="mostrador" tamano={28} />
           <p class="mt-2 font-medium text-texto">Venta vacía</p>
-          <p class="mt-1 text-[13px]">Escribe la descripción y el precio y pulsa Intro para añadir cada línea.</p>
+          <p class="mt-1 text-[13px]">Escribe el código del artículo (o pásale el lector) y pulsa Intro. Si no es de ningún artículo, escribe la descripción y el precio.</p>
         </div>
       {:else}
         <ul class="divide-y divide-borde/70" aria-label="Líneas de la venta">
@@ -284,6 +324,12 @@
         {/if}
         {#if error}
           <p role="alert" class="flex items-start gap-1.5 text-[13px] text-peligro"><Icono nombre="alerta" clase="mt-px" />{error}</p>
+        {/if}
+        {#if faltan.length}
+          <p role="status" class="flex items-start gap-1.5 text-[13px] text-estado-pendiente" data-tutorial="mostrador-aviso-existencias">
+            <Icono nombre="alerta" clase="mt-px" />
+            No hay existencias suficientes: {faltan.map((a) => `${a.codigo} (vendes ${formatearNumero(a.pedidas)}, hay ${formatearNumero(a.disponibles)})`).join(", ")}.
+          </p>
         {/if}
         <button type="button" class="boton boton-primario h-12 justify-center text-[15px]" disabled={cobrando || lineas.length === 0} onclick={cobrar} data-tutorial="mostrador-cobrar">
           <Icono nombre="cobrar" tamano={18} /> {cobrando ? "Cobrando…" : "Cobrar"} <kbd>F12</kbd>

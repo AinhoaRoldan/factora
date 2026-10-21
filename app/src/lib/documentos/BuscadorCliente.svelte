@@ -1,11 +1,12 @@
-<script lang="ts">
+<script lang="ts" generics="T extends Cliente | Proveedor = Cliente">
   import { tick } from "svelte";
   import * as api from "../api";
-  import type { Cliente } from "../tipos";
+  import type { Cliente, Proveedor } from "../tipos";
 
-  // Campo de texto con búsqueda de clientes (combobox con lista). Escribir filtra por código,
-  // nombre o NIF; ↑↓ recorren la lista, Intro o clic eligen, Esc la cierra. El texto se puede
-  // dejar libre: los documentos admiten terceros que no están en el fichero.
+  // Campo de texto con búsqueda de clientes, o de proveedores con `proveedores` (combobox con
+  // lista). Escribir filtra por código, nombre o NIF; ↑↓ recorren la lista, Intro o clic eligen,
+  // Esc la cierra. El texto se puede dejar libre: los documentos admiten terceros que no están en
+  // el fichero.
 
   let {
     id,
@@ -13,7 +14,8 @@
     invalido = false,
     describedby,
     deshabilitado = false,
-    placeholder = "Escribe para buscar en el fichero de clientes",
+    proveedores = false,
+    placeholder = `Escribe para buscar en el fichero de ${proveedores ? "proveedores" : "clientes"}`,
     onelegir,
     onescribir,
   }: {
@@ -22,13 +24,15 @@
     invalido?: boolean;
     describedby?: string;
     deshabilitado?: boolean;
+    /** Busca en el fichero de proveedores en vez de en el de clientes. */
+    proveedores?: boolean;
     placeholder?: string;
-    onelegir: (cliente: Cliente) => void;
+    onelegir: (tercero: T) => void;
     /** El usuario ha cambiado el texto (deja de ser el cliente elegido). */
     onescribir?: () => void;
   } = $props();
 
-  let resultados = $state<Cliente[]>([]);
+  let resultados = $state<T[]>([]);
   let abierto = $state(false);
   let activo = $state(0);
   let peticion = 0;
@@ -51,7 +55,7 @@
     temporizador = setTimeout(async () => {
       const numero = ++peticion;
       try {
-        const encontrados = await api.clientes.listar(texto.trim());
+        const encontrados = (await (proveedores ? api.proveedores : api.clientes).listar(texto.trim())) as T[];
         if (numero !== peticion) return;
         resultados = encontrados.slice(0, 8);
         activo = 0;
@@ -64,10 +68,10 @@
   }
 
   function elegir(i: number) {
-    const cliente = resultados[i];
-    if (!cliente) return;
+    const tercero = resultados[i];
+    if (!tercero) return;
     abierto = false;
-    onelegir(cliente);
+    onelegir(tercero);
   }
 
   async function mover(i: number) {
@@ -147,7 +151,7 @@
       style:top={posicion.arriba ? undefined : `${posicion.y}px`}
       style:bottom={posicion.arriba ? `${window.innerHeight - posicion.y}px` : undefined}
     >
-      {#each resultados as cliente, i (cliente.id)}
+      {#each resultados as tercero, i (tercero.id)}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <li
           id="{id}-resultado-{i}"
@@ -158,10 +162,10 @@
           onpointerdown={(e) => e.preventDefault()}
           onclick={() => elegir(i)}
         >
-          <span class="w-14 shrink-0 tabular-nums text-texto-2">{cliente.codigo}</span>
-          <span class="min-w-0 flex-1 truncate font-medium">{cliente.nombre}</span>
-          <span class="shrink-0 tabular-nums text-texto-2">{cliente.nif}</span>
-          <span class="w-28 shrink-0 truncate text-right text-texto-2">{cliente.poblacion}</span>
+          <span class="w-14 shrink-0 tabular-nums text-texto-2">{tercero.codigo}</span>
+          <span class="min-w-0 flex-1 truncate font-medium">{tercero.nombre}</span>
+          <span class="shrink-0 tabular-nums text-texto-2">{tercero.nif}</span>
+          <span class="w-28 shrink-0 truncate text-right text-texto-2">{tercero.poblacion}</span>
         </li>
       {/each}
     </ul>

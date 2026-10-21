@@ -52,12 +52,26 @@ pub struct OpcionesConversion {
     pub tercero: Option<Tercero>,
 }
 
-/// Datos para rellenar un documento nuevo a partir de un cliente.
+/// Datos para rellenar un documento nuevo a partir de un cliente o un proveedor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct PropuestaTercero {
     pub tercero: Tercero,
     pub condiciones: Condiciones,
+    /// Clientes: agente asignado y su % de comisión para este cliente.
+    #[serde(default)]
+    pub agente_id: Option<i64>,
+    #[serde(default)]
+    pub comision: Decimal,
+    /// Clientes: tarifa de precios (1 a 3) con que se proponen las líneas; proveedores: 0 (precio de compra).
+    #[serde(default)]
+    pub tarifa: u8,
+    /// Clientes: % de descuento habitual (al documento o a las líneas, según la configuración).
+    #[serde(default)]
+    pub descuento: Decimal,
+    /// Proveedores: epígrafe de gasto habitual.
+    #[serde(default)]
+    pub epigrafe: Option<usize>,
 }
 
 #[derive(Clone)]
@@ -111,8 +125,9 @@ impl ServicioDocumentos {
         self.maestros.as_ref().ok_or_else(|| no_permitido("los ficheros de proveedores y artículos no están disponibles"))
     }
 
-    /// Tercero y condiciones de compra de un proveedor: su retención y exención, y el recargo de
-    /// equivalencia si la empresa es minorista en recargo (el proveedor se lo repercute).
+    /// Tercero y condiciones de compra de un proveedor: su retención y exención, el recargo de
+    /// equivalencia si la empresa es minorista en recargo (el proveedor se lo repercute) y su
+    /// epígrafe de gasto habitual.
     pub fn propuesta_proveedor(&self, proveedor_id: i64) -> Result<PropuestaTercero, ErrorApp> {
         let proveedor = self
             .maestros()?
@@ -138,6 +153,11 @@ impl ServicioDocumentos {
                 exento: p.exento_iva,
                 ..Default::default()
             },
+            agente_id: None,
+            comision: Decimal::ZERO,
+            tarifa: 0,
+            descuento: Decimal::ZERO,
+            epigrafe: p.epigrafe,
         })
     }
 
@@ -187,7 +207,8 @@ impl ServicioDocumentos {
         Ok(self.documentos.ultimo_numero(tipo, &serie.trim().to_uppercase(), ejercicio)?.map_or(1, |n| n + 1))
     }
 
-    /// Tercero y condiciones de venta de un cliente (recargo, retención de la empresa, exento).
+    /// Tercero y condiciones de venta de un cliente (recargo, retención de la empresa, exento), con
+    /// su agente y comisión, su tarifa y su descuento habitual.
     pub fn propuesta_cliente(&self, cliente_id: i64) -> Result<PropuestaTercero, ErrorApp> {
         let cliente = self.clientes.obtener(cliente_id)?.ok_or(ErrorApp::NoEncontrado { entidad: "cliente", id: cliente_id })?;
         let empresa = self.empresa()?;
@@ -209,6 +230,11 @@ impl ServicioDocumentos {
                 exento: c.exento_iva,
                 ..Default::default()
             },
+            agente_id: c.agente_id,
+            comision: c.comision,
+            tarifa: c.tarifa.clamp(1, 3),
+            descuento: c.descuento,
+            epigrafe: None,
         })
     }
 
@@ -518,9 +544,24 @@ impl ServicioDocumentos {
         self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })
     }
 
-    /// Valida y completa los datos del tercero a partir de su ficha si solo viene el id.
+    /// Valida y completa los datos del tercero a partir de su ficha si solo viene el id: sus datos
+    /// y, si el documento no los trae, el agente y la comisión del cliente (salvo en tiques, que
+    /// no liquidan comisión) o el epígrafe habitual del proveedor en los gastos.
     fn preparar(&self, mut datos: DatosDocumento, para_emitir: bool) -> Result<DatosDocumento, ErrorApp> {
-        datos.tercero = self.completar_tercero(datos.tipo.lado(), std::mem::take(&mut datos.tercero))?;
+        if let Some(id) = datos.tercero.id.filter(|_| datos.tercero.nombre.trim().is_empty()) {
+            let propuesta = match datos.tipo.lado() {
+                Lado::Venta => self.propuesta_cliente(id)?,
+                Lado::Compra => self.propuesta_proveedor(id)?,
+            };
+            datos.tercero = propuesta.tercero;
+            if datos.agente_id.is_none() && datos.tipo != TipoDocumento::Tique && propuesta.agente_id.is_some() {
+                datos.agente_id = propuesta.agente_id;
+                datos.comision = propuesta.comision;
+            }
+            if datos.tipo == TipoDocumento::Gasto && datos.epigrafe.is_none() {
+                datos.epigrafe = propuesta.epigrafe;
+            }
+        }
         Ok(datos.validar(para_emitir)?)
     }
 
@@ -661,6 +702,43 @@ mod tests {
         let p = app().documentos.propuesta_cliente(1).unwrap();
         assert_eq!(p.condiciones.retencion, dec!(15));
         assert_eq!(p.tercero.nif, "75546719E");
+        assert_eq!((p.tarifa, p.agente_id, p.descuento), (1, None, dec!(0)));
+    }
+
+    #[test]
+    fn propuesta_de_cliente_trae_su_agente_tarifa_y_descuento() {
+        let app = app();
+        let agente = app
+            .agentes
+            .crear(factora_core::agente::DatosAgente { nombre: "Ana".into(), comision: dec!(5), ..Default::default() })
+            .unwrap();
+        let c = app
+            .clientes
+            .crear(DatosCliente {
+                nombre: "Mayorista".into(),
+                nif: "B12345674".into(),
+                tarifa: 3,
+                agente_id: Some(agente.id),
+                comision: dec!(4),
+                descuento: dec!(7.5),
+                ..Default::default()
+            })
+            .unwrap();
+        let p = app.documentos.propuesta_cliente(c.id).unwrap();
+        assert_eq!((p.agente_id, p.comision, p.tarifa, p.descuento), (Some(agente.id), dec!(4), 3, dec!(7.5)));
+        assert_eq!(p.epigrafe, None);
+
+        // Un documento que solo trae el id del cliente hereda su agente; uno que trae el suyo, no.
+        let mut d = datos(TipoDocumento::Factura, vec![linea(None, dec!(1), dec!(100))]);
+        d.tercero.id = Some(c.id);
+        let f = app.documentos.crear(d.clone(), true).unwrap();
+        assert_eq!((f.datos.agente_id, f.datos.comision), (Some(agente.id), dec!(4)));
+        let otro = app.agentes.crear(factora_core::agente::DatosAgente { nombre: "Luis".into(), ..Default::default() }).unwrap();
+        d.agente_id = Some(otro.id);
+        assert_eq!(app.documentos.crear(d.clone(), true).unwrap().datos.agente_id, Some(otro.id));
+        d.agente_id = None;
+        d.tipo = TipoDocumento::Tique;
+        assert_eq!(app.documentos.crear(d, true).unwrap().datos.agente_id, None, "los tiques no llevan agente");
     }
 
     #[test]
@@ -896,10 +974,12 @@ mod tests {
                 nombre: "Suministros Sur".into(),
                 nif: "B12345674".into(),
                 retencion: dec!(15),
+                epigrafe: Some(2),
                 ..Default::default()
             })
             .unwrap();
         let propuesta = app.documentos.propuesta_proveedor(p.id).unwrap();
+        assert_eq!((propuesta.epigrafe, propuesta.tarifa), (Some(2), 0), "epígrafe habitual y precio de compra");
         assert_eq!((propuesta.tercero.nif.as_str(), propuesta.condiciones.retencion), ("B12345674", dec!(15)));
         assert!(propuesta.condiciones.recargo_equivalencia, "la empresa está en recargo");
         assert!(matches!(app.documentos.propuesta_proveedor(99), Err(ErrorApp::NoEncontrado { .. })));
@@ -907,7 +987,8 @@ mod tests {
         let mut gasto = datos(TipoDocumento::Gasto, vec![linea(None, dec!(1), dec!(10))]);
         gasto.tercero.id = Some(p.id);
         gasto.referencia_externa = "FS-1".into();
-        assert_eq!(app.documentos.crear(gasto, true).unwrap().datos.tercero.nombre, "Suministros Sur");
+        let g = app.documentos.crear(gasto, true).unwrap();
+        assert_eq!((g.datos.tercero.nombre.as_str(), g.datos.epigrafe), ("Suministros Sur", Some(2)), "con su epígrafe habitual");
     }
 
     #[test]

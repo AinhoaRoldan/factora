@@ -90,6 +90,12 @@ const PASOS_EDITOR: Paso[] = [
     texto: "Cada artículo puede tener hasta 3 precios de venta. Aquí eliges cuál se aplica a este cliente: por ejemplo, la 1 para el público y la 2 para profesionales.",
   },
   {
+    elemento: campo("cliente-descuento"),
+    titulo: "Descuento habitual",
+    texto: "El descuento que le haces siempre a este cliente. Al hacerle un documento se aplica solo: en el descuento general o en cada línea, según elijas en Configuración. Si va a las líneas, no se aplica a los artículos marcados «Siempre sin descuento» ni a los que ya tienen descuento propio.",
+    escribir: "5",
+  },
+  {
     elemento: campo("cliente-recargo_equivalencia"),
     titulo: "Recargo de equivalencia",
     texto: "Márcalo si el cliente es un pequeño comercio que revende lo que te compra y tributa en este régimen. Sus facturas sumarán el recargo además del IVA.",

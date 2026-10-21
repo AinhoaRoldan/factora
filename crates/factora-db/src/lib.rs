@@ -46,6 +46,7 @@ const MIGRACIONES: &[(&str, &str)] = &[
     migracion!("0010_correo"),
     migracion!("0011_sepa"),
     migracion!("0012_variantes"),
+    migracion!("0013_descuento_cliente"),
 ];
 
 /// Conexión compartida a la base de datos de una empresa.

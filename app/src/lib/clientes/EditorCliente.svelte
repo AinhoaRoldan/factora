@@ -169,16 +169,28 @@
   <fieldset class="seccion">
     <legend>Condiciones</legend>
     <div class="grid grid-cols-6 gap-x-3 gap-y-3">
-      <Campo id="cliente-tarifa" etiqueta="Tarifa" error={errores.tarifa} clase="col-span-2">
-        <Selector
-          id="cliente-tarifa"
-          opciones={TARIFAS}
-          bind:valor={datos.tarifa}
-          invalido={Boolean(errores.tarifa)}
-          describedby={aria("tarifa")["aria-describedby"]}
-          oncambio={() => limpiar("tarifa")}
-        />
-      </Campo>
+      <div class="col-span-2 flex flex-col gap-3">
+        <Campo id="cliente-tarifa" etiqueta="Tarifa" error={errores.tarifa}>
+          <Selector
+            id="cliente-tarifa"
+            opciones={TARIFAS}
+            bind:valor={datos.tarifa}
+            invalido={Boolean(errores.tarifa)}
+            describedby={aria("tarifa")["aria-describedby"]}
+            oncambio={() => limpiar("tarifa")}
+          />
+        </Campo>
+        <Campo id="cliente-descuento" etiqueta="Descuento habitual" error={errores.descuento}>
+          <CampoDecimal
+            id="cliente-descuento"
+            bind:valor={datos.descuento}
+            sufijo="%"
+            invalido={Boolean(errores.descuento)}
+            describedby={aria("descuento")["aria-describedby"]}
+            oncambio={() => limpiar("descuento")}
+          />
+        </Campo>
+      </div>
       <div class="col-span-4 flex flex-col gap-2.5 pt-1">
         <Casilla
           id="cliente-recargo_equivalencia"

@@ -43,6 +43,9 @@ pub struct DatosCliente {
     pub agente_id: Option<i64>,
     /// % de comisión del agente para este cliente (se propone el del agente al asignarlo).
     pub comision: Decimal,
+    /// % de descuento habitual: va al descuento general del documento o al de cada línea, según
+    /// la configuración (`Configuracion::descuento_cliente`).
+    pub descuento: Decimal,
     /// Ruta comercial (de la lista de rutas de la empresa).
     pub ruta: String,
     /// Cuenta para domiciliar los recibos (se guarda sin espacios).
@@ -111,6 +114,7 @@ impl DatosCliente {
         );
         self.ruta = self.ruta.trim().to_string();
         porcentaje(&mut v, self.comision, "comision");
+        porcentaje(&mut v, self.descuento, "descuento");
         self.validar_sepa(&mut v);
         v.resultado(self)
     }
@@ -217,6 +221,8 @@ mod tests {
     fn comision_entre_0_y_100_y_ruta_recortada() {
         let datos = DatosCliente { comision: Decimal::from(101), ..valido() };
         assert_eq!(datos.validar().unwrap_err().0[0].campo, "comision");
+        let datos = DatosCliente { descuento: Decimal::from(-1), ..valido() };
+        assert_eq!(datos.validar().unwrap_err().0[0].campo, "descuento");
         let datos = DatosCliente { ruta: " Norte ".into(), ..valido() }.validar().unwrap();
         assert_eq!(datos.ruta, "Norte");
         assert!(misma_ruta("norte ", "NORTE"));

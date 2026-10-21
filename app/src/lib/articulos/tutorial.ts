@@ -121,7 +121,7 @@ const PASOS_EDITOR: Paso[] = [
   {
     elemento: campo("articulo-sin_descuento"),
     titulo: "Siempre sin descuento",
-    texto: "Márcalo en artículos que nunca deben rebajarse (ofertas, precios ya ajustados): no se les aplicará el descuento del cliente.",
+    texto: "Márcalo en artículos que nunca deben rebajarse (ofertas, precios ya ajustados): no se les aplicará el descuento del cliente en sus líneas.",
   },
   {
     elemento: campo("articulo-existencias_iniciales"),

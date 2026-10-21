@@ -149,22 +149,6 @@ export function textoSituacion(situacion: Situacion, config: ConfigTipo, convert
   }
 }
 
-/**
- * Formas de pago habituales de FactuCont (Contado, 30, 60, 90 días, 30/60, 30/60/90, 4, 5, 6 meses).
- * Provisional: se sustituirá por el catálogo de formas de pago del módulo de maestros.
- */
-export const FORMAS_PAGO: FormaPago[] = [
-  { nombre: "Contado", vencimientos: [{ unidad: "dias", cantidad: 0 }] },
-  { nombre: "30 días", vencimientos: [{ unidad: "meses", cantidad: 1 }] },
-  { nombre: "60 días", vencimientos: [{ unidad: "meses", cantidad: 2 }] },
-  { nombre: "90 días", vencimientos: [{ unidad: "meses", cantidad: 3 }] },
-  { nombre: "30/60 días", vencimientos: [1, 2].map((cantidad) => ({ unidad: "meses" as const, cantidad })) },
-  { nombre: "30/60/90 días", vencimientos: [1, 2, 3].map((cantidad) => ({ unidad: "meses" as const, cantidad })) },
-  { nombre: "4 meses", vencimientos: [1, 2, 3, 4].map((cantidad) => ({ unidad: "meses" as const, cantidad })) },
-  { nombre: "5 meses", vencimientos: [1, 2, 3, 4, 5].map((cantidad) => ({ unidad: "meses" as const, cantidad })) },
-  { nombre: "6 meses", vencimientos: [1, 2, 3, 4, 5, 6].map((cantidad) => ({ unidad: "meses" as const, cantidad })) },
-];
-
 /** Medios de cobro al contado del mostrador. */
 export const MEDIOS_MOSTRADOR: FormaPago[] = ["Efectivo", "Tarjeta", "Bizum", "Transferencia"].map((nombre) => ({
   nombre,

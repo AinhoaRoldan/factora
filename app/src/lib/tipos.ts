@@ -25,6 +25,8 @@ export interface DatosCliente {
   agente_id: number | null;
   /** % de comisión del agente para este cliente (decimal en texto). */
   comision: string;
+  /** % de descuento habitual (decimal en texto): al documento o a las líneas, según la configuración. */
+  descuento: string;
   /** Ruta comercial. */
   ruta: string;
   /** Cuenta para domiciliar recibos (sin espacios). */
@@ -83,6 +85,7 @@ export function datosClienteVacios(): DatosCliente {
     notas: "",
     agente_id: null,
     comision: "0",
+    descuento: "0",
     ruta: "",
     iban: "",
     bic: "",
@@ -1008,6 +1011,15 @@ export interface OpcionesConversion {
 export interface PropuestaTercero {
   tercero: Tercero;
   condiciones: Condiciones;
+  /** Clientes: agente asignado y su % de comisión. */
+  agente_id: number | null;
+  comision: string;
+  /** Clientes: tarifa (1 a 3) de las líneas; proveedores: 0 (precio de compra). */
+  tarifa: number;
+  /** Clientes: % de descuento habitual. */
+  descuento: string;
+  /** Proveedores: epígrafe de gasto habitual. */
+  epigrafe: number | null;
 }
 
 export function terceroVacio(): Tercero {

@@ -264,7 +264,7 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
     g({
       elemento: campo("documento-tercero"),
       titulo: "Proveedor",
-      texto: "El nombre o razón social del proveedor, tal como figura en su factura.",
+      texto: `Escribe parte del nombre, del código o del NIF y elige en la lista con ↑ ↓ e Intro (o con un clic): se copian sus datos y su retención${tipo === "gasto" ? ", y su epígrafe de gasto habitual" : ""}. También puedes escribir un proveedor que no está en el fichero, tal como figura en su factura.`,
       escribir: "Almacenes Duero, S.A.",
     });
     g({
@@ -283,7 +283,7 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
     g({
       elemento: campo("documento-tercero"),
       titulo: "Cliente",
-      texto: `A quién va dirigido ${p.el}. Escribe parte del nombre, del código o del NIF y elige en la lista con ↑ ↓ e Intro (o con un clic). Con Alt+↓ ves la lista completa.\n\nAl elegirlo se copian sus datos y sus condiciones. También puedes escribir un cliente que no está en el fichero.`,
+      texto: `A quién va dirigido ${p.el}. Escribe parte del nombre, del código o del NIF y elige en la lista con ↑ ↓ e Intro (o con un clic). Con Alt+↓ ves la lista completa.\n\nAl elegirlo se copian sus datos y sus condiciones, su agente y su descuento habitual, y las líneas toman los precios de su tarifa. También puedes escribir un cliente que no está en el fichero.`,
       demo: "Abro la lista de tus clientes.",
       preparar: abrirListaClientes,
     });
@@ -355,7 +355,7 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
     g({
       elemento: campo("documento-epigrafe"),
       titulo: "Epígrafe",
-      texto: "Clasifica el gasto: compras, alquileres, suministros… La lista de epígrafes es la de los datos de tu empresa. Sirve para ordenar los gastos en libros e informes; por ejemplo, con los alquileres se calculan las retenciones de arrendamientos (modelos 115 y 180).",
+      texto: "Clasifica el gasto: compras, alquileres, suministros… Si el proveedor tiene un epígrafe habitual en su ficha, se pone solo al elegirlo. La lista de epígrafes es la de los datos de tu empresa. Sirve para ordenar los gastos en libros e informes; por ejemplo, con los alquileres se calculan las retenciones de arrendamientos (modelos 115 y 180).",
     });
     g({
       elemento: campo("documento-deducible"),
@@ -386,7 +386,9 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
   g({
     elemento: entradaCelda(0, "codigo"),
     titulo: "Código",
-    texto: "La referencia del artículo. Es opcional y sale impresa en el documento. Si tu empresa trabaja con tallas, colores o lotes, al escribir el código de un artículo Factora lo reconoce y completa la descripción.",
+    texto: c.compra
+      ? "Escribe el código de un artículo (o pasa el lector por su código de barras) y la línea se rellena con su descripción, su precio de compra y su IVA. Si la línea no es de ningún artículo, déjalo vacío y escribe la descripción."
+      : "Escribe el código de un artículo (o pasa el lector por su código de barras) y la línea se rellena con su descripción, el precio de la tarifa del cliente, su IVA y su descuento. Si la línea no es de ningún artículo, déjalo vacío y escribe la descripción. Las líneas con artículo descuentan existencias.",
   });
   g({
     elemento: entradaCelda(0, "descripcion"),
@@ -483,11 +485,18 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
     elemento: campo("documento-forma-pago"),
     titulo: "Forma de pago",
     texto: c.cobros
-      ? `Cómo ${c.compra ? "pagarás al proveedor" : "te pagará el cliente"}. Al guardar, el total se reparte en plazos: con «30/60 días», la mitad vence al mes de la fecha y la otra mitad a los dos meses. «Sin indicar» es al contado, un solo plazo con la fecha del documento.`
+      ? `Cómo ${c.compra ? "pagarás al proveedor" : "te pagará el cliente"}. Al guardar, el total se reparte en plazos: con «30/60 días», la mitad vence al mes de la fecha y la otra mitad a los dos meses. «Sin indicar» es al contado, un solo plazo con la fecha del documento.\n\nLas formas de pago de la lista se crean y cambian en Listas.`
       : `Cómo se pagará. Aquí no se cobra nada, pero la forma de pago se copia al documento en que lo conviertas.`,
     demo: "Elijo «30/60 días».",
     preparar: () => elegirEnSelector("documento-forma-pago", (e) => e === "30/60 días").then(() => undefined),
   });
+  if (!c.compra && tipo !== "tique") {
+    com({
+      elemento: marca("documento-agente"),
+      titulo: "Agente y comisión",
+      texto: "El agente comercial que se lleva comisión por este documento, con su porcentaje sobre la base. Al elegir el cliente se ponen su agente y su comisión; al cambiar de agente se propone la comisión del agente. Las comisiones se liquidan desde Listados.",
+    });
+  }
   com({
     elemento: marca("documento-plazos"),
     titulo: "Plazos",
@@ -796,7 +805,7 @@ export const tutorialMostrador: DefinicionTutorial = {
     {
       elemento: campo("tpv-codigo"),
       titulo: "Código",
-      texto: "Opcional: la referencia del artículo. Se guarda en la línea y sale impresa en el tique.",
+      texto: "Escribe el código del artículo (o pásale el lector de códigos de barras) y pulsa Intro: se añade a la venta con su descripción y su precio. Si vendes algo que no está en Artículos, déjalo vacío y escribe la descripción y el precio a mano.",
     },
     {
       elemento: campo("tpv-descripcion"),

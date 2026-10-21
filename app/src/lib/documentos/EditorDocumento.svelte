@@ -4,17 +4,21 @@
   import * as api from "../api";
   import { atraparFoco, enfocables } from "../acciones";
   import { capitalizar, errorDe, mensajeError } from "../errores";
-  import { esCero, formatearFecha, formatearImporte, formatearPorcentaje, hoyIso } from "../numeros";
+  import { esCero, formatearFecha, formatearImporte, formatearNumero, formatearPorcentaje, hoyIso } from "../numeros";
   import { sesion } from "../sesion.svelte";
   import {
     datosDocumentoVacios,
     lineaVacia,
     type Acciones,
+    type Agente,
     type Cliente,
+    type Configuracion,
     type DatosDocumento,
     type Documento,
+    type FormaPago,
     type Linea,
     type PropuestaTercero,
+    type Proveedor,
     type ResumenDocumento,
     type TipoDocumento,
     type Totales,
@@ -33,7 +37,8 @@
   import DialogoAnular from "./DialogoAnular.svelte";
   import DialogoRectificar from "./DialogoRectificar.svelte";
   import RejillaLineas, { type ColumnasVariantes } from "./RejillaLineas.svelte";
-  import { FORMAS_PAGO, TIPOS, numeroVisible, textoSituacion } from "./configuracion";
+  import { TIPOS, numeroVisible, textoSituacion } from "./configuracion";
+  import { avisosExistencias, datosDeArticulo } from "./lineaArticulo";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialEditorDocumento } from "./tutorial";
 
@@ -88,16 +93,40 @@
   let salidaAbierta = $state(false);
   // Columnas de talla, color y lote de la rejilla (si la empresa usa tallas, colores o lotes).
   let columnasVariantes = $state<ColumnasVariantes>({});
+  let configuracion = $state<Configuracion | null>(null);
+  let catalogoFormas = $state<FormaPago[]>([]);
+  let agentes = $state<Agente[]>([]);
+  // Del tercero elegido: tarifa de las líneas (0 = precio de compra) y descuento habitual del cliente.
+  let tarifa = $state(1);
+  let descuentoCliente = $state("0");
+  // Existencias de los artículos de las líneas, para avisar al vender más de lo que hay.
+  let existencias = $state(new Map<number, string>());
 
-  /** Con tallas, colores o lotes, el código enlaza la línea con el artículo (y un código compuesto trae talla y color). */
-  async function resolverCodigo(codigo: string): Promise<Partial<Linea> | null> {
-    const l = await api.variantes.leerCodigo(codigo);
-    if (!l) return null;
-    const linea: Partial<Linea> = { articulo_id: l.articulo_id, codigo: l.codigo, talla: l.talla, color: l.color };
-    const actual = datos.lineas.find((x) => x.codigo.trim() === codigo);
-    if (actual && !actual.descripcion.trim()) linea.descripcion = l.descripcion;
-    return linea;
+  /**
+   * El código (o el código de barras, o un código compuesto con talla y color) enlaza la línea con
+   * el artículo y trae su descripción, el precio de la tarifa del tercero, el IVA y el descuento.
+   */
+  async function resolverCodigo(codigo: string, actual: Linea): Promise<Partial<Linea> | null> {
+    const lectura = await api.variantes.leerCodigo(codigo);
+    if (!lectura) return null;
+    const [propuesta, articulo] = await Promise.all([
+      api.documentos.propuestaLinea(lectura.articulo_id, config.compra ? 0 : tarifa, datos.condiciones.iva_incluido),
+      api.articulos.obtener(lectura.articulo_id),
+    ]);
+    existencias = new Map(existencias).set(articulo.id, articulo.existencias);
+    return datosDeArticulo(actual, lectura, propuesta, articulo, {
+      venta: !config.compra,
+      descuentoCliente,
+      descuentoEnLineas: configuracion?.descuento_cliente === "lineas",
+    });
   }
+
+  /** Solo en documentos que restan existencias (no en presupuestos ni compras). */
+  const avisos = $derived.by(() => {
+    if (config.compra || tipo === "presupuesto" || !configuracion?.aviso_existencias) return [];
+    const descontadas = documento && documento.estado !== "borrador" ? documento.lineas : [];
+    return avisosExistencias(datos.lineas, existencias, descontadas);
+  });
 
   const soloLectura = $derived(acciones?.bloqueo_modificar != null);
   const esNuevo = $derived(id === null);
@@ -116,7 +145,7 @@
     return numeroVisible(datos.serie, ejercicio, propuesto);
   });
   const formasPago = $derived.by(() => {
-    const formas = [...FORMAS_PAGO];
+    const formas = [...catalogoFormas];
     if (datos.forma_pago && !formas.some((f) => f.nombre === datos.forma_pago?.nombre)) formas.push(datos.forma_pago);
     return formas;
   });
@@ -124,6 +153,12 @@
     { valor: "", etiqueta: "Sin indicar (contado)" },
     ...formasPago.map((f) => ({ valor: f.nombre, etiqueta: f.nombre })),
   ]);
+  const opcionesAgente = $derived([
+    { valor: null as number | null, etiqueta: "(sin agente)" },
+    ...agentes.map((a) => ({ valor: a.id as number | null, etiqueta: `${a.codigo} · ${a.nombre}` })),
+  ]);
+  /** Agente y comisión: en presupuestos, albaranes y facturas (los tiques no liquidan comisión). */
+  const conAgente = $derived(!config.compra && tipo !== "tique");
   const opcionesEpigrafe = $derived([
     { valor: -1, etiqueta: "Sin epígrafe" },
     ...(empresa?.epigrafes_gasto ?? []).map((e, i) => ({ valor: i, etiqueta: `${i + 1}. ${e}` })),
@@ -136,6 +171,10 @@
         columnasVariantes = { talla: c.usar_tallas, color: c.usar_colores, lote: c.usar_trazabilidad, caducidad: c.usar_trazabilidad && config.compra };
       })
       .catch(() => {});
+    // Catálogos del documento; si alguno falla, el editor sigue funcionando sin él.
+    api.configuracion.obtener().then((c) => (configuracion = c)).catch(() => {});
+    api.formasPago.listar().then((f) => (catalogoFormas = f)).catch(() => {});
+    if (conAgente) api.agentes.listar("").then((a) => (agentes = a)).catch(() => {});
     try {
       if (id === null) {
         datos = datosDocumentoVacios(tipo, hoyIso());
@@ -151,7 +190,8 @@
     } finally {
       cargando = false;
     }
-    await proponerNumero();
+    if (config.compra) tarifa = 0;
+    await Promise.all([proponerNumero(), recordarTercero(), consultarExistencias()]);
     await tick();
     if (soloLectura) panel?.focus();
     else document.getElementById(tipo === "tique" ? "documento-fecha" : "documento-tercero")?.focus();
@@ -181,6 +221,27 @@
     if (destino !== null) lista.push({ etiqueta: "Convertido en", texto: await describir(destino) });
     if (rectifica !== null) lista.push({ etiqueta: "Rectifica", texto: await describir(rectifica) });
     return lista;
+  }
+
+  /** Tarifa y descuento del cliente de un documento ya guardado, para las líneas que se añadan. */
+  async function recordarTercero() {
+    if (config.compra || datos.tercero.id === null) return;
+    try {
+      const propuesta = await api.documentos.propuestaCliente(datos.tercero.id);
+      tarifa = propuesta.tarifa;
+      descuentoCliente = propuesta.descuento;
+    } catch {
+      // Cliente borrado del fichero: se usa la tarifa 1 sin descuento.
+    }
+  }
+
+  /** Existencias de los artículos que ya estaban en el documento. */
+  async function consultarExistencias() {
+    const ids = [...new Set(datos.lineas.map((l) => l.articulo_id).filter((x): x is number => x !== null))];
+    const leidas = await Promise.all(ids.map((i) => api.articulos.obtener(i).catch(() => null)));
+    const mapa = new Map(existencias);
+    for (const a of leidas) if (a) mapa.set(a.id, a.existencias);
+    existencias = mapa;
   }
 
   async function proponerNumero() {
@@ -229,14 +290,23 @@
     if (errores[campo]) delete errores[campo];
   }
 
-  async function elegirCliente(cliente: Cliente) {
+  async function elegirTercero(tercero: Cliente | Proveedor) {
     try {
-      const propuesta = await api.documentos.propuestaCliente(cliente.id);
+      const propuesta = await (config.compra ? api.documentos.propuestaProveedor(tercero.id) : api.documentos.propuestaCliente(tercero.id));
+      // Lo que no son condiciones fiscales se toma siempre del tercero elegido.
+      tarifa = config.compra ? 0 : propuesta.tarifa;
+      descuentoCliente = propuesta.descuento;
+      if (conAgente) {
+        datos.agente_id = propuesta.agente_id;
+        datos.comision = propuesta.comision;
+      }
+      if (tipo === "gasto" && propuesta.epigrafe !== null) datos.epigrafe = propuesta.epigrafe;
       const c = datos.condiciones;
       const distintas =
         c.recargo_equivalencia !== propuesta.condiciones.recargo_equivalencia ||
         c.exento !== propuesta.condiciones.exento ||
-        (leerRetencion(c.retencion) !== leerRetencion(propuesta.condiciones.retencion));
+        leerRetencion(c.retencion) !== leerRetencion(propuesta.condiciones.retencion) ||
+        (descuentoAlGeneral() && leerRetencion(c.descuento_general) !== leerRetencion(propuesta.descuento));
       const yaTenia = !esNuevo || datos.lineas.some((l) => l.descripcion.trim() || !esCero(l.precio));
       if (yaTenia && distintas) propuestaPendiente = propuesta;
       else aplicarPropuesta(propuesta, true);
@@ -249,13 +319,18 @@
     return esCero(valor) ? "0" : valor;
   }
 
+  /** El descuento habitual del cliente va al descuento general del documento (y no a las líneas). */
+  function descuentoAlGeneral() {
+    return !config.compra && configuracion?.descuento_cliente !== "lineas";
+  }
+
   /** Cambio de titular: «conservar» solo cambia los datos del tercero (03 §0 regla 13). */
   function aplicarPropuesta(propuesta: PropuestaTercero, condiciones: boolean) {
     datos.tercero = propuesta.tercero;
     if (condiciones) {
       datos.condiciones = {
         ...propuesta.condiciones,
-        descuento_general: datos.condiciones.descuento_general,
+        descuento_general: descuentoAlGeneral() ? propuesta.descuento : datos.condiciones.descuento_general,
         iva_incluido: datos.condiciones.iva_incluido,
       };
     }
@@ -268,6 +343,12 @@
   function cambiarRetencion() {
     datos.condiciones.retencion = retiene ? "0" : (empresa?.retencion ?? "15");
     limpiar("retencion");
+  }
+
+  /** Al cambiar de agente se propone su comisión (la del cliente llega al elegir el cliente). */
+  function cambiarAgente(agenteId: number | null) {
+    const agente = agentes.find((a) => a.id === agenteId);
+    datos.comision = agente ? agente.comision : "0";
   }
 
   function cambiarFormaPago(nombre: string) {
@@ -521,25 +602,16 @@
                 error={errores.tercero}
                 clase="col-span-8"
               >
-                {#if config.compra || soloLectura}
-                  <input
-                    id="documento-tercero"
-                    class="entrada"
-                    autocomplete="off"
-                    readonly={soloLectura}
-                    placeholder={config.compra ? "Nombre o razón social del proveedor" : ""}
-                    bind:value={datos.tercero.nombre}
-                    aria-invalid={errores.tercero ? "true" : undefined}
-                    aria-describedby={errores.tercero ? "documento-tercero-mensaje" : undefined}
-                    oninput={() => limpiar("tercero")}
-                  />
+                {#if soloLectura}
+                  <input id="documento-tercero" class="entrada" autocomplete="off" readonly bind:value={datos.tercero.nombre} />
                 {:else}
                   <BuscadorCliente
                     id="documento-tercero"
+                    proveedores={config.compra}
                     bind:texto={datos.tercero.nombre}
                     invalido={Boolean(errores.tercero)}
                     describedby={errores.tercero ? "documento-tercero-mensaje" : undefined}
-                    onelegir={elegirCliente}
+                    onelegir={elegirTercero}
                     onescribir={() => {
                       datos.tercero.id = null;
                       limpiar("tercero");
@@ -654,12 +726,22 @@
       </div>
 
       <div class="mt-4">
+        {#if avisos.length}
+          <div role="status" class="mb-2 flex items-start gap-2 rounded-md border border-estado-pendiente/40 bg-superficie px-3 py-2 text-[13px]" data-tutorial="documento-aviso-existencias">
+            <Icono nombre="alerta" clase="mt-px text-estado-pendiente" />
+            <span>
+              No hay existencias suficientes:
+              {avisos.map((a) => `${a.codigo} (vendes ${formatearNumero(a.pedidas)}, hay ${formatearNumero(a.disponibles)})`).join(", ")}.
+            </span>
+          </div>
+        {/if}
         <RejillaLineas
           bind:lineas={datos.lineas}
           importes={totales?.importes_linea ?? []}
           tiposIva={sesion.tiposIva}
           variantes={columnasVariantes}
-          resolverCodigo={Object.values(columnasVariantes).some(Boolean) ? resolverCodigo : undefined}
+          {resolverCodigo}
+          resumir={configuracion?.resumir_articulos ?? false}
           exento={datos.condiciones.exento}
           soloLectura={soloLectura}
           invalida={Boolean(errores.lineas)}
@@ -759,6 +841,20 @@
           </Campo>
           {#if errores.plazos}
             <p class="flex items-center gap-1 text-[12px] text-peligro"><Icono nombre="alerta" tamano={13} />{errores.plazos}</p>
+          {/if}
+          {#if conAgente}
+            <div class="flex items-end gap-3" data-tutorial="documento-agente">
+              <Campo id="documento-agente" etiqueta="Agente" clase="w-72">
+                {#if soloLectura}
+                  <input id="documento-agente" class="entrada" readonly value={opcionesAgente.find((o) => o.valor === datos.agente_id)?.etiqueta ?? "(sin agente)"} />
+                {:else}
+                  <Selector id="documento-agente" opciones={opcionesAgente} bind:valor={datos.agente_id} oncambio={cambiarAgente} />
+                {/if}
+              </Campo>
+              <Campo id="documento-comision" etiqueta="Comisión" clase="w-28">
+                <CampoNumero id="documento-comision" sufijo="%" bind:valor={datos.comision} soloLectura={soloLectura || datos.agente_id === null} />
+              </Campo>
+            </div>
           {/if}
           {#if documento && documento.plazos.length > 0}
             <table class="totales w-full text-[13px]" aria-label="Plazos" data-tutorial="documento-plazos">
@@ -877,7 +973,7 @@
 {#if propuestaPendiente}
   <Dialogo
     titulo="Cambio de {config.tercero.toLowerCase()}"
-    descripcion="¿Conservar las condiciones actuales del documento o aplicar las de {propuestaPendiente.tercero.nombre} (recargo, retención, exento)?"
+    descripcion="¿Conservar las condiciones actuales del documento o aplicar las de {propuestaPendiente.tercero.nombre} (recargo, retención, exento{descuentoAlGeneral() ? ', descuento' : ''})?"
     ancho="max-w-md"
     oncerrar={() => propuestaPendiente && aplicarPropuesta(propuestaPendiente, false)}
   >

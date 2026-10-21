@@ -110,7 +110,7 @@ const PASOS_EDITOR: Paso[] = [
   {
     elemento: campo("proveedor-epigrafe"),
     titulo: "Epígrafe de gasto habitual",
-    texto: "El tipo de gasto que suele ser este proveedor: compras de mercadería, suministros, alquiler… Te sirve de referencia al clasificar sus gastos, porque el epígrafe de cada gasto se elige en el propio gasto. Los epígrafes se definen en los datos de la empresa.",
+    texto: "El tipo de gasto que suele ser este proveedor: compras de mercadería, suministros, alquiler… Al registrar un gasto de este proveedor se pone solo (y puedes cambiarlo en el gasto). Los epígrafes se definen en los datos de la empresa.",
   },
   {
     elemento: campo("proveedor-retencion"),

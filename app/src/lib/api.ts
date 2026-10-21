@@ -262,6 +262,10 @@ export const documentos = {
   siguienteNumero: (tipo: TipoDocumento, serie: string, ejercicio: number) =>
     llamar<number>("siguiente_numero_documento", { tipo, serie, ejercicio }),
   propuestaCliente: (clienteId: number) => llamar<PropuestaTercero>("propuesta_cliente", { clienteId }),
+  propuestaProveedor: (proveedorId: number) => llamar<PropuestaTercero>("propuesta_proveedor", { proveedorId }),
+  /** Línea con un artículo: `tarifa` 1 a 3 (ventas) o 0 (precio de compra). */
+  propuestaLinea: (articuloId: number, tarifa: number, ivaIncluido: boolean) =>
+    llamar<Linea>("propuesta_linea", { articuloId, tarifa, ivaIncluido }),
   calcularTotales: (lineas: Linea[], condiciones: Condiciones) =>
     llamar<Totales>("calcular_totales", { lineas, condiciones }),
 };

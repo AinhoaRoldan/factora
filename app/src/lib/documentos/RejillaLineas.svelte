@@ -8,6 +8,7 @@
   import { tick } from "svelte";
   import { formatearFecha, formatearImporte, formatearPorcentaje, leerFecha } from "../numeros";
   import { lineaVacia, type Linea } from "../tipos";
+  import { resumirLinea } from "./lineaArticulo";
   import CampoNumero from "../componentes/CampoNumero.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
@@ -29,6 +30,7 @@
     oncambio,
     variantes = {},
     resolverCodigo,
+    resumir = false,
   }: {
     lineas: Linea[];
     /** Importe de cada línea (de `calcular_totales`), en el mismo orden. */
@@ -39,18 +41,24 @@
     invalida?: boolean;
     oncambio?: () => void;
     variantes?: ColumnasVariantes;
-    /** Reconoce el código tecleado o leído con el lector (artículo, talla y color); `null` si no es de ningún artículo. */
-    resolverCodigo?: (codigo: string) => Promise<Partial<Linea> | null>;
+    /** Reconoce el código tecleado o leído con el lector y devuelve los datos de la línea con ese
+     * artículo (descripción, precio, talla y color…); `null` si no es de ningún artículo. */
+    resolverCodigo?: (codigo: string, linea: Linea) => Promise<Partial<Linea> | null>;
+    /** Configuración «resumir artículos»: un artículo que ya está en otra línea suma su cantidad. */
+    resumir?: boolean;
   } = $props();
 
   async function resolver(linea: Linea) {
     if (!resolverCodigo || soloLectura) return;
     const leido = linea.codigo.trim();
-    const datos = leido ? await resolverCodigo(leido).catch(() => null) : null;
+    const datos = leido ? await resolverCodigo(leido, linea).catch(() => null) : null;
     if (linea.codigo.trim() !== leido) return;
     if (datos) Object.assign(linea, datos);
     else linea.articulo_id = null;
+    const fila = lineas.indexOf(linea);
+    const resumida = datos && resumir ? resumirLinea(lineas, fila) : null;
     cambiado();
+    if (resumida !== null) enfocar(resumida, "cantidad");
   }
 
   const extra = $derived(OPCIONALES.filter((c) => variantes[c]));

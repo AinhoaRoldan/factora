@@ -289,10 +289,6 @@ pub fn cliente(fila: &Fila) -> ClienteFactuCont {
     anotar(&mut notas, "Fax", &fila.texto("FAX"));
     anotar(&mut notas, "Web", &fila.texto("URL"));
     anotar(&mut notas, "Contacto", &fila.texto("CONTACTO"));
-    let descuento = fila.decimal("DESCUENTO");
-    if !descuento.is_zero() {
-        notas.push(format!("Descuento habitual: {} %", descuento.normalize()));
-    }
     anotar(&mut notas, "Forma de pago", &fila.texto("FORMAPAGO"));
     anotar(&mut notas, "Días de pago", &fila.texto("DIASPAGO"));
     anotar(&mut notas, "Domiciliación", &fila.texto("DOMICILIA"));
@@ -324,6 +320,7 @@ pub fn cliente(fila: &Fila) -> ClienteFactuCont {
             retiene: fila.logico("RETIENE"),
             exento_iva: fila.logico("EXENTO"),
             comision: fila.decimal("COMISION"),
+            descuento: fila.decimal("DESCUENTO"),
             ruta: fila.texto("RUTA"),
             notas: notas.join("\n"),
             ..Default::default()
@@ -697,8 +694,8 @@ mod tests {
         assert_eq!((d.nombre.as_str(), d.nombre_fiscal.as_str(), d.direccion.as_str()), ("Cliente 1", "Cliente Uno SL", "Oficina"));
         assert_eq!((d.codigo_postal.as_str(), d.poblacion.as_str()), ("21001", "Huelva"));
         assert_eq!((d.telefono.as_str(), d.tarifa, d.retiene), ("64789098", 2, true));
-        assert_eq!(c.agente, "001");
-        for texto in ["Dirección comercial: Tienda", "Descuento habitual: 5 %", "Forma de pago: 30 días", "IBAN: ES91 2100 0418 4502 0005 1332 · BIC: CAIXESBBXXX", "Libre 2: VIP"] {
+        assert_eq!((c.agente.as_str(), d.descuento), ("001", dec!(5)));
+        for texto in ["Dirección comercial: Tienda", "Forma de pago: 30 días", "IBAN: ES91 2100 0418 4502 0005 1332 · BIC: CAIXESBBXXX", "Libre 2: VIP"] {
             assert!(d.notas.contains(texto), "falta «{texto}» en {}", d.notas);
         }
         assert!(d.clone().validar().is_ok());
