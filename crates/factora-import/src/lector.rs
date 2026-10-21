@@ -12,6 +12,7 @@ use factora_core::validacion::ErrorCampo;
 use crate::dbf::Tabla;
 use crate::ini::Ini;
 use crate::traduccion::{self, TablaIva};
+use crate::variantes::{self, Variantes};
 
 /// Ficheros de cabecera de cada tipo de documento (sin el sufijo numérico).
 const DOCUMENTOS: [(&str, TipoDocumento); 6] = [
@@ -40,8 +41,8 @@ const TABLAS: [(&str, &str, bool); 17] = [
     ("BIENES", "Bienes de inversión", false),
     ("BANCOS", "Movimientos bancarios", false),
     ("CORRESPO", "Correspondencia", false),
-    ("TALLASYC", "Tallas y colores", false),
-    ("TRAZABIL", "Trazabilidad", false),
+    ("TALLASYC", "Tallas y colores", true),
+    ("TRAZABIL", "Lotes (trazabilidad)", true),
 ];
 
 /// Adaptador del puerto [`LectorFactuCont`] sobre los ficheros de FactuCont.
@@ -97,9 +98,13 @@ impl LectorFactuCont for LectorDbf {
         });
         datos.empresa = traduccion::empresa(&fila, &tabla_iva, &mut datos.avisos);
 
+        let mut variantes = Variantes::default();
+        let mut con_ini = false;
         match buscar(&dir, "Empresa.ini").map(|r| std::fs::read(&r)) {
             Some(Ok(bytes)) => {
                 let ini = Ini::leer(&bytes);
+                variantes = Variantes::desde_ini(&ini);
+                con_ini = true;
                 datos.configuracion = Some(traduccion::configuracion(&ini));
                 datos.formas_pago = traduccion::formas_pago(&ini);
                 datos.familias = ini.lista("Listas", "Familias");
@@ -125,6 +130,8 @@ impl LectorFactuCont for LectorDbf {
         let articulos = leer("ARTICULO");
         let contenidos = leer("CONTENI");
         let plazos = leer("PLAZOS");
+        let tallas = leer("TALLASYC");
+        let lotes = leer("TRAZABIL");
         let cabeceras: Vec<_> = DOCUMENTOS.iter().map(|(prefijo, tipo)| (*tipo, leer(prefijo))).collect();
 
         datos.agentes = agentes.iter().flat_map(|(_, t)| t.filas().map(|f| traduccion::agente(&f))).collect();
@@ -136,7 +143,16 @@ impl LectorFactuCont for LectorDbf {
                 Err(motivo) => datos.omitidos.push(Omision { elemento: format!("artículo {}", fila.texto("CODIGO")), motivo }),
             }
         }
-        leer_documentos(&mut datos, &cabeceras, &contenidos, &plazos);
+        leer_documentos(&mut datos, &cabeceras, &contenidos, &plazos, &mut variantes);
+        datos.combinaciones = tallas.iter().flat_map(|(_, t)| t.filas()).filter_map(|f| variantes::combinacion(&f, &mut variantes)).collect();
+        datos.lotes = lotes.iter().flat_map(|(_, t)| t.filas()).filter_map(|f| variantes::lote(&f)).collect();
+        if !datos.lotes.is_empty() {
+            variantes.usar_trazabilidad();
+        }
+        if con_ini || variantes.en_uso() {
+            datos.variantes = Some(variantes.configuracion());
+        }
+        datos.avisos.append(&mut variantes.avisos);
 
         for (nombre, descripcion, importa) in TABLAS {
             let registros: usize = ficheros
@@ -160,11 +176,12 @@ fn leer_documentos(
     cabeceras: &[(TipoDocumento, Vec<(String, Tabla)>)],
     contenidos: &[(String, Tabla)],
     plazos: &[(String, Tabla)],
+    variantes: &mut Variantes,
 ) {
     let sufijo = |nombre: &str| nombre.trim_start_matches(|c: char| !c.is_ascii_digit()).to_string();
     let mut lineas: HashMap<(String, String), Vec<(u32, Linea)>> = HashMap::new();
     for (nombre, tabla) in contenidos {
-        for (referencia, orden, linea) in tabla.filas().filter_map(|f| traduccion::linea(&f)) {
+        for (referencia, orden, linea) in tabla.filas().filter_map(|f| traduccion::linea(&f, variantes)) {
             lineas.entry((sufijo(nombre), referencia)).or_default().push((orden, linea));
         }
     }
@@ -351,5 +368,43 @@ mod tests {
         assert!(d.avisos.iter().any(|a| a.contains("líneas de CONTENI no pertenecen")));
         assert!(matches!(LectorDbf.leer(&raiz, "00007"), Err(ErrorApp::NoEncontrado { .. })));
         assert!(matches!(LectorDbf.leer(&raiz, "00002"), Err(ErrorApp::Validacion { .. })));
+        // Sin tallas, colores ni lotes: la configuración de Empresa.ini, sin nada en uso.
+        let v = d.variantes.unwrap();
+        assert!(!v.usar_tallas && !v.usar_colores && !v.usar_trazabilidad);
+        assert!(d.combinaciones.is_empty() && d.lotes.is_empty());
+        assert!(d.documentos.iter().flat_map(|x| &x.datos.lineas).all(|l| l.talla.is_empty() && l.lote.is_empty()));
+    }
+
+    #[test]
+    fn lee_tallas_y_colores() {
+        let dir = tempfile::tempdir().unwrap();
+        let raiz = muestra::crear_con_tallas(dir.path()).unwrap();
+        let a = LectorDbf.analizar(&raiz).unwrap();
+        let tallas = a.empresas[0].tablas.iter().find(|t| t.tabla == "TALLASYC").unwrap();
+        assert_eq!((tallas.registros, tallas.descripcion.as_str()), (9, "Tallas y colores"));
+        let d = LectorDbf.leer(&raiz, "00001").unwrap();
+        let v = d.variantes.unwrap();
+        assert!(v.usar_tallas && v.usar_colores && !v.usar_trazabilidad);
+        assert_eq!(d.combinaciones.len(), 9, "también las genéricas");
+        let negro = d.combinaciones.iter().find(|c| c.talla == "01" && c.color == "Negro").unwrap();
+        assert_eq!((negro.articulo.as_str(), negro.existencias, negro.minimas), ("ART1", dec!(3), dec!(1)));
+        assert_eq!(d.combinaciones.iter().find(|c| c.talla.is_empty() && c.color.is_empty()).unwrap().existencias, dec!(80));
+        let albaran = d.documentos.iter().find(|x| x.clave.tipo == TipoDocumento::Albaran && x.clave.numero == 2).unwrap();
+        assert_eq!((albaran.datos.lineas[0].talla.as_str(), albaran.datos.lineas[0].color.as_str()), ("01", "Negro"));
+        assert!(!d.avisos.iter().any(|a| a.contains("no se importan") && a.starts_with("Tallas")), "{:?}", d.avisos);
+    }
+
+    #[test]
+    fn lee_lotes_y_caducidades() {
+        let dir = tempfile::tempdir().unwrap();
+        let raiz = muestra::crear_con_lotes(dir.path()).unwrap();
+        let d = LectorDbf.leer(&raiz, "00001").unwrap();
+        assert!(d.variantes.as_ref().unwrap().usar_trazabilidad);
+        let lotes: Vec<_> = d.lotes.iter().map(|l| (l.articulo.as_str(), l.lote.as_str(), l.caducidad, l.existencias)).collect();
+        assert_eq!(lotes, [("ART1", "AA-0000", None, dec!(80)), ("ART1", "L-77", NaiveDate::from_ymd_opt(2027, 12, 31), dec!(10))]);
+        let gasto = d.documentos.iter().find(|x| x.clave.tipo == TipoDocumento::Gasto).unwrap();
+        assert_eq!((gasto.datos.lineas[0].lote.as_str(), gasto.datos.lineas[0].caducidad), ("L-77", NaiveDate::from_ymd_opt(2027, 12, 31)));
+        let albaran = d.documentos.iter().find(|x| x.clave.tipo == TipoDocumento::Albaran && x.clave.numero == 2).unwrap();
+        assert_eq!((albaran.datos.lineas[0].lote.as_str(), albaran.datos.lineas[0].caducidad), ("AA-0000", None));
     }
 }

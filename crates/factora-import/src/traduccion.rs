@@ -4,6 +4,7 @@
 //! - `CIUDAD` = "CP, Población (Provincia)".
 //! - `NUMERO` (C10) = serie (3, a la izquierda) + número (7, a la derecha) = año (2) + contador (5).
 //! - `CONTENI.RFALIN` = letra del tipo + `NUMERO` + nº de línea (4); `PLAZOS.REFERENCIA` = letra + `NUMERO`.
+//! - `CONTENI.CTC` (talla y color), `LOTE` y `CADUCIDAD`: ver [`crate::variantes`].
 //! - `PLAZOS.TIPO`: `1` fila de cargo (no es un plazo), `X` plazo pagado, vacío pendiente.
 //! - `ARTICULO.IVA` = posición en la tabla de impuestos de `FactuCont.ini` (`[General] IVA y RE`).
 //! - `EURO = F`: importes en pesetas (datos anteriores a 2002), que se convierten a euros.
@@ -26,6 +27,7 @@ use rust_decimal::{Decimal, RoundingStrategy};
 
 use crate::dbf::Fila;
 use crate::ini::Ini;
+use crate::variantes::{Variantes, caducidad};
 
 /// Pesetas por euro (tipo de conversión irrevocable).
 const PESETAS_EURO: Decimal = Decimal::from_parts(166_386, 0, 0, false, 3);
@@ -411,8 +413,9 @@ pub fn referencia(tipo: TipoDocumento, numero_crudo: &str) -> String {
     format!("{}{:<10}", tipo.letra(), numero_crudo)
 }
 
-/// Línea de `CONTENI`: (referencia del documento, nº de línea, línea).
-pub fn linea(fila: &Fila) -> Option<(String, u32, Linea)> {
+/// Línea de `CONTENI`: (referencia del documento, nº de línea, línea). Las tallas y colores que
+/// no estén en `variantes` se le añaden.
+pub fn linea(fila: &Fila, variantes: &mut Variantes) -> Option<(String, u32, Linea)> {
     let rfalin = fila.crudo("RFALIN");
     let caracteres: Vec<char> = rfalin.chars().collect();
     if caracteres.len() < 12 {
@@ -426,6 +429,7 @@ pub fn linea(fila: &Fila) -> Option<(String, u32, Linea)> {
         Linea::comentario(concepto)
     } else {
         let codigo = fila.texto("CODIGO");
+        let (_, talla, color) = variantes.partir(fila.crudo("CTC"));
         Linea {
             descripcion: if concepto.is_empty() && codigo.is_empty() { "(sin concepto)".into() } else { concepto },
             codigo,
@@ -436,11 +440,10 @@ pub fn linea(fila: &Fila) -> Option<(String, u32, Linea)> {
             comentario: false,
             mueve_stock: fila.logico("VALESTOCK"),
             articulo_id: None,
-            // Las columnas de talla, color y lote de FactuCont aún no están identificadas.
-            talla: String::new(),
-            color: String::new(),
-            lote: String::new(),
-            caducidad: None,
+            talla,
+            color,
+            lote: fila.texto("LOTE"),
+            caducidad: caducidad(fila),
         }
     };
     Some((referencia, orden, linea))
@@ -737,15 +740,26 @@ mod tests {
     #[test]
     fn lineas_y_plazos() {
         let t = tabla(&[("RFALIN", "FB  26000010002"), ("CODIGO", "SB1"), ("CONCEPTO", "Servicio"), ("CANTIDAD", "2.000"), ("PRECIO", "0.00500"), ("DESCUENTO", "7.50"), ("IVA", "21.00"), ("VALESTOCK", "T")]);
-        let (referencia_, orden, l) = linea(&t.filas().next().unwrap()).unwrap();
+        let v = &mut Variantes::default();
+        let (referencia_, orden, l) = linea(&t.filas().next().unwrap(), v).unwrap();
         assert_eq!((referencia_.as_str(), orden), ("FB  2600001", 2));
         assert_eq!(referencia_, referencia(TipoDocumento::Factura, "B  2600001"));
         assert_eq!((l.cantidad.to_string().as_str(), l.precio, l.descuento, l.mueve_stock), ("2.00", dec!(0.005), dec!(7.5), true));
+        assert_eq!((l.talla.as_str(), l.color.as_str(), l.lote.as_str(), l.caducidad), ("", "", "", None), "sin columnas de variantes");
         let c = tabla(&[("RFALIN", "M   26000030001"), ("COMENTARIO", "T"), ("VALESTOCK", "T")]);
-        let (_, _, l) = linea(&c.filas().next().unwrap()).unwrap();
+        let (_, _, l) = linea(&c.filas().next().unwrap(), v).unwrap();
         assert!(l.comentario && !l.mueve_stock);
         let pesetas = tabla(&[("RFALIN", "A   01000010001"), ("CANTIDAD", "1"), ("PRECIO", "1000"), ("EURO", "F")]);
-        assert_eq!(linea(&pesetas.filas().next().unwrap()).unwrap().2.precio, dec!(6.01012));
+        assert_eq!(linea(&pesetas.filas().next().unwrap(), v).unwrap().2.precio, dec!(6.01012));
+        // Con tallas y colores (CTC) o con trazabilidad (LOTE, CADUCIDAD).
+        let moda = tabla(&[("RFALIN", "F   26000080001"), ("CODIGO", "ART1"), ("CANTIDAD", "2"), ("CTC", "ART1          01  0000000")]);
+        let (_, _, l) = linea(&moda.filas().next().unwrap(), v).unwrap();
+        assert_eq!((l.talla.as_str(), l.color.as_str()), ("01", "Negro"));
+        let lote = tabla(&[("RFALIN", "F   26000080001"), ("CODIGO", "ART1"), ("LOTE", "AL-77"), ("CADUCIDAD", "20271231")]);
+        let (_, _, l) = linea(&lote.filas().next().unwrap(), v).unwrap();
+        assert_eq!((l.lote.as_str(), l.caducidad), ("AL-77", Some(fecha(2027, 12, 31))));
+        let inicial = tabla(&[("RFALIN", "F   26000080001"), ("CODIGO", "X"), ("LOTE", "AA-0000"), ("CADUCIDAD", "10000101")]);
+        assert_eq!(linea(&inicial.filas().next().unwrap(), v).unwrap().2.caducidad, None, "01/01/1000 = sin caducidad");
 
         let cargo = tabla(&[("REFERENCIA", "F   2600007"), ("TIPO", "1"), ("IMPORTE", "-121.00")]);
         assert!(plazo(&cargo.filas().next().unwrap(), None).is_none());

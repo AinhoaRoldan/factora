@@ -9,13 +9,14 @@
   import PanelEjercicios from "./PanelEjercicios.svelte";
   import PanelOptimizar from "./PanelOptimizar.svelte";
   import PanelImportarFactuCont from "./PanelImportarFactuCont.svelte";
+  import PanelImportarCsv from "./PanelImportarCsv.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialUtilidades } from "./tutorial";
 
   usarTutorial(tutorialUtilidades);
 
-  // Utilidades de FactuCont repartidas por sus menús: Ficheros (copias, optimizar), Editar
-  // (borrar un rango de documentos) y Otros (suprimir ejercicio, códigos de barras).
+  // Utilidades de FactuCont repartidas por sus menús: Ficheros (copias, optimizar, importar),
+  // Editar (borrar un rango de documentos) y Otros (suprimir ejercicio, códigos de barras).
   const PANELES: { id: string; nombre: string; icono: NombreIcono; panel: Component }[] = [
     { id: "copias", nombre: "Copias de seguridad", icono: "guardar", panel: PanelCopias },
     { id: "optimizar", nombre: "Optimizar", icono: "optimizar", panel: PanelOptimizar },
@@ -23,6 +24,7 @@
     { id: "borrar", nombre: "Borrar un rango", icono: "borrar", panel: PanelBorrarRango },
     { id: "codigos", nombre: "Códigos de barras", icono: "codigo_barras", panel: PanelCodigosBarras },
     { id: "importar", nombre: "Importar de FactuCont", icono: "importar", panel: PanelImportarFactuCont },
+    { id: "csv", nombre: "Importar CSV", icono: "lista", panel: PanelImportarCsv },
   ];
 
   const atajos: Atajo[] = [

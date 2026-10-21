@@ -7,7 +7,9 @@
 //! cada documento por NIF o nombre fiscal, artículo por código), guarda los documentos como
 //! históricos ([`crate::ServicioDocumentos::importar`]: emitidos, sin Veri*factu) y compara las
 //! bases que guardó FactuCont con las que calcula Factora. Lo que no cuadra se informa; no se
-//! corrige en silencio.
+//! corrige en silencio. Las tallas y colores (`TALLASYC`) y los lotes (`TRAZABIL`) se dan de alta
+//! después de los documentos, con las existencias de partida que hacen que las actuales coincidan
+//! con las de FactuCont.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -24,11 +26,14 @@ use factora_core::empresa::{DatosEmpresa, ResumenEmpresa, es_codigo_empresa};
 use factora_core::listas::Lista;
 use factora_core::plazos::{FormaPago, Plazo};
 use factora_core::proveedor::DatosProveedor;
+use factora_core::trazabilidad::LoteDefinido;
+use factora_core::variantes::{Combinacion, ConfiguracionVariantes, VariantesArticulo};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ErrorApp;
 use crate::reloj::{Reloj, RelojSistema};
+use crate::variantes::FiltroExistenciasVariantes;
 use crate::{Aplicacion, GestorEmpresas};
 
 /// Puerto: lectura de una instalación de FactuCont (carpeta con `EMPRESA.dbf` y una subcarpeta
@@ -133,6 +138,31 @@ pub struct DocumentoFactuCont {
     pub origenes: Vec<ClaveDocumento>,
 }
 
+/// Existencias de una combinación talla × color de un artículo (`TALLASYC`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CombinacionFactuCont {
+    /// Código del artículo.
+    pub articulo: String,
+    /// Nombre de la talla (vacío = genérica).
+    pub talla: String,
+    /// Nombre del color (vacío = genérico).
+    pub color: String,
+    /// Existencias actuales en FactuCont.
+    pub existencias: Decimal,
+    pub minimas: Decimal,
+}
+
+/// Lote de un artículo con sus existencias actuales (`TRAZABIL`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoteFactuCont {
+    /// Código del artículo.
+    pub articulo: String,
+    pub lote: String,
+    pub caducidad: Option<NaiveDate>,
+    /// Existencias actuales en FactuCont.
+    pub existencias: Decimal,
+}
+
 /// Algo que no se ha podido importar y por qué.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
@@ -155,6 +185,10 @@ pub struct DatosFactuCont {
     pub proveedores: Vec<DatosProveedor>,
     pub articulos: Vec<ArticuloFactuCont>,
     pub documentos: Vec<DocumentoFactuCont>,
+    /// Tallas, colores y trazabilidad (`Empresa.ini`, completada con lo que usan las tablas).
+    pub variantes: Option<ConfiguracionVariantes>,
+    pub combinaciones: Vec<CombinacionFactuCont>,
+    pub lotes: Vec<LoteFactuCont>,
     /// Registros que ya no se pudieron traducir al leer.
     pub omitidos: Vec<Omision>,
     pub avisos: Vec<String>,
@@ -231,7 +265,10 @@ impl ServicioImportacion {
         volcado.proveedores(&datos.proveedores);
         volcado.clientes(&datos.clientes);
         volcado.articulos(&datos.articulos);
-        volcado.documentos(&datos.documentos);
+        let con_lotes: HashSet<&str> = datos.lotes.iter().map(|l| l.articulo.trim()).collect();
+        volcado.documentos(&datos.documentos, &con_lotes);
+        volcado.combinaciones(&datos.combinaciones)?;
+        volcado.lotes(&datos.lotes)?;
         volcado.ajustar_existencias(&datos.articulos)?;
         let empresa = app.empresa.obtener()?.resumen();
         let informe = volcado.informe(empresa);
@@ -439,6 +476,11 @@ impl<'a> Volcado<'a> {
             }
         }
         self.contar("formas de pago nuevas", nuevas);
+        if let Some(variantes) = &datos.variantes
+            && let Err(e) = self.app.variantes.actualizar_configuracion(variantes.clone())
+        {
+            self.omitir("tallas, colores y trazabilidad".into(), &e);
+        }
         for (lista, valores, nombre) in [(Lista::Familias, &datos.familias, "familias"), (Lista::Rutas, &datos.rutas, "rutas")] {
             let mut todas = self.app.listas.obtener(lista)?;
             todas.extend(valores.iter().cloned());
@@ -527,8 +569,9 @@ impl<'a> Volcado<'a> {
     }
 
     /// Los documentos de origen (presupuestos, albaranes, tiques, pedidos) van antes que las
-    /// facturas y gastos en que se convirtieron.
-    fn documentos(&mut self, documentos: &[DocumentoFactuCont]) {
+    /// facturas y gastos en que se convirtieron. Solo conservan el lote las líneas de artículos con
+    /// trazabilidad (`con_lotes`): al habilitarla, FactuCont pone el lote inicial a todas las líneas.
+    fn documentos(&mut self, documentos: &[DocumentoFactuCont], con_lotes: &HashSet<&str>) {
         let mut ordenados: Vec<&DocumentoFactuCont> = documentos.iter().collect();
         ordenados.sort_by_key(|d| (orden_importacion(d.clave.tipo), d.datos.fecha, d.clave.serie.clone(), d.clave.ejercicio, d.clave.numero));
         let mut sin_tercero = 0;
@@ -558,6 +601,10 @@ impl<'a> Volcado<'a> {
                     .collect();
                 for linea in &mut datos.lineas {
                     linea.articulo_id = self.articulos.get(linea.codigo.trim()).copied();
+                    if linea.articulo_id.is_none() || !con_lotes.contains(linea.codigo.trim()) {
+                        linea.lote.clear();
+                        linea.caducidad = None;
+                    }
                     // Las líneas que vienen de un albarán ya movieron existencias con él.
                     linea.mueve_stock &= origenes.is_empty();
                 }
@@ -592,6 +639,128 @@ impl<'a> Volcado<'a> {
                  datos fiscales del documento): {sin_tercero}"
             ));
         }
+    }
+
+    /// Tallas y colores de cada artículo (`TALLASYC`). Primero se guardan con las existencias de
+    /// FactuCont como iniciales y luego se descuentan los movimientos de los documentos ya
+    /// importados, para que las actuales de cada combinación coincidan. Las combinaciones con la
+    /// talla o el color genéricos de un artículo que usa tallas o colores no existen en Factora: sus
+    /// existencias quedan en el total del artículo y se avisa.
+    fn combinaciones(&mut self, combinaciones: &[CombinacionFactuCont]) -> Result<(), ErrorApp> {
+        let mut por_articulo: Vec<(&str, Vec<&CombinacionFactuCont>)> = Vec::new();
+        for c in combinaciones {
+            match por_articulo.iter_mut().find(|(codigo, _)| *codigo == c.articulo.trim()) {
+                Some((_, lista)) => lista.push(c),
+                None => por_articulo.push((c.articulo.trim(), vec![c])),
+            }
+        }
+        let mut n = 0;
+        for (codigo, lista) in por_articulo {
+            let Some(&id) = self.articulos.get(codigo) else {
+                self.avisos.push(format!("Tallas y colores del artículo {codigo}: el artículo no se ha importado"));
+                continue;
+            };
+            let mut tallas: Vec<String> = Vec::new();
+            let mut colores: Vec<String> = Vec::new();
+            for c in &lista {
+                if !c.talla.is_empty() && !tallas.contains(&c.talla) {
+                    tallas.push(c.talla.clone());
+                }
+                if !c.color.is_empty() && !colores.contains(&c.color) {
+                    colores.push(c.color.clone());
+                }
+            }
+            if tallas.is_empty() && colores.is_empty() {
+                continue;
+            }
+            let en_uso = |c: &CombinacionFactuCont| c.talla.is_empty() == tallas.is_empty() && c.color.is_empty() == colores.is_empty();
+            let fuera: Decimal = lista.iter().filter(|c| !en_uso(c)).map(|c| c.existencias).sum();
+            if !fuera.is_zero() {
+                self.avisos.push(format!(
+                    "Artículo {codigo}: {} unidades en la talla o el color genéricos de FactuCont quedan en el total del \
+                     artículo, sin combinación",
+                    fuera.normalize()
+                ));
+            }
+            let combinaciones = lista
+                .iter()
+                .filter(|c| en_uso(c))
+                .map(|c| Combinacion {
+                    talla: c.talla.clone(),
+                    color: c.color.clone(),
+                    existencias_iniciales: c.existencias,
+                    existencias_minimas: c.minimas.max(Decimal::ZERO),
+                })
+                .collect();
+            let variantes = VariantesArticulo { tallas, colores, combinaciones };
+            let mut guardadas = match self.app.variantes.guardar_variantes_articulo(id, variantes) {
+                Ok(v) => v,
+                Err(e) => {
+                    self.omitir(format!("tallas y colores del artículo {codigo}"), &e);
+                    continue;
+                }
+            };
+            let filtro = FiltroExistenciasVariantes { articulo_id: Some(id), ..Default::default() };
+            let actuales = self.app.variantes.existencias(&filtro)?;
+            for c in &mut guardadas.combinaciones {
+                let fila = actuales.iter().find(|f| !f.fuera_de_uso && f.talla == c.talla && f.color == c.color);
+                // Iniciales = actuales de FactuCont − (entradas − salidas de los documentos).
+                c.existencias_iniciales -= fila.map(|f| f.entradas - f.salidas).unwrap_or_default();
+            }
+            match self.app.variantes.guardar_variantes_articulo(id, guardadas) {
+                Ok(_) => n += 1,
+                Err(e) => self.omitir(format!("existencias por talla y color del artículo {codigo}"), &e),
+            }
+        }
+        self.contar("artículos con tallas y colores", n);
+        Ok(())
+    }
+
+    /// Lotes de cada artículo (`TRAZABIL`): activa la trazabilidad del artículo y da de alta cada
+    /// lote con las existencias de partida que, con los movimientos de los documentos, dan las de
+    /// FactuCont.
+    fn lotes(&mut self, lotes: &[LoteFactuCont]) -> Result<(), ErrorApp> {
+        let mut n = 0;
+        let mut activados: HashSet<i64> = HashSet::new();
+        for l in lotes {
+            let codigo = l.articulo.trim();
+            let Some(&id) = self.articulos.get(codigo) else {
+                self.avisos.push(format!("Lote {} del artículo {codigo}: el artículo no se ha importado", l.lote));
+                continue;
+            };
+            if activados.insert(id)
+                && let Err(e) = self.app.trazabilidad.fijar_trazabilidad(id, true)
+            {
+                self.omitir(format!("trazabilidad del artículo {codigo}"), &e);
+                continue;
+            }
+            let movimiento = self
+                .app
+                .trazabilidad
+                .lotes(Some(id))?
+                .into_iter()
+                .find(|x| x.lote.eq_ignore_ascii_case(l.lote.trim()))
+                .map(|x| x.entradas - x.salidas)
+                .unwrap_or_default();
+            let mut iniciales = l.existencias - movimiento;
+            if iniciales < Decimal::ZERO {
+                self.avisos.push(format!(
+                    "Lote {} del artículo {codigo}: los documentos dan más entradas ({}) que las existencias de FactuCont \
+                     ({}); queda sin existencias de partida",
+                    l.lote,
+                    movimiento.normalize(),
+                    l.existencias.normalize()
+                ));
+                iniciales = Decimal::ZERO;
+            }
+            let lote = LoteDefinido { articulo_id: id, lote: l.lote.clone(), caducidad: l.caducidad, existencias_iniciales: iniciales };
+            match self.app.trazabilidad.guardar_lote(lote) {
+                Ok(_) => n += 1,
+                Err(e) => self.omitir(format!("lote {} del artículo {codigo}", l.lote), &e),
+            }
+        }
+        self.contar("lotes", n);
+        Ok(())
     }
 
     /// En Factora las existencias son las iniciales más los movimientos de los documentos: las
@@ -805,9 +974,49 @@ mod tests {
                 existencias: dec!(90),
             }],
             documentos: vec![factura, gasto, albaran, descuadrada, repetido, sin_nif],
+            variantes: None,
+            combinaciones: vec![],
+            lotes: vec![],
             omitidos: vec![Omision { elemento: "factura ?".into(), motivo: "número ilegible".into() }],
             avisos: vec!["aviso del lector".into()],
         }
+    }
+
+    /// Datos con una camiseta con tallas y colores y una leche con lotes.
+    fn datos_con_variantes() -> DatosFactuCont {
+        let mut d = datos();
+        d.variantes = Some(ConfiguracionVariantes { usar_tallas: true, usar_colores: true, usar_trazabilidad: true, ..Default::default() });
+        let articulo = |codigo: &str, existencias| ArticuloFactuCont {
+            datos: DatosArticulo { codigo: codigo.into(), descripcion: codigo.into(), ..Default::default() },
+            proveedor: String::new(),
+            existencias,
+        };
+        d.articulos.extend([articulo("CAMISA", dec!(15)), articulo("LECHE", dec!(30))]);
+        let camisa = Linea { talla: "M".into(), color: "Rojo".into(), ..linea("CAMISA", dec!(2), dec!(10), dec!(21)) };
+        let leche = Linea { lote: "L1".into(), ..linea("LECHE", dec!(4), dec!(1), dec!(21)) };
+        // Al habilitar la trazabilidad, FactuCont pone el lote inicial también a los demás artículos.
+        let tornillo = Linea { lote: "AA-0000".into(), ..linea("ART1", dec!(1), dec!(0), dec!(21)) };
+        d.documentos.push(documento(TipoDocumento::Albaran, 2, vec![camisa, leche, tornillo], &[(dec!(21), dec!(24))]));
+        let entrada = Linea { lote: "L1".into(), caducidad: Some(fecha(31, 1)), ..linea("LECHE", dec!(10), dec!(1), dec!(21)) };
+        let mut compra = documento(TipoDocumento::Gasto, 5, vec![entrada], &[(dec!(21), dec!(10))]);
+        compra.datos.tercero = Tercero { nombre: "Suministros Sur SL".into(), ..Default::default() };
+        d.documentos.push(compra);
+        let combinacion = |talla: &str, color: &str, existencias, minimas| CombinacionFactuCont {
+            articulo: "CAMISA".into(),
+            talla: talla.into(),
+            color: color.into(),
+            existencias,
+            minimas,
+        };
+        d.combinaciones = vec![
+            combinacion("", "", dec!(5), dec!(0)),
+            combinacion("M", "Rojo", dec!(6), dec!(0)),
+            combinacion("L", "Rojo", dec!(4), dec!(1)),
+            CombinacionFactuCont { articulo: "NO-EXISTE".into(), ..combinacion("M", "", dec!(1), dec!(0)) },
+        ];
+        let lote = |lote: &str, caducidad, existencias| LoteFactuCont { articulo: "LECHE".into(), lote: lote.into(), caducidad, existencias };
+        d.lotes = vec![lote("AA-0000", None, dec!(20)), lote("L1", Some(fecha(31, 1)), dec!(10))];
+        d
     }
 
     fn servicio() -> ServicioImportacion {
@@ -870,6 +1079,55 @@ mod tests {
         // Existencias: 90 en FactuCont tras el albarán (−10) y el gasto (+5): iniciales = 95.
         let articulo = app.articulos.obtener(articulo.id).unwrap();
         assert_eq!((articulo.existencias, articulo.datos.existencias_iniciales), (dec!(90), dec!(95)));
+    }
+
+    #[test]
+    fn importa_tallas_colores_y_lotes_con_sus_existencias() {
+        let gestor = GestorEmpresas::new(Arc::new(AlmacenEnMemoria::default()));
+        let s = ServicioImportacion::new(gestor, Arc::new(LectorFijo(datos_con_variantes()))).con_reloj(Arc::new(RelojFijo(fecha(1, 1))));
+        let Importacion { app, informe } = s.importar("/fc5", "00001", None).unwrap();
+        assert!(informe.omitidos.iter().all(|o| !o.elemento.contains("CAMISA") && !o.elemento.contains("LECHE")), "{:?}", informe.omitidos);
+        assert_eq!((recuento(&informe, "artículos con tallas y colores"), recuento(&informe, "lotes")), (1, 2));
+        let config = app.variantes.configuracion().unwrap();
+        assert!(config.usar_tallas && config.usar_colores && config.usar_trazabilidad);
+        let id = |codigo: &str| app.articulos.listar(&Default::default()).unwrap().into_iter().find(|a| a.datos.codigo == codigo).unwrap().id;
+
+        // Tallas y colores: las existencias de cada combinación son las de FactuCont.
+        let camisa = app.variantes.variantes_articulo(id("CAMISA")).unwrap();
+        assert_eq!((camisa.tallas.as_slice(), camisa.colores.as_slice()), (["M".to_string(), "L".into()].as_slice(), ["Rojo".to_string()].as_slice()));
+        let m = camisa.combinaciones.iter().find(|c| c.talla == "M").unwrap();
+        assert_eq!(m.existencias_iniciales, dec!(8), "6 actuales + 2 vendidas en el albarán");
+        let filtro = FiltroExistenciasVariantes { articulo_id: Some(id("CAMISA")), ..Default::default() };
+        let actuales: Vec<_> = app.variantes.existencias(&filtro).unwrap().into_iter().map(|e| (e.talla, e.existencias, e.minimas)).collect();
+        assert_eq!(actuales, [("M".into(), dec!(6), dec!(0)), ("L".into(), dec!(4), dec!(1))]);
+        assert!(informe.avisos.iter().any(|a| a.starts_with("Artículo CAMISA: 5 unidades en la talla o el color genéricos")), "{:?}", informe.avisos);
+        assert!(informe.avisos.iter().any(|a| a.starts_with("Tallas y colores del artículo NO-EXISTE")));
+        assert_eq!(app.articulos.obtener(id("CAMISA")).unwrap().existencias, dec!(15), "el total del artículo, también lo genérico");
+
+        // Lotes: trazabilidad activada en el artículo y existencias por lote como en FactuCont.
+        assert!(app.trazabilidad.tiene_trazabilidad(id("LECHE")).unwrap());
+        assert!(!app.trazabilidad.tiene_trazabilidad(id("ART1")).unwrap());
+        let lotes: Vec<_> = app.trazabilidad.lotes(Some(id("LECHE"))).unwrap().into_iter().map(|l| (l.lote, l.caducidad, l.iniciales, l.existencias)).collect();
+        assert_eq!(lotes, [("AA-0000".into(), None, dec!(20), dec!(20)), ("L1".into(), Some(fecha(31, 1)), dec!(4), dec!(10))]);
+        assert_eq!(app.articulos.obtener(id("LECHE")).unwrap().existencias, dec!(30));
+
+        // Las líneas conservan talla, color y lote; el lote inicial de un artículo sin trazabilidad se quita.
+        let albaranes = app.documentos.listar(&factora_core::documento::FiltroDocumentos::de(TipoDocumento::Albaran)).unwrap();
+        let albaran = app.documentos.obtener(albaranes.iter().find(|a| a.numero == Some(2)).unwrap().id).unwrap();
+        let l = &albaran.datos.lineas;
+        assert_eq!((l[0].talla.as_str(), l[0].color.as_str(), l[1].lote.as_str(), l[2].lote.as_str()), ("M", "Rojo", "L1", ""));
+    }
+
+    #[test]
+    fn lote_con_mas_entradas_que_existencias() {
+        let mut d = datos_con_variantes();
+        d.lotes[1].existencias = dec!(1);
+        d.combinaciones.clear();
+        let gestor = GestorEmpresas::new(Arc::new(AlmacenEnMemoria::default()));
+        let s = ServicioImportacion::new(gestor, Arc::new(LectorFijo(d))).con_reloj(Arc::new(RelojFijo(fecha(1, 1))));
+        let Importacion { informe, .. } = s.importar("/fc5", "00001", None).unwrap();
+        assert!(informe.avisos.iter().any(|a| a.starts_with("Lote L1 del artículo LECHE: los documentos dan más entradas (6)")), "{:?}", informe.avisos);
+        assert_eq!(recuento(&informe, "lotes"), 2);
     }
 
     #[test]

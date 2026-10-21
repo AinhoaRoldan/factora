@@ -1,7 +1,8 @@
-// Tutorial de Utilidades (F1). Recorre los seis apartados cambiando de pestaña con el puntero.
+// Tutorial de Utilidades (F1). Recorre los siete apartados cambiando de pestaña con el puntero.
 // Abre las ventanas de restaurar y de archivar solo para enseñarlas y las cancela; no hace copias,
-// no optimiza, no borra, no archiva ni importa. Solo escribe un código de barras de prueba, que
-// no se guarda en ningún sitio.
+// no optimiza, no borra, no archiva ni importa (tampoco elige ni analiza ningún CSV). Solo escribe
+// un código de barras de prueba, que no se guarda en ningún sitio. Al salir vuelve al apartado
+// que estaba abierto.
 
 import {
   abrirCon,
@@ -16,6 +17,13 @@ import {
 const RESTAURAR = `[role="dialog"]:has(${marca("utilidades-restaurar-modo")})`;
 const ARCHIVAR = '[role="dialog"]:has([data-campo="archivar-destino"])';
 
+/** Apartado abierto al empezar el tutorial, para volver a él al salir. */
+let apartadoInicial: string | null = null;
+
+function recordarApartado() {
+  apartadoInicial ??= document.querySelector('[role="tab"][aria-controls="panel-utilidades"][aria-selected="true"]')?.id ?? null;
+}
+
 const cerrarRestaurar = () => cerrarCon(marca("utilidades-restaurar-cancelar"), RESTAURAR);
 const cerrarArchivar = () => cerrarCon(marca("utilidades-archivar-cancelar"), ARCHIVAR);
 
@@ -24,19 +32,29 @@ async function cerrarTodo() {
   await cerrarArchivar();
 }
 
+/** Al salir: sin ventanas abiertas y en el apartado en que estaba el usuario. */
+async function salir() {
+  await cerrarTodo();
+  if (apartadoInicial) await elegirPestana(`#${apartadoInicial}`);
+  apartadoInicial = null;
+}
+
 /** Deja la pantalla en un apartado, sin ventanas abiertas. */
 const en = (id: string) => async () => {
+  recordarApartado();
   await cerrarTodo();
   await elegirPestana(`#pestana-${id}`);
 };
 
 async function abrirRestaurar() {
+  recordarApartado();
   await cerrarArchivar();
   await elegirPestana("#pestana-copias");
   await abrirCon(marca("utilidades-restaurar"), RESTAURAR);
 }
 
 async function abrirArchivar() {
+  recordarApartado();
   await cerrarRestaurar();
   await elegirPestana("#pestana-ejercicios");
   await abrirCon(marca("utilidades-archivar-boton"), ARCHIVAR);
@@ -77,18 +95,19 @@ export const tutorialDialogoRestaurar: DefinicionTutorial = {
 
 export const tutorialUtilidades: DefinicionTutorial = {
   titulo: "Utilidades",
-  alSalir: cerrarTodo,
+  alSalir: salir,
   pasos: [
     {
+      antes: recordarApartado,
       titulo: "Bienvenido a Utilidades",
       texto:
-        "Aquí están las tareas de mantenimiento: copias de seguridad, reparar la base de datos, cerrar años antiguos, borrar documentos en bloque, probar códigos de barras e importar datos de FactuCont.\n\nVamos a verlas todas, pero tranquilo: en esta demostración no se ejecuta ninguna.\n\nUsa → para avanzar, ← para volver y Esc para salir.",
+        "Aquí están las tareas de mantenimiento: copias de seguridad, reparar la base de datos, cerrar años antiguos, borrar documentos en bloque, probar códigos de barras e importar datos de FactuCont o de una hoja de cálculo.\n\nVamos a verlas todas, pero tranquilo: en esta demostración no se ejecuta ninguna. Al terminar volverás al apartado en que estabas.\n\nUsa → para avanzar, ← para volver y Esc para salir.",
     },
     {
       elemento: marca("utilidades-pestanas"),
       antes: en("copias"),
       titulo: "Los apartados",
-      texto: "Una pestaña por herramienta. Salta con Ctrl+1 a Ctrl+6, o con ← y → cuando una pestaña tiene el foco.",
+      texto: "Una pestaña por herramienta. Salta con Ctrl+1 a Ctrl+7, o con ← y → cuando una pestaña tiene el foco.",
     },
 
     // --- Copias ---
@@ -362,7 +381,62 @@ export const tutorialUtilidades: DefinicionTutorial = {
       elemento: campo("importar-carpeta"),
       antes: en("importar"),
       titulo: "Carpeta de FactuCont",
-      texto: "La carpeta donde FactuCont guarda sus datos (la que contiene EMPRESA.dbf). Escríbela o búscala con «Examinar…» y pulsa «Analizar».",
+      texto: "La carpeta donde FactuCont guarda sus datos (la que contiene EMPRESA.dbf). Escríbela o búscala con «Examinar…» y pulsa «Analizar».\n\nSe traen también las tallas y colores de los artículos, con sus existencias, y los lotes con sus caducidades.",
+    },
+
+    // --- Importar un CSV ---
+    {
+      elemento: "#pestana-csv",
+      antes: en("importar"),
+      clic: true,
+      titulo: "Importar un CSV",
+      texto:
+        "Un CSV es una hoja de cálculo guardada como texto: Excel, LibreOffice o casi cualquier programa lo saben guardar («Guardar como… CSV»). Sirve para traer de golpe tus clientes, proveedores, artículos o formas de pago. Pulsa «Hazlo por mí» y abro el apartado.",
+    },
+    {
+      elemento: marca("utilidades-csv"),
+      antes: en("csv"),
+      titulo: "Cómo funciona",
+      texto:
+        "Eliges qué importas y el fichero, revisas la vista previa y, si todo está bien, importas. Se importa en la empresa que tienes abierta.\n\nNada se guarda hasta que pulsas «Importar» y lo confirmas.",
+    },
+    {
+      elemento: marca("utilidades-csv-destino"),
+      antes: en("csv"),
+      titulo: "Qué importas",
+      texto: "Clientes, proveedores, artículos o formas de pago. Un fichero trae una sola cosa: si tienes clientes y artículos, son dos ficheros.",
+    },
+    {
+      elemento: marca("utilidades-csv-existentes"),
+      antes: en("csv"),
+      titulo: "Si ya existen",
+      texto:
+        "Qué hacer con las filas cuyo código ya tienes (en las formas de pago, el nombre). «Dejarlos como están» no toca nada de lo que ya había. «Actualizarlos» cambia solo las columnas que trae el fichero; el resto de la ficha se queda igual.",
+    },
+    {
+      elemento: campo("csv-fichero"),
+      antes: en("csv"),
+      titulo: "Fichero CSV",
+      texto:
+        "La primera fila tiene que llevar los nombres de las columnas: Código, Nombre, NIF, Teléfono… Da igual si las columnas están separadas por punto y coma, por comas o por tabuladores, y si el fichero viene de Windows o de otro sistema: Factora lo averigua solo.",
+    },
+    {
+      elemento: marca("utilidades-csv-examinar"),
+      antes: en("csv"),
+      titulo: "Examinar…",
+      texto: "Abre la ventana para elegir el fichero; al elegirlo se analiza enseguida. No lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("utilidades-csv-analizar"),
+      antes: en("csv"),
+      titulo: "Analizar",
+      texto: "Vuelve a leer el fichero, por ejemplo si lo has cambiado en la hoja de cálculo mientras tanto (también con Intro en la casilla del fichero).",
+    },
+    {
+      antes: en("csv"),
+      titulo: "La vista previa",
+      texto:
+        "Después de analizar verás:\n• Las columnas del fichero y a qué dato de Factora va cada una. Se reconocen por su nombre (también los de FactuCont); si alguna no te convence, cámbiala en su lista o elige «(no importar)».\n• Cuántas filas son nuevas, cuántas se actualizan o se saltan y cuántas se rechazan.\n• Las filas rechazadas, con el motivo (un NIF mal escrito, un IVA que no existe…), para que las corrijas en el fichero.\n\nCuando lo veas bien, «Importar» y confirmar.",
     },
     {
       elemento: marca("atajos"),

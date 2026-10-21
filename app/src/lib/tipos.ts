@@ -1133,6 +1133,63 @@ export interface InformeImportacion {
   avisos: string[];
 }
 
+/** Importación de CSV (`factora_core::importacion_csv` y `factora_app::importacion_csv`). */
+export type DestinoCsv = "clientes" | "proveedores" | "articulos" | "formas_pago";
+export type CodificacionCsv = "utf8" | "windows1252";
+export type ExistentesCsv = "saltar" | "actualizar";
+export type AccionFilaCsv = "nueva" | "actualiza" | "salta" | "rechazada";
+
+export interface CampoCsv {
+  campo: string;
+  nombre: string;
+  obligatorio: boolean;
+}
+
+export interface OpcionesCsv {
+  destino: DestinoCsv;
+  separador: string | null;
+  codificacion: CodificacionCsv | null;
+  /** Campo de cada columna ("" = no se importa); null = reconocerlas por el nombre. */
+  columnas: string[] | null;
+  existentes: ExistentesCsv;
+}
+
+export interface FilaCsv {
+  linea: number;
+  valores: string[];
+  accion: AccionFilaCsv;
+  clave: string;
+  motivo: string;
+}
+
+export interface ResumenCsv {
+  filas: number;
+  nuevas: number;
+  actualizadas: number;
+  saltadas: number;
+  rechazadas: number;
+}
+
+export interface VistaPreviaCsv {
+  destino: DestinoCsv;
+  codificacion: CodificacionCsv;
+  separador: string;
+  cabeceras: string[];
+  columnas: string[];
+  campos: CampoCsv[];
+  filas: FilaCsv[];
+  rechazadas: FilaCsv[];
+  resumen: ResumenCsv;
+  avisos: string[];
+}
+
+export interface InformeCsv {
+  destino: DestinoCsv;
+  resumen: ResumenCsv;
+  rechazadas: FilaCsv[];
+  avisos: FilaCsv[];
+}
+
 /** `factora_app::informes::TipoParametro`. */
 export type TipoParametroInforme =
   | "fecha"

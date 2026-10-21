@@ -268,3 +268,41 @@ y con el asistente de la interfaz. Resultado:
 **Hipótesis aplicadas (sin confirmar en la demo)**: `EPIGRAFE` de gastos y proveedores es la posición base 0
 (0–9); `DEDUCIBLE` 0 = sí, 1 = no, 2 = solo IVA (se importa como deducible); `EURO = F` = pesetas (÷ 166,386);
 los ficheros con otro sufijo (`INGRESO2`…) son otro juego de documentos con su `CONTENI2`/`PLAZOS2`.
+
+## 2026-10-21 — Tallas y colores y trazabilidad en los ficheros (prefijo de Wine copiado, Xvfb)
+
+Copia del prefijo `~/.wine-factucont9` en una carpeta temporal (sin tocar el original). Se activaron las opciones en
+*Otros → Configurar FactuCont… → Empresa activa → Tallas y Col / Trazabilidad* y se grabaron un artículo y una
+factura con talla y color y, en otra copia, con lote.
+
+**Activación**
+- Al activar tallas o colores FactuCont reestructura `CONTENI1` (lo deja como `conteni1.DBF`) y crea `TALLASYC.dbf`
+  a partir de las plantillas `Tallasyc._bf`/`._dx`. Con trazabilidad, igual con `TRAZABIL.dbf`.
+- Trazabilidad y tallas/colores son incompatibles: con ambas en `Empresa.ini`, FactuCont avisa y se cierra.
+- Editar `Empresa.ini` a mano no basta: sin las tablas, al grabar falla con «Table does not exist» o
+  «Field 'CTC' not found». Tras activarlas desde la configuración y cerrar el programa a la fuerza, `Empresa.ini`
+  seguía diciendo `No`: el importador da por activas las opciones que usan las tablas.
+
+**Tallas y colores**
+- `TALLASYC` (`CTC` C25, `STOCK` F11,3, `STOCKMIN` F11,3), índice por `CTC`. Una fila por combinación en uso,
+  incluidas las genéricas: `CTC` = código del artículo (14) + talla (4, `####` = genérica) + color (7, `#######` =
+  genérico). El color son los 7 primeros caracteres de su entrada de `Colores=` (patrón + BGR: `0000000` negro,
+  `00000FF` rojo).
+- Al activar, las existencias del artículo pasan a la combinación genérica/genérica; `ARTICULO.STOCK` y `STOCKMIN`
+  son la suma de las combinaciones.
+- `CONTENI` gana `CTC` C25 con el mismo formato; las líneas anteriores quedan con su código + `###########`.
+- `Empresa.ini`: `[Tallas y colores] Usar tallas/Usar colores/Tallas=(…)/Colores=(…)` y
+  `[CB de tallas y colores] Nombre n/Patrón n/Tallas FC n/Tallas CB n/Colores FC n/Colores CB n` (las tallas van
+  rellenas a 4 con espacios y la genérica es `####`).
+
+**Trazabilidad**
+- `TRAZABIL` (`CODIGO` C14, `LOTE` C10, `CADUCIDAD` D, `STOCK` F11,3), índices por `CODIGO` y `CADUCIDAD`.
+- Al habilitarla se crea en cada artículo el lote `AA-0000` con caducidad 01/01/1000 (= sin caducidad) y sus
+  existencias; los lotes nuevos se proponen `AA-0001`… (editables).
+- `CONTENI` gana `LOTE` C10 y `CADUCIDAD` D; todas las líneas anteriores, también las que no son de artículos,
+  quedan con `AA-0000` y 01/01/1000. La línea de venta elige el lote de un desplegable («AL-77 (31/12/2027)»).
+
+**Importador**: lo lee todo así (`crates/factora-import/src/variantes.rs`); las existencias de partida de cada
+combinación y de cada lote se calculan para que las actuales coincidan con las de FactuCont. El lote de las líneas
+de artículos sin trazabilidad (o que no son artículos) se descarta.
+

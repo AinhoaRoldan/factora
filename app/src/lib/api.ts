@@ -276,6 +276,9 @@ export const importacion = {
   analizar: (carpeta: string) => llamar<T.AnalisisFactuCont>("analizar_factucont", { carpeta }),
   importar: (carpeta: string, empresa: string, codigoDestino: string | null) =>
     llamar<T.InformeImportacion>("importar_factucont", { carpeta, empresa, codigoDestino }),
+  /** CSV en la empresa abierta: vista previa (no guarda nada) e importación con las mismas opciones. */
+  analizarCsv: (ruta: string, opciones: T.OpcionesCsv) => llamar<T.VistaPreviaCsv>("analizar_csv", { ruta, opciones }),
+  importarCsv: (ruta: string, opciones: T.OpcionesCsv) => llamar<T.InformeCsv>("importar_csv", { ruta, opciones }),
 };
 
 export const impresion = {
