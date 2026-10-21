@@ -15,9 +15,13 @@
   import DialogoFacturar from "./DialogoFacturar.svelte";
   import SalidaDocumento from "../salida/SalidaDocumento.svelte";
   import { MEDIOS_MOSTRADOR, numeroVisible } from "./configuracion";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialMostrador } from "./tutorial";
 
   // Ventas en mostrador como un TPV: líneas rápidas (precios con IVA incluido), total en grande,
   // cobro al contado con cálculo del cambio y los tiques del día. Cada venta es un tique emitido.
+
+  usarTutorial(tutorialMostrador);
 
   let lineas = $state<Linea[]>([]);
   let nueva = $state<Linea>(lineaVacia("21"));
@@ -160,52 +164,54 @@
     <header class="flex items-center gap-3">
       <h1 class="text-xl font-semibold tracking-tight">Mostrador</h1>
       <div class="ml-auto flex items-center gap-2">
-        <SalidaDocumento
-          id={ultimoTique?.id ?? null}
-          descripcion="el tique {ultimoTique?.numero_visible ?? ''}"
-          fiscal
-          desactivado={facturando}
-          idBase="tpv-salida"
-          etiqueta="Imprimir último"
-          bind:abierto={salidaAbierta}
-        />
-        <button type="button" class="boton boton-secundario" onclick={() => navegacion.ir("tiques")}>
+        <div data-tutorial="mostrador-imprimir">
+          <SalidaDocumento
+            id={ultimoTique?.id ?? null}
+            descripcion="el tique {ultimoTique?.numero_visible ?? ''}"
+            fiscal
+            desactivado={facturando}
+            idBase="tpv-salida"
+            etiqueta="Imprimir último"
+            bind:abierto={salidaAbierta}
+          />
+        </div>
+        <button type="button" class="boton boton-secundario" onclick={() => navegacion.ir("tiques")} data-tutorial="mostrador-ver-tiques">
           <Icono nombre="lista" /> Tiques
         </button>
-        <button type="button" class="boton boton-secundario" onclick={() => (facturando = true)}>
+        <button type="button" class="boton boton-secundario" onclick={() => (facturando = true)} data-tutorial="mostrador-facturar">
           <Icono nombre="convertir" /> Facturar tiques <kbd>F9</kbd>
         </button>
       </div>
     </header>
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="grid grid-cols-12 items-end gap-2 rounded-lg border border-borde bg-superficie p-3" onkeydown={alPulsarEntrada}>
-      <label class="col-span-2 flex flex-col gap-1 text-[12px] font-medium text-texto-2">
+    <div class="grid grid-cols-12 items-end gap-2 rounded-lg border border-borde bg-superficie p-3" onkeydown={alPulsarEntrada} data-tutorial="mostrador-entrada">
+      <label class="col-span-2 flex flex-col gap-1 text-[12px] font-medium text-texto-2" data-campo="tpv-codigo">
         Código
         <input id="tpv-codigo" class="entrada" autocomplete="off" bind:value={nueva.codigo} />
       </label>
-      <label class="col-span-3 flex flex-col gap-1 text-[12px] font-medium text-texto-2">
+      <label class="col-span-3 flex flex-col gap-1 text-[12px] font-medium text-texto-2" data-campo="tpv-descripcion">
         Descripción
         <input bind:this={entradaDescripcion} id="tpv-descripcion" class="entrada" autocomplete="off" bind:value={nueva.descripcion} />
       </label>
-      <label class="col-span-2 flex flex-col gap-1 text-[12px] font-medium text-texto-2">
+      <label class="col-span-2 flex flex-col gap-1 text-[12px] font-medium text-texto-2" data-campo="tpv-cantidad">
         Cantidad
         <CampoNumero id="tpv-cantidad" bind:valor={nueva.cantidad} />
       </label>
-      <label class="col-span-2 flex flex-col gap-1 text-[12px] font-medium text-texto-2">
+      <label class="col-span-2 flex flex-col gap-1 text-[12px] font-medium text-texto-2" data-campo="tpv-precio">
         Precio (IVA incl.)
         <CampoNumero id="tpv-precio" decimales={2} bind:valor={nueva.precio} />
       </label>
-      <div class="col-span-2 flex flex-col gap-1 text-[12px] font-medium text-texto-2">
+      <div class="col-span-2 flex flex-col gap-1 text-[12px] font-medium text-texto-2" data-campo="tpv-iva">
         <span id="tpv-iva-etiqueta">IVA</span>
         <Selector id="tpv-iva" opciones={opcionesIva} bind:valor={nueva.iva} describedby="tpv-iva-etiqueta" />
       </div>
-      <button type="button" class="boton boton-primario col-span-1 justify-center" aria-label="Añadir línea (Intro)" title="Añadir línea (Intro)" onclick={anadirLinea}>
+      <button type="button" class="boton boton-primario col-span-1 justify-center" aria-label="Añadir línea (Intro)" title="Añadir línea (Intro)" onclick={anadirLinea} data-tutorial="mostrador-anadir">
         <Icono nombre="mas" />
       </button>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto rounded-lg border border-borde bg-superficie">
+    <div class="min-h-0 flex-1 overflow-y-auto rounded-lg border border-borde bg-superficie" data-tutorial="mostrador-lineas">
       {#if lineas.length === 0}
         <div class="flex h-full flex-col items-center justify-center p-8 text-center text-texto-2">
           <Icono nombre="mostrador" tamano={28} />
@@ -249,22 +255,26 @@
 
   <aside class="flex w-96 shrink-0 flex-col gap-3" aria-label="Cobro">
     <div class="rounded-lg border border-borde bg-superficie p-5">
-      <p class="text-[12px] font-semibold tracking-wide text-texto-2 uppercase">Total</p>
-      <p class="mt-1 text-right text-5xl font-semibold tracking-tight tabular-nums" aria-live="polite">{formatearImporte(total)}</p>
-      {#if totales && totales.grupos.length > 0}
-        <p class="mt-2 text-right text-[12px] text-texto-2">
-          {#each totales.grupos as g, i (g.iva)}{i > 0 ? " · " : ""}Base {formatearPorcentaje(g.iva)} {formatearImporte(g.base)} + IVA {formatearImporte(g.cuota_iva)}{/each}
-        </p>
-      {/if}
+      <div data-tutorial="mostrador-total">
+        <p class="text-[12px] font-semibold tracking-wide text-texto-2 uppercase">Total</p>
+        <p class="mt-1 text-right text-5xl font-semibold tracking-tight tabular-nums" aria-live="polite">{formatearImporte(total)}</p>
+        {#if totales && totales.grupos.length > 0}
+          <p class="mt-2 text-right text-[12px] text-texto-2">
+            {#each totales.grupos as g, i (g.iva)}{i > 0 ? " · " : ""}Base {formatearPorcentaje(g.iva)} {formatearImporte(g.base)} + IVA {formatearImporte(g.cuota_iva)}{/each}
+          </p>
+        {/if}
+      </div>
       <div class="mt-4 flex flex-col gap-3 border-t border-borde pt-4">
-        <Segmentado etiqueta="Medio de pago" opciones={MEDIOS_MOSTRADOR.slice(0, 3).map((m) => ({ valor: m.nombre, etiqueta: m.nombre }))} bind:valor={medio} />
+        <div data-tutorial="mostrador-medio">
+          <Segmentado etiqueta="Medio de pago" opciones={MEDIOS_MOSTRADOR.slice(0, 3).map((m) => ({ valor: m.nombre, etiqueta: m.nombre }))} bind:valor={medio} />
+        </div>
         {#if medio === "Efectivo"}
           <div class="grid grid-cols-2 items-end gap-3">
-            <label class="flex flex-col gap-1 text-[12px] font-medium text-texto-2">
+            <label class="flex flex-col gap-1 text-[12px] font-medium text-texto-2" data-campo="tpv-entregado">
               <span>Entregado <kbd>F2</kbd></span>
               <CampoNumero id="tpv-entregado" decimales={2} sufijo="€" vacio bind:valor={entregado} clase="h-10 text-lg" />
             </label>
-            <div class="text-right">
+            <div class="text-right" data-tutorial="mostrador-cambio">
               <p class="text-[12px] font-medium text-texto-2">Cambio</p>
               <p class={["text-2xl font-semibold tabular-nums", cambio && esNegativo(cambio) ? "text-peligro" : "text-estado-cobrada"]}>
                 {cambio ? formatearImporte(cambio) : "—"}
@@ -275,16 +285,16 @@
         {#if error}
           <p role="alert" class="flex items-start gap-1.5 text-[13px] text-peligro"><Icono nombre="alerta" clase="mt-px" />{error}</p>
         {/if}
-        <button type="button" class="boton boton-primario h-12 justify-center text-[15px]" disabled={cobrando || lineas.length === 0} onclick={cobrar}>
+        <button type="button" class="boton boton-primario h-12 justify-center text-[15px]" disabled={cobrando || lineas.length === 0} onclick={cobrar} data-tutorial="mostrador-cobrar">
           <Icono nombre="cobrar" tamano={18} /> {cobrando ? "Cobrando…" : "Cobrar"} <kbd>F12</kbd>
         </button>
-        <button type="button" class="boton boton-secundario justify-center" disabled={lineas.length === 0} onclick={nuevaVenta}>
+        <button type="button" class="boton boton-secundario justify-center" disabled={lineas.length === 0} onclick={nuevaVenta} data-tutorial="mostrador-vaciar">
           Vaciar la venta
         </button>
       </div>
     </div>
 
-    <div class="flex min-h-0 flex-1 flex-col rounded-lg border border-borde bg-superficie">
+    <div class="flex min-h-0 flex-1 flex-col rounded-lg border border-borde bg-superficie" data-tutorial="mostrador-tiques-hoy">
       <div class="flex items-center justify-between border-b border-borde px-4 py-2.5">
         <h2 class="text-[12px] font-semibold tracking-wide text-texto-2 uppercase">Tiques de hoy</h2>
         <span class="text-[13px] font-semibold tabular-nums">{formatearImporte(totalDia)}</span>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import * as api from "../api";
   import { esEditable } from "../acciones";
   import { avisos } from "../avisos.svelte";
@@ -20,6 +20,8 @@
   import EditorDocumento from "./EditorDocumento.svelte";
   import SalidaDocumento from "../salida/SalidaDocumento.svelte";
   import { TIPOS, numeroVisible, textoSituacion } from "./configuracion";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialDocumentos } from "./tutorial";
 
   // Fichero de documentos de un tipo (facturas, albaranes…): serie, filtros, lista con situación
   // y totales al pie, y las operaciones de FactuCont sobre el documento seleccionado.
@@ -30,6 +32,9 @@
   const NUEVA = "+";
 
   let { tipo, titulo: tituloPropio }: { tipo: TipoDocumento; titulo?: string } = $props();
+
+  // La pantalla se vuelve a montar al cambiar de ruta, así que el tipo no cambia mientras vive.
+  usarTutorial(untrack(() => tutorialDocumentos(tipo)));
 
   const config = $derived(TIPOS[tipo]);
   const titulo = $derived(tituloPropio ?? config.titulo);
@@ -326,24 +331,26 @@
   <header class="flex items-center gap-3">
     <h1 class="text-xl font-semibold tracking-tight">{titulo}</h1>
     <div class="ml-auto flex items-center gap-2">
-      <SalidaDocumento
-        id={actual?.id ?? null}
-        descripcion="{config.articulo} {config.singular} {actual?.numero_visible ?? ''}"
-        fiscal={tipo === "factura" || tipo === "tique"}
-        desactivado={editando !== undefined || dialogo !== null}
-        idBase="{tipo}-salida"
-        bind:abierto={salidaAbierta}
-      />
+      <div data-tutorial="documento-salida">
+        <SalidaDocumento
+          id={actual?.id ?? null}
+          descripcion="{config.articulo} {config.singular} {actual?.numero_visible ?? ''}"
+          fiscal={tipo === "factura" || tipo === "tique"}
+          desactivado={editando !== undefined || dialogo !== null}
+          idBase="{tipo}-salida"
+          bind:abierto={salidaAbierta}
+        />
+      </div>
       {#if acciones?.emitir}
-        <button type="button" class="boton boton-secundario" onclick={emitir}><Icono nombre="emitir" /> Emitir</button>
+        <button type="button" class="boton boton-secundario" onclick={emitir} data-tutorial="documento-emitir"><Icono nombre="emitir" /> Emitir</button>
       {/if}
       {#if acciones?.rectificar}
-        <button type="button" class="boton boton-secundario" title="Rectificar (F7)" onclick={() => (dialogo = "rectificar")}>
+        <button type="button" class="boton boton-secundario" title="Rectificar (F7)" onclick={() => (dialogo = "rectificar")} data-tutorial="documento-rectificar">
           <Icono nombre="rectificar" /> Rectificar
         </button>
       {/if}
       {#if acciones?.anular}
-        <button type="button" class="boton boton-secundario" title="Anular (F8)" onclick={() => (dialogo = "anular")}>
+        <button type="button" class="boton boton-secundario" title="Anular (F8)" onclick={() => (dialogo = "anular")} data-tutorial="documento-anular">
           <Icono nombre="anular" /> Anular
         </button>
       {/if}
@@ -352,6 +359,7 @@
         class="boton boton-secundario"
         disabled={!actual}
         title="Borrar (Supr)"
+        data-tutorial="documento-borrar"
         onclick={() => {
           errorBorrado = acciones?.bloqueo_borrar ?? null;
           dialogo = "borrar";
@@ -360,29 +368,29 @@
         <Icono nombre="borrar" /> Borrar
       </button>
       {#if config.facturar}
-        <button type="button" class="boton boton-secundario" title="{config.facturar.titulo} (F9)" onclick={abrirFacturar}>
+        <button type="button" class="boton boton-secundario" title="{config.facturar.titulo} (F9)" onclick={abrirFacturar} data-tutorial="documento-facturar">
           <Icono nombre="convertir" /> {config.facturar.titulo}
         </button>
       {/if}
-      <button type="button" class="boton boton-primario" title="Nuevo (Ins)" onclick={() => (editando = null)}>
+      <button type="button" class="boton boton-primario" title="Nuevo (Ins)" onclick={() => (editando = null)} data-tutorial="documento-nuevo">
         <Icono nombre="mas" /> {config.femenino ? "Nueva" : "Nuevo"} {config.singular}
       </button>
     </div>
   </header>
 
   <div class="flex flex-wrap items-center gap-2">
-    <div class="w-44">
+    <div class="w-44" data-tutorial="documento-serie">
       <Selector id="{tipo}-serie" opciones={opcionesSerie} bind:valor={serie} oncambio={cambiarSerie} />
     </div>
-    <div class="w-36">
+    <div class="w-36" data-tutorial="documento-ejercicio">
       <Selector id="{tipo}-ejercicio" opciones={opcionesEjercicio} bind:valor={ejercicio} oncambio={() => cargar()} />
     </div>
-    <div class="flex items-center gap-1.5">
+    <div class="flex items-center gap-1.5" data-tutorial="documento-fechas">
       <CampoFecha id="{tipo}-desde" etiqueta="Desde" clase="w-36" bind:valor={desde} opcional oncambio={() => cargar()} />
       <span class="text-texto-2">–</span>
       <CampoFecha id="{tipo}-hasta" etiqueta="Hasta" clase="w-36" bind:valor={hasta} opcional oncambio={() => cargar()} />
     </div>
-    <div class="relative min-w-56 flex-1">
+    <div class="relative min-w-56 flex-1" data-tutorial="documento-buscar">
       <label for="{tipo}-buscar" class="sr-only">Buscar</label>
       <Icono nombre="buscar" clase="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-texto-2" />
       <input
@@ -400,7 +408,7 @@
     </div>
   </div>
 
-  <div class="flex items-center gap-2" role="group" aria-label="Filtros rápidos">
+  <div class="flex items-center gap-2" role="group" aria-label="Filtros rápidos" data-tutorial="documento-filtros">
     {#if config.cobros}
       <button type="button" class="filtro" aria-pressed={pendientes} onclick={() => { pendientes = !pendientes; cargar(); }}>
         {config.compra ? "Pendientes de pago" : "Pendientes de cobro"}
@@ -419,7 +427,7 @@
     </p>
   </div>
 
-  <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie">
+  <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie" data-tutorial="documento-lista">
     {#if errorLista}
       <div role="alert" class="flex items-center gap-2 border-b border-borde bg-peligro-suave px-4 py-2 text-[13px] text-peligro">
         <Icono nombre="alerta" />
@@ -448,7 +456,7 @@
           <col class="w-32" />
           {#if config.sinConvertir}<col class="w-12" />{/if}
         </colgroup>
-        <thead>
+        <thead data-tutorial="documento-columnas">
           <tr>
             <th scope="col">Número</th>
             <th scope="col">Fecha</th>
@@ -516,7 +524,7 @@
     </div>
 
     {#if lista.length > 0}
-      <footer class="flex h-10 shrink-0 items-center gap-6 border-t border-borde bg-fondo/60 px-3 text-[13px]" aria-label="Totales del listado">
+      <footer class="flex h-10 shrink-0 items-center gap-6 border-t border-borde bg-fondo/60 px-3 text-[13px]" aria-label="Totales del listado" data-tutorial="documento-totales-lista">
         <span class="text-texto-2">{lista.length} {lista.length === 1 ? "documento" : "documentos"}{lista.some((d) => d.estado === "anulado") ? " (los anulados no suman)" : ""}</span>
         <span class="ml-auto"><span class="text-texto-2">Base</span> <span class="font-medium tabular-nums">{formatearImporte(sumas.base)}</span></span>
         <span><span class="text-texto-2">Total</span> <span class="font-semibold tabular-nums">{formatearImporte(sumas.total)}</span></span>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import * as api from "../api";
   import { errorDe, mensajeError } from "../errores";
   import { esCero, formatearFecha, formatearImporte, hoyIso, sumarImportes } from "../numeros";
@@ -13,6 +13,8 @@
   import Selector from "../componentes/Selector.svelte";
   import BuscadorCliente from "./BuscadorCliente.svelte";
   import { TIPOS } from "./configuracion";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialFacturar } from "./tutorial";
 
   // Operaciones → Facturar albaranes / presupuestos / tiques / pedidos (ventana de conversión de
   // FactuCont): filtros → Buscar → Disponibles (marcados por omisión) → Añadir (Ins) →
@@ -33,6 +35,8 @@
   } = $props();
 
   const config = $derived(TIPOS[tipo]);
+
+  usarTutorial(untrack(() => tutorialFacturar(tipo)));
   const destinos = $derived<TipoDocumento[]>(config.facturar?.destinos ?? ["factura"]);
 
   let series = $state<string[]>([""]);
@@ -176,7 +180,7 @@
     {oncerrar}
     onaceptar={aceptar}
   >
-    <div class="grid grid-cols-12 items-end gap-3">
+    <div class="grid grid-cols-12 items-end gap-3" data-tutorial="facturar-filtros">
       <Campo id="facturar-serie" etiqueta="Serie" clase="col-span-2">
         <Selector
           id="facturar-serie"
@@ -209,7 +213,7 @@
         <CampoFecha id="facturar-hasta" bind:valor={hasta} opcional />
       </Campo>
       <div class="col-span-2 flex justify-end">
-        <button type="button" class="boton boton-secundario w-full justify-center" onclick={buscar}>
+        <button type="button" class="boton boton-secundario w-full justify-center" onclick={buscar} data-tutorial="facturar-buscar">
           <Icono nombre="buscar" /> Buscar
         </button>
       </div>
@@ -219,7 +223,7 @@
     </div>
 
     <div class="mt-4 grid grid-cols-2 gap-4">
-      <section aria-labelledby="facturar-disponibles-titulo" class="flex min-h-0 flex-col">
+      <section aria-labelledby="facturar-disponibles-titulo" class="flex min-h-0 flex-col" data-tutorial="facturar-disponibles">
         <div class="mb-1.5 flex items-center gap-2">
           <h3 id="facturar-disponibles-titulo" class="text-[12px] font-semibold tracking-wide text-texto-2 uppercase">
             Disponibles <span class="tabular-nums">({disponibles.length})</span>
@@ -231,7 +235,7 @@
           >
             {marcados.length === disponibles.length && disponibles.length > 0 ? "Desmarcar todos" : "Marcar todos"}
           </button>
-          <button type="button" class="boton boton-secundario h-7" disabled={marcados.length === 0} onclick={anadir}>
+          <button type="button" class="boton boton-secundario h-7" disabled={marcados.length === 0} onclick={anadir} data-tutorial="facturar-anadir">
             Añadir <Icono nombre="derecha" tamano={14} /> <kbd>Ins</kbd>
           </button>
         </div>
@@ -262,7 +266,7 @@
         </div>
       </section>
 
-      <section aria-labelledby="facturar-seleccionados-titulo" class="flex min-h-0 flex-col">
+      <section aria-labelledby="facturar-seleccionados-titulo" class="flex min-h-0 flex-col" data-tutorial="facturar-seleccionados">
         <div class="mb-1.5 flex items-center gap-2">
           <h3 id="facturar-seleccionados-titulo" class="text-[12px] font-semibold tracking-wide text-texto-2 uppercase">
             Seleccionados <span class="tabular-nums">({seleccionados.length})</span>
@@ -322,7 +326,7 @@
 
     <div class="mt-4 grid grid-cols-12 items-end gap-3 border-t border-borde pt-4">
       {#if destinos.length > 1}
-        <div class="col-span-4 flex flex-col gap-1">
+        <div class="col-span-4 flex flex-col gap-1" data-tutorial="facturar-destino">
           <span class="text-[12px] font-medium text-texto-2">Convertir en</span>
           <Segmentado etiqueta="Convertir en" opciones={destinos.map((d) => ({ valor: d, etiqueta: TIPOS[d].singular.replace(/^./, (c) => c.toUpperCase()) }))} bind:valor={destino} />
         </div>
@@ -353,7 +357,7 @@
 
     {#snippet pie()}
       <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar <kbd>Esc</kbd></button>
-      <button type="button" class="boton boton-primario" disabled={ocupado || seleccionados.length === 0} onclick={aceptar}>
+      <button type="button" class="boton boton-primario" disabled={ocupado || seleccionados.length === 0} onclick={aceptar} data-tutorial="facturar-aceptar">
         <Icono nombre="convertir" /> {ocupado ? "Generando…" : "Aceptar"} <kbd>Ctrl+Intro</kbd>
       </button>
     {/snippet}

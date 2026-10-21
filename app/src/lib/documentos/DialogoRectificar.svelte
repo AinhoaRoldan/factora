@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialRectificar } from "./tutorial";
   import * as api from "../api";
   import { errorDe, mensajeError } from "../errores";
   import { esCero, formatearFecha, formatearImporte, formatearNumero, leerDecimal } from "../numeros";
@@ -15,6 +17,8 @@
   // o por líneas, indicando cuánto se devuelve de cada una.
 
   let { id, onhecho, oncerrar }: { id: number; onhecho: (doc: Documento) => void; oncerrar: () => void } = $props();
+
+  usarTutorial(tutorialRectificar);
 
   let original = $state<Documento | null>(null);
   let modo = $state<"total" | "lineas">("total");
@@ -85,7 +89,7 @@
       <span><span class="text-texto-2">Fecha:</span> {formatearFecha(original.fecha)}</span>
       <span><span class="text-texto-2">Total:</span> <span class="font-medium tabular-nums">{formatearImporte(original.totales.total)}</span></span>
     </div>
-    <div class="mb-4 flex items-center gap-3">
+    <div class="mb-4 flex items-center gap-3" data-tutorial="rectificar-modo">
       <span class="text-[12px] font-medium text-texto-2">Rectificación</span>
       <Segmentado
         etiqueta="Tipo de rectificación"
@@ -97,7 +101,7 @@
       />
     </div>
     {#if modo === "lineas"}
-      <div class="mb-4 max-h-64 overflow-y-auto rounded-md border border-borde">
+      <div class="mb-4 max-h-64 overflow-y-auto rounded-md border border-borde" data-tutorial="rectificar-lineas">
         <table class="w-full table-fixed text-[13px]">
           <colgroup><col /><col class="w-24" /><col class="w-28" /><col class="w-32" /></colgroup>
           <thead class="text-[11px] tracking-wide text-texto-2 uppercase">
@@ -145,7 +149,7 @@
   {/if}
   {#snippet pie()}
     <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar <kbd>Esc</kbd></button>
-    <button type="button" class="boton boton-primario" disabled={ocupado || !original} onclick={rectificar}>
+    <button type="button" class="boton boton-primario" disabled={ocupado || !original} onclick={rectificar} data-tutorial="rectificar-emitir">
       <Icono nombre="rectificar" /> {ocupado ? "Emitiendo…" : "Emitir rectificativa"} <kbd>Ctrl+Intro</kbd>
     </button>
   {/snippet}

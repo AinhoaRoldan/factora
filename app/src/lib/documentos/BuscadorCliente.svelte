@@ -140,6 +140,7 @@
       bind:this={lista}
       id={idLista}
       role="listbox"
+      data-tutorial="buscador-cliente-resultados"
       class="fixed z-50 max-h-72 overflow-y-auto rounded-md border border-borde bg-superficie p-1 shadow-panel"
       style:left="{posicion.x}px"
       style:width="{posicion.ancho}px"

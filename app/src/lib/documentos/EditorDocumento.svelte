@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { fade, fly } from "svelte/transition";
   import * as api from "../api";
   import { atraparFoco, enfocables } from "../acciones";
@@ -34,6 +34,8 @@
   import DialogoRectificar from "./DialogoRectificar.svelte";
   import RejillaLineas, { type ColumnasVariantes } from "./RejillaLineas.svelte";
   import { FORMAS_PAGO, TIPOS, numeroVisible, textoSituacion } from "./configuracion";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEditorDocumento } from "./tutorial";
 
   // Editor de un documento (presupuesto, albarán, factura, tique, gasto o pedido) en un panel
   // amplio con dos pestañas como en FactuCont: Datos generales y Datos comerciales (Ctrl+Tab).
@@ -62,6 +64,9 @@
 
   const config = $derived(TIPOS[tipo]);
   const empresa = $derived(sesion.empresa);
+
+  // El editor se monta para un tipo concreto y no lo cambia mientras está abierto.
+  usarTutorial(untrack(() => tutorialEditorDocumento(tipo)));
 
   let datos = $state<DatosDocumento>(datosDocumentoVacios("factura", hoyIso()));
   let documento = $state<Documento | null>(null);
@@ -457,7 +462,7 @@
   </header>
 
   {#if soloLectura && acciones?.bloqueo_modificar}
-    <div class="flex items-center gap-2 border-b border-borde bg-superficie px-5 py-2 text-[13px]">
+    <div class="flex items-center gap-2 border-b border-borde bg-superficie px-5 py-2 text-[13px]" data-tutorial="documento-bloqueo">
       <Icono nombre="alerta" clase="text-estado-pendiente" />
       <span><strong class="font-semibold">Solo lectura:</strong> {acciones.bloqueo_modificar}.</span>
       {#if documento?.motivo}
@@ -571,7 +576,7 @@
           </div>
         </section>
 
-        <section class="tarjeta col-span-4 flex flex-col gap-2.5" aria-label="Condiciones">
+        <section class="tarjeta col-span-4 flex flex-col gap-2.5" aria-label="Condiciones" data-tutorial="documento-condiciones">
           <h3 class="titulo-seccion">Condiciones</h3>
           {#if tipo !== "tique"}
             <Casilla
@@ -679,13 +684,13 @@
             />
           </Campo>
           {#if documento && config.cobros && documento.estado !== "borrador"}
-            <p class="text-[13px]">
+            <p class="text-[13px]" data-tutorial="documento-pendiente">
               <span class="text-texto-2">{config.compra ? "Pendiente de pago" : "Pendiente de cobro"}:</span>
               <span class="font-semibold tabular-nums">{formatearImporte(documento.pendiente)}</span>
             </p>
           {/if}
         </div>
-        <section class="tarjeta col-span-8 p-0" aria-label="Totales">
+        <section class="tarjeta col-span-8 p-0" aria-label="Totales" data-tutorial="documento-totales">
           <table class="totales w-full text-[13px]">
             <thead>
               <tr>
@@ -756,7 +761,7 @@
             <p class="flex items-center gap-1 text-[12px] text-peligro"><Icono nombre="alerta" tamano={13} />{errores.plazos}</p>
           {/if}
           {#if documento && documento.plazos.length > 0}
-            <table class="totales w-full text-[13px]" aria-label="Plazos">
+            <table class="totales w-full text-[13px]" aria-label="Plazos" data-tutorial="documento-plazos">
               <thead>
                 <tr>
                   <th>Plazo</th>
@@ -786,7 +791,7 @@
               </tbody>
             </table>
           {:else}
-            <p class="text-[13px] text-texto-2">
+            <p class="text-[13px] text-texto-2" data-tutorial="documento-plazos">
               {esNuevo ? "Los plazos se generan al guardar según la forma de pago." : "Sin plazos (el documento está en borrador o anulado)."}
             </p>
           {/if}
@@ -798,7 +803,7 @@
             <textarea id="documento-notas" class="entrada" rows="5" readonly={soloLectura} bind:value={datos.notas}></textarea>
           </Campo>
           {#if relaciones.length}
-            <dl class="flex flex-col gap-1.5 border-t border-borde pt-3 text-[13px]">
+            <dl class="flex flex-col gap-1.5 border-t border-borde pt-3 text-[13px]" data-tutorial="documento-relaciones">
               {#each relaciones as r (r.etiqueta)}
                 <div class="flex gap-2"><dt class="w-28 shrink-0 text-texto-2">{r.etiqueta}</dt><dd>{r.texto}</dd></div>
               {/each}
@@ -812,53 +817,55 @@
   <footer class="flex h-14 shrink-0 items-center gap-2 border-t border-borde bg-superficie px-5">
     {#if acciones}
       {#if acciones.bloqueo_borrar === null}
-        <button type="button" class="boton boton-secundario" onclick={() => { errorBorrado = null; dialogo = "borrar"; }}>
+        <button type="button" class="boton boton-secundario" onclick={() => { errorBorrado = null; dialogo = "borrar"; }} data-tutorial="documento-editor-borrar">
           <Icono nombre="borrar" /> Borrar
         </button>
       {/if}
       {#each acciones.convertir_a as destino (destino)}
         {#if tipo !== "tique"}
-          <button type="button" class="boton boton-secundario" onclick={() => (conversion = destino)}>
+          <button type="button" class="boton boton-secundario" onclick={() => (conversion = destino)} data-tutorial="documento-convertir">
             <Icono nombre="convertir" /> {nombreConversion(destino)}
           </button>
         {/if}
       {/each}
       {#if acciones.rectificar}
-        <button type="button" class="boton boton-secundario" onclick={() => (dialogo = "rectificar")}>
+        <button type="button" class="boton boton-secundario" onclick={() => (dialogo = "rectificar")} data-tutorial="documento-editor-rectificar">
           <Icono nombre="rectificar" /> Rectificar
         </button>
       {/if}
       {#if acciones.anular}
-        <button type="button" class="boton boton-secundario" onclick={() => (dialogo = "anular")}>
+        <button type="button" class="boton boton-secundario" onclick={() => (dialogo = "anular")} data-tutorial="documento-editor-anular">
           <Icono nombre="anular" /> Anular
         </button>
       {/if}
     {/if}
     {#if documento}
-      <SalidaDocumento
-        id={documento.id}
-        descripcion="{config.articulo} {config.singular} {numeroVisible(documento.serie, documento.ejercicio, documento.numero)}"
-        fiscal={(tipo === "factura" || tipo === "tique") && documento.estado !== "borrador"}
-        desactivado={dialogo !== null || conversion !== null || propuestaPendiente !== null}
-        idBase="editor-salida"
-        arriba
-        bind:abierto={salidaAbierta}
-      />
+      <div data-tutorial="documento-editor-salida">
+        <SalidaDocumento
+          id={documento.id}
+          descripcion="{config.articulo} {config.singular} {numeroVisible(documento.serie, documento.ejercicio, documento.numero)}"
+          fiscal={(tipo === "factura" || tipo === "tique") && documento.estado !== "borrador"}
+          desactivado={dialogo !== null || conversion !== null || propuestaPendiente !== null}
+          idBase="editor-salida"
+          arriba
+          bind:abierto={salidaAbierta}
+        />
+      </div>
     {/if}
     <div class="ml-auto flex items-center gap-2">
-      <button type="button" class="boton boton-secundario" onclick={() => oncerrar(cambiosExternos)}>
+      <button type="button" class="boton boton-secundario" onclick={() => oncerrar(cambiosExternos)} data-tutorial="documento-cancelar">
         {soloLectura ? "Cerrar" : "Cancelar"} <kbd>Esc</kbd>
       </button>
       {#if !soloLectura}
         {#if config.borrador && esBorrador}
-          <button type="button" class="boton boton-secundario" disabled={guardando || cargando} onclick={() => guardar(false)}>
+          <button type="button" class="boton boton-secundario" disabled={guardando || cargando} onclick={() => guardar(false)} data-tutorial="documento-guardar-borrador">
             <Icono nombre="guardar" /> Guardar borrador <kbd>Ctrl+G</kbd>
           </button>
-          <button type="button" class="boton boton-primario" disabled={guardando || cargando} onclick={() => guardar(true)}>
+          <button type="button" class="boton boton-primario" disabled={guardando || cargando} onclick={() => guardar(true)} data-tutorial="documento-guardar">
             <Icono nombre="emitir" /> {guardando ? "Emitiendo…" : "Emitir"} <kbd>Ctrl+Intro</kbd>
           </button>
         {:else}
-          <button type="button" class="boton boton-primario" disabled={guardando || cargando} onclick={() => guardar(true)}>
+          <button type="button" class="boton boton-primario" disabled={guardando || cargando} onclick={() => guardar(true)} data-tutorial="documento-guardar">
             {guardando ? "Guardando…" : "Guardar"} <kbd>Ctrl+Intro</kbd>
           </button>
         {/if}
@@ -879,7 +886,7 @@
       <button type="button" class="boton boton-secundario" onclick={() => propuestaPendiente && aplicarPropuesta(propuestaPendiente, false)}>
         Conservar las actuales
       </button>
-      <button type="button" class="boton boton-primario" onclick={() => propuestaPendiente && aplicarPropuesta(propuestaPendiente, true)}>
+      <button type="button" class="boton boton-primario" onclick={() => propuestaPendiente && aplicarPropuesta(propuestaPendiente, true)} data-tutorial="documento-aplicar-propuesta">
         Aplicar las del {config.tercero.toLowerCase()}
       </button>
     {/snippet}

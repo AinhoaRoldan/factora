@@ -151,6 +151,7 @@
   bind:this={contenedor}
   class={["rejilla overflow-hidden rounded-lg border bg-superficie", invalida ? "border-peligro" : "border-borde"]}
   onkeydown={teclado}
+  data-tutorial="documento-lineas"
   onfocusin={(e) => {
     const celda = (e.target as HTMLElement).closest<HTMLElement>("[data-fila]");
     if (celda) filaActiva = Number(celda.dataset.fila);
@@ -298,10 +299,10 @@
 
   {#if !soloLectura}
     <div class="flex items-center gap-2 border-t border-borde px-2 py-1.5">
-      <button type="button" class="boton boton-secundario h-7" onclick={() => anadir(false, lineas.length - 1)}>
+      <button type="button" class="boton boton-secundario h-7" onclick={() => anadir(false, lineas.length - 1)} data-tutorial="documento-anadir-linea">
         <Icono nombre="mas" tamano={14} /> Añadir línea <kbd>Ins</kbd>
       </button>
-      <button type="button" class="boton boton-secundario h-7" onclick={() => anadir(true, lineas.length - 1)}>
+      <button type="button" class="boton boton-secundario h-7" onclick={() => anadir(true, lineas.length - 1)} data-tutorial="documento-comentario">
         <Icono nombre="comentario" tamano={14} /> Comentario <kbd>Alt+Ins</kbd>
       </button>
       {#if exento}
