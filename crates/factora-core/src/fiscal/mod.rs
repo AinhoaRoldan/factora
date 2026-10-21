@@ -6,6 +6,7 @@
 //! contrastar; el resto se nombran de forma descriptiva (ver `docs/spec/07-fiscal.md`).
 
 pub mod aeat;
+pub mod autoliquidaciones;
 pub mod bienes;
 pub mod csv;
 pub mod epigrafes;

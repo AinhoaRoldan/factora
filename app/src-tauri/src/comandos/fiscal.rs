@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use factora_app::{ErrorApp, Exportacion, Impreso, ModeloAnual};
+use factora_app::{ErrorApp, Exportacion, Impreso, ModeloFichero};
 use factora_core::fiscal::bienes::{Bien, CuadroAmortizacion, DatosBien, LibroBienes};
 use factora_core::fiscal::irpf::{Modelo130, OpcionesIrpf};
 use factora_core::fiscal::iva::{Modelo303, Modelo390, OpcionesIva};
@@ -122,22 +122,22 @@ fn escribir(ruta: &str, contenido: &[u8]) -> Resultado<()> {
     std::fs::write(ruta, contenido).map_err(|e| ErrorApp::Almacenamiento { mensaje: format!("no se puede escribir {ruta}: {e}") })
 }
 
-/// Ruta propuesta para el fichero de presentación de un modelo anual.
+/// Ruta propuesta para el fichero de presentación de un modelo (los anuales usan el ejercicio del periodo).
 #[tauri::command]
-pub fn ruta_fichero_modelo(app: AppHandle, modelo: ModeloAnual, ejercicio: i32) -> Resultado<String> {
-    Ok(carpeta_documentos(&app)?.join(modelo.nombre_fichero(ejercicio)).display().to_string())
+pub fn ruta_fichero_modelo(app: AppHandle, modelo: ModeloFichero, periodo: PeriodoFiscal) -> Resultado<String> {
+    Ok(carpeta_documentos(&app)?.join(modelo.nombre_fichero(periodo)).display().to_string())
 }
 
 /// Escribe el fichero de presentación (ISO-8859-1) en la ruta elegida; devuelve registros y avisos.
 #[tauri::command]
 pub fn exportar_fichero_modelo(
     estado: State<'_, Estado>,
-    modelo: ModeloAnual,
-    ejercicio: i32,
+    modelo: ModeloFichero,
+    periodo: PeriodoFiscal,
     opciones: OpcionesPresentacion,
     ruta: String,
 ) -> Resultado<FicheroAeat> {
-    let fichero = estado.app()?.fiscal.fichero_modelo(modelo, ejercicio, &opciones)?;
+    let fichero = estado.app()?.fiscal.fichero_modelo(modelo, periodo, &opciones)?;
     escribir(&ruta, &fichero.bytes())?;
     Ok(fichero)
 }

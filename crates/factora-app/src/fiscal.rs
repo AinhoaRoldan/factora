@@ -10,6 +10,7 @@ use factora_core::dinero::redondear;
 use factora_core::documento::{Documento, Estado, FiltroDocumentos, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 use factora_core::fiscal::bienes::{Bien, LibroBienes};
+use factora_core::fiscal::autoliquidaciones::{fichero_111, fichero_115, fichero_130, fichero_303};
 use factora_core::fiscal::epigrafes::ClasificadorEpigrafes;
 use factora_core::fiscal::fichero390::fichero_390;
 use factora_core::fiscal::impresos;
@@ -143,11 +144,19 @@ impl Impreso {
     }
 }
 
-/// Modelos anuales con fichero de presentación de la AEAT.
+/// Modelos con fichero de presentación de la AEAT: los trimestrales (303, 130, 111, 115) y los
+/// resúmenes anuales (390, 347, 190, 180).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
-pub enum ModeloAnual {
+pub enum ModeloFichero {
+    #[serde(rename = "modelo_303")]
+    Modelo303,
+    #[serde(rename = "modelo_130")]
+    Modelo130,
+    #[serde(rename = "modelo_111")]
+    Modelo111,
+    #[serde(rename = "modelo_115")]
+    Modelo115,
     #[serde(rename = "modelo_347")]
     Modelo347,
     #[serde(rename = "modelo_180")]
@@ -158,9 +167,13 @@ pub enum ModeloAnual {
     Modelo390,
 }
 
-impl ModeloAnual {
+impl ModeloFichero {
     pub fn codigo(self) -> &'static str {
         match self {
+            Self::Modelo303 => "303",
+            Self::Modelo130 => "130",
+            Self::Modelo111 => "111",
+            Self::Modelo115 => "115",
             Self::Modelo347 => "347",
             Self::Modelo180 => "180",
             Self::Modelo190 => "190",
@@ -168,9 +181,18 @@ impl ModeloAnual {
         }
     }
 
+    /// Resumen anual (usa el ejercicio del periodo); los demás son trimestrales.
+    pub fn anual(self) -> bool {
+        matches!(self, Self::Modelo347 | Self::Modelo180 | Self::Modelo190 | Self::Modelo390)
+    }
+
     /// Nombre de fichero propuesto (el mismo que pone el generador).
-    pub fn nombre_fichero(self, ejercicio: i32) -> String {
-        format!("modelo-{}-{ejercicio}.txt", self.codigo())
+    pub fn nombre_fichero(self, periodo: PeriodoFiscal) -> String {
+        if self.anual() {
+            format!("modelo-{}-{}.txt", self.codigo(), periodo.ejercicio)
+        } else {
+            format!("modelo-{}-{}-{}.txt", self.codigo(), periodo.ejercicio, periodo.periodo.codigo())
+        }
     }
 }
 
@@ -400,19 +422,30 @@ impl ServicioFiscal {
 
     // ----- Ficheros de presentación e impresos -----
 
-    /// Fichero del modelo anual con el diseño de registro de la AEAT (ver `factora_core::fiscal::presentacion`).
-    pub fn fichero_modelo(&self, modelo: ModeloAnual, ejercicio: i32, opciones: &OpcionesPresentacion) -> Result<FicheroAeat, ErrorApp> {
+    /// Fichero de presentación de un modelo con el diseño de registro de la AEAT (ver
+    /// `factora_core::fiscal::presentacion`, `fichero390` y `autoliquidaciones`). Los
+    /// trimestrales piden un trimestre y se calculan con las opciones por defecto; los anuales
+    /// usan el ejercicio del periodo.
+    pub fn fichero_modelo(&self, modelo: ModeloFichero, periodo: PeriodoFiscal, opciones: &OpcionesPresentacion) -> Result<FicheroAeat, ErrorApp> {
         let empresa = self.empresa()?;
+        let ejercicio = periodo.ejercicio;
+        if !modelo.anual() {
+            trimestral(periodo)?;
+        }
         let mut fichero = match modelo {
-            ModeloAnual::Modelo347 => fichero_347(&self.modelo_347(ejercicio)?, &empresa, opciones),
-            ModeloAnual::Modelo180 => fichero_retenciones(&self.modelo_180(ejercicio)?, &empresa, opciones),
-            ModeloAnual::Modelo190 => fichero_retenciones(&self.modelo_190(ejercicio)?, &empresa, opciones),
-            ModeloAnual::Modelo390 => {
+            ModeloFichero::Modelo303 => fichero_303(&self.modelo_303(periodo, &OpcionesIva::default())?, &empresa),
+            ModeloFichero::Modelo130 => fichero_130(&self.modelo_130(periodo, &OpcionesIrpf::default())?, &empresa),
+            ModeloFichero::Modelo111 => fichero_111(&self.modelo_111(periodo)?, &empresa),
+            ModeloFichero::Modelo115 => fichero_115(&self.modelo_115(periodo)?, &empresa),
+            ModeloFichero::Modelo347 => fichero_347(&self.modelo_347(ejercicio)?, &empresa, opciones),
+            ModeloFichero::Modelo180 => fichero_retenciones(&self.modelo_180(ejercicio)?, &empresa, opciones),
+            ModeloFichero::Modelo190 => fichero_retenciones(&self.modelo_190(ejercicio)?, &empresa, opciones),
+            ModeloFichero::Modelo390 => {
                 let presenta_347 = !self.modelo_347(ejercicio)?.declarados.is_empty();
                 fichero_390(&self.modelo_390(ejercicio)?, &empresa, presenta_347)
             }
         };
-        if fichero.registros <= 1 && modelo != ModeloAnual::Modelo390 {
+        if fichero.registros <= 1 && matches!(modelo, ModeloFichero::Modelo347 | ModeloFichero::Modelo180 | ModeloFichero::Modelo190) {
             let aviso = format!("No hay nada que declarar en el {} de {ejercicio}: el fichero solo lleva el declarante.", modelo.codigo());
             fichero.avisos.insert(0, aviso);
         }
@@ -698,25 +731,37 @@ mod tests {
         let profesional = Condiciones { retencion: dec!(15), ..Default::default() };
         documento(&app, TipoDocumento::Gasto, fecha(4, 1), "22222222J", dec!(1000), profesional);
 
-        let f347 = app.fiscal.fichero_modelo(ModeloAnual::Modelo347, 2026, &OpcionesPresentacion::default()).unwrap();
+        let f347 = app.fiscal.fichero_modelo(ModeloFichero::Modelo347, PeriodoFiscal::anual(2026), &OpcionesPresentacion::default()).unwrap();
         assert_eq!((f347.nombre.as_str(), f347.registros), ("modelo-347-2026.txt", 2));
         let declarado = registros(&f347)[1];
         assert_eq!(&declarado[17..26], "75546719E");
         assert_eq!(&declarado[76..78], "46", "provincia del código postal del documento");
         assert_eq!(&declarado[82..98], " 000000000605000");
 
-        let f190 = app.fiscal.fichero_modelo(ModeloAnual::Modelo190, 2026, &OpcionesPresentacion::default()).unwrap();
+        let f190 = app.fiscal.fichero_modelo(ModeloFichero::Modelo190, PeriodoFiscal::anual(2026), &OpcionesPresentacion::default()).unwrap();
         assert_eq!(f190.registros, 2);
         assert_eq!(&registros(&f190)[1][77..80], "G01");
-        let f180 = app.fiscal.fichero_modelo(ModeloAnual::Modelo180, 2026, &OpcionesPresentacion::default()).unwrap();
+        let f180 = app.fiscal.fichero_modelo(ModeloFichero::Modelo180, t(2), &OpcionesPresentacion::default()).unwrap();
         assert_eq!(f180.registros, 1);
         assert!(f180.avisos[0].starts_with("No hay nada que declarar"));
 
-        let f390 = app.fiscal.fichero_modelo(ModeloAnual::Modelo390, 2026, &OpcionesPresentacion::default()).unwrap();
+        let f390 = app.fiscal.fichero_modelo(ModeloFichero::Modelo390, PeriodoFiscal::anual(2026), &OpcionesPresentacion::default()).unwrap();
         assert!(f390.contenido.starts_with("<T390020260A0000>"));
         let p1 = &f390.contenido[f390.contenido.find("<T39001000>").unwrap()..];
         assert_eq!(&p1[429..430], "1", "marca de que se presenta el 347");
-        assert_eq!(ModeloAnual::Modelo390.nombre_fichero(2026), f390.nombre);
+        assert_eq!(ModeloFichero::Modelo390.nombre_fichero(t(3)), f390.nombre);
+
+        // Trimestrales: piden trimestre y nombran el fichero con él.
+        let f303 = app.fiscal.fichero_modelo(ModeloFichero::Modelo303, t(1), &OpcionesPresentacion::default()).unwrap();
+        assert_eq!((f303.nombre.as_str(), f303.registros), ("modelo-303-2026-1T.txt", 2));
+        assert_eq!(f303.nombre, ModeloFichero::Modelo303.nombre_fichero(t(1)));
+        assert!(f303.contenido.contains("<T30301000>I"), "sale a ingresar");
+        let f111 = app.fiscal.fichero_modelo(ModeloFichero::Modelo111, t(2), &OpcionesPresentacion::default()).unwrap();
+        assert!(f111.contenido.starts_with("<T111020262T0000>"));
+        let f130 = app.fiscal.fichero_modelo(ModeloFichero::Modelo130, t(1), &OpcionesPresentacion::default()).unwrap();
+        assert!(f130.contenido.contains("<T13001000>I12345671F"));
+        let anual = PeriodoFiscal::anual(2026);
+        assert!(app.fiscal.fichero_modelo(ModeloFichero::Modelo115, anual, &OpcionesPresentacion::default()).is_err());
     }
 
     #[test]

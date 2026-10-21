@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use factora_app::{Exportacion, FicheroExportado, Impreso, ModeloAnual};
+use factora_app::{Exportacion, FicheroExportado, Impreso, ModeloFichero};
 use factora_core::fiscal::bienes::{Bien, CuadroAmortizacion, DatosBien, LibroBienes};
 use factora_core::fiscal::irpf::{Modelo130, OpcionesIrpf};
 use factora_core::fiscal::iva::{Modelo303, Modelo390, OpcionesIva};
@@ -111,9 +111,13 @@ pub struct Exportado {
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct PeticionFicheroModelo {
-    /// modelo_347, modelo_180, modelo_190 o modelo_390.
-    pub modelo: ModeloAnual,
+    /// modelo_303, modelo_130, modelo_111, modelo_115 (trimestrales) o modelo_347, modelo_180,
+    /// modelo_190, modelo_390 (anuales).
+    pub modelo: ModeloFichero,
     pub ejercicio: i32,
+    /// Trimestre ("1T".."4T") de los modelos trimestrales; los anuales lo ignoran.
+    #[serde(default = "anual")]
+    pub periodo: Periodo,
     /// Teléfono y persona de contacto, número de justificante y referencia catastral (180).
     #[serde(default)]
     pub opciones: OpcionesPresentacion,
@@ -275,11 +279,12 @@ impl ServidorFactora {
         Ok(Json(Exportado { fichero, ruta: p.ruta }))
     }
 
-    #[tool(description = "Fichero de presentación de un modelo anual con el diseño de registro de la AEAT: 347, 180 y \
-        190 (registros de 500 posiciones) o 390 (fichero para importar en su formulario). Devuelve el contenido, el \
-        número de registros y los avisos de datos que faltan; si se indica `ruta`, lo escribe en ISO-8859-1.")]
+    #[tool(description = "Fichero de presentación de un modelo con el diseño de registro de la AEAT: trimestrales 303, \
+        130, 111 y 115 (para importar en su formulario; indicar `periodo`) o anuales 347, 180 y 190 (registros de 500 \
+        posiciones) y 390 (para su formulario). Devuelve el contenido, el número de registros o páginas y los avisos de \
+        datos que faltan; si se indica `ruta`, lo escribe en ISO-8859-1.")]
     fn fiscal_fichero_modelo(&self, Parameters(p): Parameters<PeticionFicheroModelo>) -> Resultado<FicheroModelo> {
-        let fichero = self.app()?.fiscal.fichero_modelo(p.modelo, p.ejercicio, &p.opciones).map_err(error)?;
+        let fichero = self.app()?.fiscal.fichero_modelo(p.modelo, PeriodoFiscal::new(p.ejercicio, p.periodo), &p.opciones).map_err(error)?;
         if let Some(ruta) = &p.ruta {
             std::fs::write(ruta, fichero.bytes()).map_err(|e| format!("no se puede escribir {ruta}: {e}"))?;
         }

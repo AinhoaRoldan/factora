@@ -141,6 +141,62 @@ impl Registro {
     }
 }
 
+/// Campo numérico de una página de los ficheros que importan los formularios de la Sede
+/// (`<T…>`): posición, longitud, si admite signo («N») y casilla (0 = sin casilla o repetida).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CampoNumerico {
+    pub posicion: u16,
+    pub longitud: u8,
+    pub con_signo: bool,
+    pub casilla: u16,
+}
+
+pub(crate) const fn c(posicion: u16, longitud: u8, con_signo: bool, casilla: u16) -> CampoNumerico {
+    CampoNumerico { posicion, longitud, con_signo, casilla }
+}
+
+/// Página de uno de esos ficheros: los alfanuméricos quedan en blanco y los numéricos a cero
+/// salvo que se les dé valor.
+pub(crate) struct PaginaFormulario {
+    /// Código de página del diseño: "01000", "02B00", "DID00"…
+    pub codigo: &'static str,
+    pub longitud: usize,
+    pub campos: &'static [CampoNumerico],
+}
+
+impl PaginaFormulario {
+    /// Registro de la página con su cabecera `<T{modelo}{codigo}>` y su cierre. Los importes (17
+    /// posiciones) toman el valor que devuelva `valor`; los negativos solo caben en los campos
+    /// con signo (en los demás quedan a cero). El resto de numéricos, a cero.
+    pub(crate) fn registro(&self, modelo: &str, valor: impl Fn(&CampoNumerico) -> Option<Decimal>) -> Registro {
+        let mut r = Registro::new(self.longitud);
+        r.poner(1, &format!("<T{modelo}{}>", self.codigo));
+        for campo in self.campos {
+            let longitud = usize::from(campo.longitud);
+            let texto = if campo.longitud == 17 {
+                let v = valor(campo).unwrap_or_default();
+                if campo.con_signo { importe_n(v, longitud) } else { importe(v.max(Decimal::ZERO), longitud) }
+            } else {
+                numerico(0, longitud)
+            };
+            r.poner(usize::from(campo.posicion), &texto);
+        }
+        r.poner(self.longitud - 11, &format!("</T{modelo}{}>", self.codigo));
+        r
+    }
+}
+
+/// Fichero para importar en un formulario de la Sede: cabecera `<T{modelo}0{ejercicio}{periodo}0000>`,
+/// bloque `<AUX>` (versión del programa y NIF de la entidad desarrolladora en blanco: Factora no
+/// es una entidad registrada), las páginas seguidas y el cierre.
+pub(crate) fn fichero_formulario(modelo: &str, ejercicio: i32, periodo: &str, paginas: &[Registro]) -> String {
+    let identificador = format!("{modelo}0{}{periodo}0000", numerico(u64::try_from(ejercicio).unwrap_or(0), 4));
+    let mut contenido = format!("<T{identificador}><AUX>{}</AUX>", " ".repeat(300));
+    contenido.extend(paginas.iter().map(Registro::texto));
+    contenido.push_str(&format!("</T{identificador}>"));
+    contenido
+}
+
 /// Texto en ISO-8859-1 (Latin-1). Los caracteres fuera de Latin-1 pasan a «?» (no debería haber
 /// ninguno tras [`normalizar`]).
 pub fn latin1(texto: &str) -> Vec<u8> {
@@ -197,6 +253,26 @@ mod tests {
         assert_eq!(r.longitud(), 10);
         assert_eq!(latin1("ÑÇA"), vec![0xD1, 0xC7, b'A']);
         assert_eq!(latin1("€"), vec![b'?']);
+    }
+
+    #[test]
+    fn paginas_y_envoltura_de_formulario() {
+        const CAMPOS: [CampoNumerico; 3] = [c(13, 17, true, 1), c(30, 17, false, 2), c(47, 2, false, 0)];
+        let p = PaginaFormulario { codigo: "01000", longitud: 72, campos: &CAMPOS };
+        let r = p.registro("999", |c| match c.casilla {
+            1 => Some(dec!(-1.5)),
+            2 => Some(dec!(-3)),
+            _ => None,
+        });
+        let texto = r.texto();
+        assert_eq!(texto.chars().count(), 72);
+        assert!(texto.starts_with("<T99901000> N0000000000000150"));
+        assert_eq!(&texto[29..49], format!("{}00 ", "0".repeat(17)), "sin signo no hay negativos; el 2.º campo, a cero");
+        assert!(texto.ends_with("</T99901000>"));
+        let f = fichero_formulario("999", 2026, "1T", &[r]);
+        assert!(f.starts_with("<T999020261T0000><AUX>"));
+        assert!(f.ends_with("</T99901000></T999020261T0000>"));
+        assert_eq!(f.chars().count(), 17 + 5 + 300 + 6 + 72 + 18);
     }
 
     #[test]

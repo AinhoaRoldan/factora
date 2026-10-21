@@ -27,33 +27,12 @@ use std::collections::HashMap;
 
 use rust_decimal::Decimal;
 
-use super::aeat::{alfanumerico, importe, importe_n, nif, numerico};
+use super::aeat::{PaginaFormulario as Pagina, alfanumerico, c, fichero_formulario, nif, numerico};
 use super::iva::Modelo390;
 use super::presentacion::FicheroAeat;
 use super::registro::BaseCuota;
 use crate::empresa::DatosEmpresa;
 use crate::nif::{self as validacion_nif, TipoNif};
-
-/// Campo numérico de una página: posición, longitud, si admite signo («N») y casilla (0 = sin casilla).
-#[derive(Debug, Clone, Copy)]
-struct Campo {
-    posicion: u16,
-    longitud: u8,
-    con_signo: bool,
-    casilla: u16,
-}
-
-const fn c(posicion: u16, longitud: u8, con_signo: bool, casilla: u16) -> Campo {
-    Campo { posicion, longitud, con_signo, casilla }
-}
-
-/// Página del diseño: los campos alfanuméricos quedan en blanco y los numéricos a cero salvo
-/// que se les dé valor por su casilla.
-struct Pagina {
-    codigo: &'static str,
-    longitud: usize,
-    campos: &'static [Campo],
-}
 
 /// Campos numéricos de cada página, transcritos del diseño de registro (columnas «Posic.»,
 /// «Lon», «Tipo» y el número de casilla de la descripción).
@@ -273,29 +252,6 @@ fn casillas(m: &Modelo390, avisos: &mut Vec<String>) -> HashMap<u16, Decimal> {
     v
 }
 
-/// Texto de una página con los valores de sus casillas.
-fn pagina(p: &Pagina, valores: &HashMap<u16, Decimal>) -> Vec<char> {
-    let mut texto: Vec<char> = vec![' '; p.longitud];
-    let mut poner = |posicion: usize, valor: &str| {
-        for (i, ch) in valor.chars().enumerate() {
-            texto[posicion - 1 + i] = ch;
-        }
-    };
-    poner(1, &format!("<T390{}>", p.codigo));
-    for campo in p.campos {
-        let valor = valores.get(&campo.casilla).copied().filter(|_| campo.casilla != 0).unwrap_or_default();
-        let longitud = usize::from(campo.longitud);
-        let texto_campo = if campo.longitud == 17 {
-            if campo.con_signo { importe_n(valor, longitud) } else { importe(valor.max(Decimal::ZERO), longitud) }
-        } else {
-            numerico(0, longitud)
-        };
-        poner(usize::from(campo.posicion), &texto_campo);
-    }
-    poner(p.longitud - 11, &format!("</T390{}>", p.codigo));
-    texto
-}
-
 /// Fichero del 390 para importar en el formulario de la AEAT. `presenta_347`: marca de la
 /// página 1 («Declaración anual de operaciones con terceras personas»).
 pub fn fichero_390(m: &Modelo390, empresa: &DatosEmpresa, presenta_347: bool) -> FicheroAeat {
@@ -303,14 +259,12 @@ pub fn fichero_390(m: &Modelo390, empresa: &DatosEmpresa, presenta_347: bool) ->
     let valores = casillas(m, &mut avisos);
     let ejercicio = numerico(u64::try_from(m.ejercicio).unwrap_or(0), 4);
 
-    let mut paginas: Vec<String> = Vec::new();
+    let mut paginas = Vec::new();
     for p in &PAGINAS {
-        let mut texto = pagina(p, &valores);
+        let mut r = p.registro("390", |campo| (campo.casilla != 0).then(|| valores.get(&campo.casilla).copied()).flatten());
         if p.codigo == "01000" {
             let mut poner = |posicion: usize, valor: &str| {
-                for (i, ch) in valor.chars().enumerate() {
-                    texto[posicion - 1 + i] = ch;
-                }
+                r.poner(posicion, valor);
             };
             poner(14, &nif(&empresa.nif));
             poner(23, &alfanumerico(empresa.nombre_facturacion(), 60));
@@ -322,7 +276,7 @@ pub fn fichero_390(m: &Modelo390, empresa: &DatosEmpresa, presenta_347: bool) ->
             }
             poner(430, if presenta_347 { "1" } else { "0" });
         }
-        paginas.push(texto.into_iter().collect());
+        paginas.push(r);
     }
 
     match validacion_nif::validar(&empresa.nif) {
@@ -337,10 +291,7 @@ pub fn fichero_390(m: &Modelo390, empresa: &DatosEmpresa, presenta_347: bool) ->
         avisos.push("La empresa está en recargo de equivalencia: si solo tiene esa actividad no presenta el 390.".into());
     }
 
-    let identificador = format!("390{}{ejercicio}0A0000", "0");
-    let mut contenido = format!("<T{identificador}><AUX>{}</AUX>", " ".repeat(300));
-    contenido.extend(paginas.iter().map(String::as_str));
-    contenido.push_str(&format!("</T{identificador}>"));
+    let contenido = fichero_formulario("390", m.ejercicio, "0A", &paginas);
     FicheroAeat { modelo: "390".into(), nombre: FicheroAeat::nombre_de("390", m.ejercicio), registros: paginas.len(), contenido, avisos }
 }
 
