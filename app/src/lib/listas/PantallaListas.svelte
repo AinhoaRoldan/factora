@@ -10,6 +10,10 @@
   import Icono from "../componentes/Icono.svelte";
   import DialogoFormaPago from "./DialogoFormaPago.svelte";
   import EditorLista from "./EditorLista.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialListas } from "./tutorial";
+
+  usarTutorial(tutorialListas);
 
   // Configurar › Listas de FactuCont: formas de pago, familias y rutas.
 
@@ -163,7 +167,7 @@
     <h1 class="text-xl font-semibold tracking-tight">Formas de pago y listas</h1>
   </header>
 
-  <div role="tablist" aria-label="Listas" tabindex="-1" class="flex gap-1 border-b border-borde" onkeydown={teclaPestanas}>
+  <div role="tablist" aria-label="Listas" tabindex="-1" class="flex gap-1 border-b border-borde" onkeydown={teclaPestanas} data-tutorial="listas-pestanas">
     {#each PESTANAS as p (p.id)}
       <button
         id="pestana-boton-{p.id}"
@@ -188,7 +192,7 @@
       <div class="flex items-center gap-2">
         <p class="text-[13px] text-texto-2">Se proponen en los documentos y generan sus plazos de cobro o pago.</p>
         <div class="ml-auto flex gap-2">
-          <button type="button" class="boton boton-secundario" disabled={!actual} onclick={() => (editando = actual)} title="Editar (Intro)">
+          <button type="button" class="boton boton-secundario" disabled={!actual} onclick={() => (editando = actual)} title="Editar (Intro)" data-tutorial="listas-editar">
             <Icono nombre="editar" /> Editar
           </button>
           <button
@@ -200,10 +204,11 @@
               aBorrar = actual;
             }}
             title="Borrar (Supr)"
+            data-tutorial="listas-borrar"
           >
             <Icono nombre="borrar" /> Borrar
           </button>
-          <button type="button" class="boton boton-primario" onclick={() => (editando = null)} title="Nueva forma de pago (Ins)">
+          <button type="button" class="boton boton-primario" onclick={() => (editando = null)} title="Nueva forma de pago (Ins)" data-tutorial="listas-nueva">
             <Icono nombre="mas" /> Nueva forma de pago
           </button>
         </div>
@@ -211,7 +216,7 @@
       {#if error}
         <p role="alert" class="text-[13px] text-peligro">{error}</p>
       {/if}
-      <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-borde bg-superficie">
+      <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-borde bg-superficie" data-tutorial="listas-formas">
         <table
           bind:this={tabla}
           role="grid"

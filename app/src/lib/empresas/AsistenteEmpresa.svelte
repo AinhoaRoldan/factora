@@ -8,6 +8,10 @@
   import Casilla from "../componentes/Casilla.svelte";
   import Icono from "../componentes/Icono.svelte";
   import ListaTiposIva from "./ListaTiposIva.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialAsistenteEmpresa } from "./tutorial";
+
+  usarTutorial(tutorialAsistenteEmpresa);
 
   // Alta de empresa en tres pasos con los datos mínimos (nombre, NIF, ejercicio, impuestos) y los
   // opcionales de dirección y banco. La validación es la del backend; un error lleva a su paso.
@@ -98,8 +102,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div bind:this={contenedor} onkeydown={teclado} class="flex flex-col">
-  <ol class="mb-5 flex items-center gap-2 text-[12px]" aria-label="Pasos">
+<div bind:this={contenedor} onkeydown={teclado} class="flex flex-col" data-tutorial="asistente">
+  <ol class="mb-5 flex items-center gap-2 text-[12px]" aria-label="Pasos" data-tutorial="asistente-pasos">
     {#each PASOS as nombre, i (nombre)}
       <li class="flex items-center gap-2">
         <button
@@ -178,16 +182,16 @@
 
   <footer class="mt-6 flex items-center gap-2 border-t border-borde pt-4">
     {#if oncancelar}
-      <button type="button" class="boton boton-secundario" onclick={oncancelar}>Cancelar <kbd>Esc</kbd></button>
+      <button type="button" class="boton boton-secundario" onclick={oncancelar} data-tutorial="asistente-cancelar">Cancelar <kbd>Esc</kbd></button>
     {/if}
     <div class="ml-auto flex gap-2">
       {#if paso > 0}
-        <button type="button" class="boton boton-secundario" onclick={() => ir(paso - 1)}><Icono nombre="izquierda" /> Atrás</button>
+        <button type="button" class="boton boton-secundario" onclick={() => ir(paso - 1)} data-tutorial="asistente-atras"><Icono nombre="izquierda" /> Atrás</button>
       {/if}
       {#if paso < PASOS.length - 1}
-        <button type="button" class="boton boton-secundario" onclick={() => ir(paso + 1)}>Siguiente <Icono nombre="derecha" /></button>
+        <button type="button" class="boton boton-secundario" onclick={() => ir(paso + 1)} data-tutorial="asistente-siguiente">Siguiente <Icono nombre="derecha" /></button>
       {/if}
-      <button type="button" class="boton boton-primario" disabled={creando} onclick={crear}>
+      <button type="button" class="boton boton-primario" disabled={creando} onclick={crear} data-tutorial="asistente-crear">
         {creando ? "Creando…" : "Crear empresa"} <kbd>Ctrl+Intro</kbd>
       </button>
     </div>

@@ -6,6 +6,10 @@
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialFormaPago } from "./tutorial";
+
+  usarTutorial(tutorialFormaPago);
 
   // Alta o modificación de una forma de pago: nombre y plazos. Sin plazos, Factora los deduce del
   // nombre como FactuCont («30/60/90» = a 1, 2 y 3 meses; «Contado» = en la fecha del documento).
@@ -76,7 +80,7 @@
         aria-describedby="forma-nombre-mensaje"
       />
     </Campo>
-    <fieldset>
+    <fieldset data-tutorial="forma-plazos">
       <legend class="mb-2 text-[12px] font-medium text-texto-2">Plazos (desde la fecha del documento)</legend>
       <ol class="flex flex-col gap-1.5">
         {#each datos.vencimientos as vencimiento, i (i)}
@@ -107,12 +111,12 @@
           <li class="text-[13px] text-texto-2">Sin plazos: se deducirán del nombre al guardar.</li>
         {/each}
       </ol>
-      <button type="button" class="boton boton-secundario mt-2" onclick={anadir}><Icono nombre="mas" /> Añadir plazo</button>
+      <button type="button" class="boton boton-secundario mt-2" onclick={anadir} data-tutorial="forma-anadir-plazo"><Icono nombre="mas" /> Añadir plazo</button>
     </fieldset>
     <button type="submit" class="hidden" aria-hidden="true" tabindex="-1"></button>
   </form>
   {#snippet pie()}
-    <button type="button" class="boton boton-secundario" onclick={() => oncerrar()}>Cancelar <kbd>Esc</kbd></button>
-    <button type="button" class="boton boton-primario" disabled={guardando} onclick={guardar}>{guardando ? "Guardando…" : "Guardar"}</button>
+    <button type="button" class="boton boton-secundario" onclick={() => oncerrar()} data-tutorial="forma-cancelar">Cancelar <kbd>Esc</kbd></button>
+    <button type="button" class="boton boton-primario" disabled={guardando} onclick={guardar} data-tutorial="forma-guardar">{guardando ? "Guardando…" : "Guardar"}</button>
   {/snippet}
 </Dialogo>

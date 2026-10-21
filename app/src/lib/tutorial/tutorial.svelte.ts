@@ -103,3 +103,21 @@ export async function cerrarEditor() {
   document.querySelector<HTMLButtonElement>(`${EDITOR} footer button[type="button"]`)?.click();
   for (let i = 0; i < 20 && editorAbierto(); i++) await esperar(25);
 }
+
+// --- Pulsar pestañas, pasos de asistentes o botones para preparar un paso ---
+
+/** Pulsa el elemento visible que cumple el selector (si lo hay) y deja que la pantalla se
+ * actualice. Pensado para lo que se puede pulsar varias veces sin efecto: pestañas, pasos de un
+ * asistente o el botón que abre un diálogo. Devuelve si lo encontró. */
+export async function pulsar(selector: string, espera = 0): Promise<boolean> {
+  const elemento = await esperarElemento(selector, espera);
+  elemento?.click();
+  await esperar(60);
+  return elemento !== null;
+}
+
+/** Espera (hasta `ms`) a que no quede ningún elemento que cumpla el selector. */
+export async function esperarQueDesaparezca(selector: string, ms = 500) {
+  const limite = performance.now() + ms;
+  while (document.querySelector(selector) && performance.now() < limite) await esperar(25);
+}
