@@ -77,9 +77,9 @@
       <div class="ml-auto flex items-center gap-2">
         {#if guardada}
           <span class="text-[12px] text-texto-2">Guardado el {fecha(guardada.fecha)}</span>
-          <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={olvidar}>Olvidar</button>
+          <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={olvidar} data-tutorial="contabilidad-130-olvidar">Olvidar</button>
         {/if}
-        <button type="button" class="boton boton-primario" disabled={ocupado || !modelo} onclick={guardar}>
+        <button type="button" class="boton boton-primario" disabled={ocupado || !modelo} onclick={guardar} data-tutorial="contabilidad-130-guardar">
           <Icono nombre="hecho" />
           {guardada ? "Volver a guardar" : "Guardar pago fraccionado"}
         </button>
@@ -100,35 +100,53 @@
       </p>
     {/each}
 
-    <Tarjeta titulo="Actividades económicas en estimación directa · acumulado desde el 1 de enero" columnas={["", "Importe"]}>
-      <LineaModelo
-        etiqueta="Ingresos computables"
-        casilla="01"
-        nota={esCero(modelo.ingresos_tiques) ? undefined : `De ellos, ventas en mostrador: ${importe(modelo.ingresos_tiques)} €`}
-        valor={modelo.ingresos}
-      />
-      <LineaModelo
-        etiqueta="Gastos fiscalmente deducibles"
-        casilla="02"
-        nota="Facturas recibidas {importe(modelo.gastos_facturas)} € + amortizaciones {importe(modelo.amortizaciones)} €"
-        valor={modelo.gastos}
-      />
-      <LineaModelo etiqueta="Rendimiento neto" casilla="03" valor={modelo.rendimiento} nivel="subtotal" />
-      <LineaModelo etiqueta="{porcentaje(modelo.porcentaje)} del rendimiento positivo" casilla="04" valor={modelo.cuota} />
-      <LineaModelo
-        etiqueta="Pagos fraccionados de trimestres anteriores"
-        casilla="05"
-        nota="Resultados positivos de los trimestres anteriores del año (guardados o recalculados)"
-        valor={modelo.pagos_anteriores}
-      />
-      <LineaModelo etiqueta="Retenciones e ingresos a cuenta" casilla="06" nota="Retenciones de las facturas emitidas" valor={modelo.retenciones} />
-      <LineaModelo etiqueta="Resultado" casilla="07" valor={modelo.resultado} nivel="total" />
-    </Tarjeta>
+    <div data-tutorial="contabilidad-130-tarjeta">
+      <Tarjeta titulo="Actividades económicas en estimación directa · acumulado desde el 1 de enero" columnas={["", "Importe"]}>
+        <div data-tutorial="contabilidad-130-c01">
+          <LineaModelo
+            etiqueta="Ingresos computables"
+            casilla="01"
+            nota={esCero(modelo.ingresos_tiques) ? undefined : `De ellos, ventas en mostrador: ${importe(modelo.ingresos_tiques)} €`}
+            valor={modelo.ingresos}
+          />
+        </div>
+        <div data-tutorial="contabilidad-130-c02">
+          <LineaModelo
+            etiqueta="Gastos fiscalmente deducibles"
+            casilla="02"
+            nota="Facturas recibidas {importe(modelo.gastos_facturas)} € + amortizaciones {importe(modelo.amortizaciones)} €"
+            valor={modelo.gastos}
+          />
+        </div>
+        <div data-tutorial="contabilidad-130-c03">
+          <LineaModelo etiqueta="Rendimiento neto" casilla="03" valor={modelo.rendimiento} nivel="subtotal" />
+        </div>
+        <div data-tutorial="contabilidad-130-c04">
+          <LineaModelo etiqueta="{porcentaje(modelo.porcentaje)} del rendimiento positivo" casilla="04" valor={modelo.cuota} />
+        </div>
+        <div data-tutorial="contabilidad-130-c05">
+          <LineaModelo
+            etiqueta="Pagos fraccionados de trimestres anteriores"
+            casilla="05"
+            nota="Resultados positivos de los trimestres anteriores del año (guardados o recalculados)"
+            valor={modelo.pagos_anteriores}
+          />
+        </div>
+        <div data-tutorial="contabilidad-130-c06">
+          <LineaModelo etiqueta="Retenciones e ingresos a cuenta" casilla="06" nota="Retenciones de las facturas emitidas" valor={modelo.retenciones} />
+        </div>
+        <div data-tutorial="contabilidad-130-c07">
+          <LineaModelo etiqueta="Resultado" casilla="07" valor={modelo.resultado} nivel="total" />
+        </div>
+      </Tarjeta>
+    </div>
 
-    {#if Number(modelo.resultado) > 0}
-      <Resultado etiqueta="A ingresar" tono="ingresar" valor={modelo.a_ingresar} detalle={nombrePeriodo(modelo.periodo)} />
-    {:else}
-      <Resultado etiqueta="Resultado negativo o cero" valor="0" detalle="No hay nada que ingresar este trimestre" />
-    {/if}
+    <div data-tutorial="contabilidad-130-resultado">
+      {#if Number(modelo.resultado) > 0}
+        <Resultado etiqueta="A ingresar" tono="ingresar" valor={modelo.a_ingresar} detalle={nombrePeriodo(modelo.periodo)} />
+      {:else}
+        <Resultado etiqueta="Resultado negativo o cero" valor="0" detalle="No hay nada que ingresar este trimestre" />
+      {/if}
+    </div>
   {/if}
 </div>

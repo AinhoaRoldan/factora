@@ -9,6 +9,10 @@
   import PanelEjercicios from "./PanelEjercicios.svelte";
   import PanelOptimizar from "./PanelOptimizar.svelte";
   import PanelImportarFactuCont from "./PanelImportarFactuCont.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialUtilidades } from "./tutorial";
+
+  usarTutorial(tutorialUtilidades);
 
   // Utilidades de FactuCont repartidas por sus menús: Ficheros (copias, optimizar), Editar
   // (borrar un rango de documentos) y Otros (suprimir ejercicio, códigos de barras).
@@ -53,7 +57,7 @@
 <div class="flex min-h-0 flex-1 flex-col">
   <header class="px-6 pt-5">
     <h1 class="text-xl font-semibold tracking-tight">Utilidades</h1>
-    <div role="tablist" aria-label="Utilidades" tabindex="-1" class="mt-3 flex gap-1 border-b border-borde" onkeydown={teclaPestana}>
+    <div role="tablist" aria-label="Utilidades" tabindex="-1" class="mt-3 flex gap-1 border-b border-borde" onkeydown={teclaPestana} data-tutorial="utilidades-pestanas">
       {#each PANELES as p, i (p.id)}
         <button
           id="pestana-{p.id}"

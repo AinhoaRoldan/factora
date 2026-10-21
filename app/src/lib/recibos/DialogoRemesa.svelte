@@ -8,9 +8,13 @@
   import CampoFecha from "../componentes/CampoFecha.svelte";
   import Casilla from "../componentes/Casilla.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialDialogoRemesa } from "./tutorial";
 
   // «A disco» de FactuCont: genera el XML SEPA (pain.008, CORE) de los recibos, lo guarda donde
   // elija el usuario y marca los recibos como cobrados (se puede deshacer).
+
+  usarTutorial(tutorialDialogoRemesa);
 
   let {
     recibos,
@@ -59,7 +63,7 @@
 
 <Dialogo titulo="Generar remesa SEPA" descripcion="Adeudos directos SEPA CORE · fichero XML pain.008.001.02" ancho={560} {error} {oncerrar}>
   <div class="flex flex-col gap-4">
-    <dl class="grid grid-cols-[11rem_1fr] gap-y-1 text-[13px]">
+    <dl class="grid grid-cols-[11rem_1fr] gap-y-1 text-[13px]" data-tutorial="recibos-remesa-resumen">
       <dt class="text-texto-2">Recibos domiciliables</dt>
       <dd class="tabular-nums"><strong>{domiciliables.length}</strong> · {euros(total)}</dd>
       {#if noDomiciliables.length > 0}
@@ -84,7 +88,7 @@
   </div>
   {#snippet pie()}
     <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar</button>
-    <button type="button" class="boton boton-primario" disabled={ocupado || domiciliables.length === 0} onclick={generar}>
+    <button type="button" class="boton boton-primario" disabled={ocupado || domiciliables.length === 0} onclick={generar} data-tutorial="recibos-generar">
       {ocupado ? "Generando…" : "Generar y guardar…"}
     </button>
   {/snippet}

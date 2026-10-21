@@ -10,6 +10,10 @@
   import Dialogo from "../componentes/DialogoModal.svelte";
   import Icono from "../componentes/Icono.svelte";
   import SelectorFecha from "../componentes/SelectorFecha.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEditorApunte } from "./tutorial";
+
+  usarTutorial(tutorialEditorApunte);
 
   const CAMPOS = ["fecha", "concepto", "importe", "notas"] as const;
 
@@ -102,7 +106,7 @@
     </Campo>
     <div class="col-span-3 flex flex-col gap-1">
       <span id="apunte-tipo" class="text-[12px] font-medium text-texto-2">Movimiento</span>
-      <div role="radiogroup" aria-labelledby="apunte-tipo" class="flex h-8 rounded-md border border-borde bg-fondo p-0.5">
+      <div role="radiogroup" aria-labelledby="apunte-tipo" data-tutorial="bancos-apunte-tipo" class="flex h-8 rounded-md border border-borde bg-fondo p-0.5">
         {#each [{ v: false, t: "Ingreso", k: "Alt+I" }, { v: true, t: "Cargo", k: "Alt+C" }] as opcion (opcion.t)}
           <button
             type="button"
@@ -140,8 +144,8 @@
   </div>
 
   {#snippet pie()}
-    <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar <kbd>Esc</kbd></button>
-    <button type="button" class="boton boton-primario" disabled={guardando} onclick={guardar}>
+    <button type="button" class="boton boton-secundario" onclick={oncerrar} data-tutorial="bancos-apunte-cancelar">Cancelar <kbd>Esc</kbd></button>
+    <button type="button" class="boton boton-primario" disabled={guardando} onclick={guardar} data-tutorial="bancos-apunte-guardar">
       {guardando ? "Guardando…" : "Guardar"} <kbd>Ctrl+Intro</kbd>
     </button>
   {/snippet}

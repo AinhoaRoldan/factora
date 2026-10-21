@@ -78,7 +78,8 @@ describe("tutoriales", () => {
         for (const paso of definicion.pasos.filter((p) => p.escribir)) {
           const id = paso.elemento?.match(/data-campo="([^"]+)"/)?.[1];
           if (id) {
-            expect(existeId(id, "input|textarea|CampoDecimal"), `${paso.titulo}: ${id} no es un campo de texto`).toBe(true);
+            // CampoDecimal, CampoImporte y CampoSugerencias pintan un <input id={id}> de texto.
+            expect(existeId(id, "input|textarea|CampoDecimal|CampoImporte|CampoSugerencias"), `${paso.titulo}: ${id} no es un campo de texto`).toBe(true);
           } else {
             expect(paso.elemento, `${paso.titulo}: escribir necesita un campo`).toMatch(/\b(input|textarea)$/);
           }

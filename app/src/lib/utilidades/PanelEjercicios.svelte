@@ -79,7 +79,7 @@
 
 <div class="flex max-w-4xl flex-col gap-4">
   {#if estado}
-    <section class="u-tarjeta flex items-end gap-4">
+    <section class="u-tarjeta flex items-end gap-4" data-tutorial="utilidades-ejercicio-curso">
       <div class="min-w-0 flex-1">
         <h2 class="u-titulo">Ejercicio en curso: <span class="tabular-nums">{estado.en_curso}</span></h2>
         <p class="u-texto">Es el año que proponen los documentos nuevos. Cámbialo al empezar el año; un ejercicio archivado no puede ser el ejercicio en curso.</p>
@@ -87,7 +87,7 @@
       <Campo id="ejercicio-en-curso" etiqueta="Nuevo ejercicio" clase="w-40 shrink-0">
         <Selector id="ejercicio-en-curso" opciones={opcionesEnCurso} bind:valor={nuevoEnCurso} />
       </Campo>
-      <button type="button" class="boton boton-secundario shrink-0" disabled={nuevoEnCurso === estado.en_curso} onclick={cambiarEnCurso}>
+      <button type="button" class="boton boton-secundario shrink-0" disabled={nuevoEnCurso === estado.en_curso} onclick={cambiarEnCurso} data-tutorial="utilidades-cambiar-ejercicio">
         Cambiar
       </button>
     </section>
@@ -99,7 +99,7 @@
       </p>
     {/if}
 
-    <section class="u-tarjeta p-0!">
+    <section class="u-tarjeta p-0!" data-tutorial="utilidades-archivar">
       <header class="px-4 py-3">
         <h2 class="u-titulo">Archivar un ejercicio</h2>
         <p class="u-texto">
@@ -128,7 +128,7 @@
               <td class="text-texto-2" title={cierre?.copia}>{cierre?.copia.split(/[\\/]/).pop() ?? ""}</td>
               <td class="text-right">
                 {#if !cierre && anio < estado.en_curso}
-                  <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]"
+                  <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" data-tutorial="utilidades-archivar-boton"
                     onclick={() => { aArchivar = anio; destino = null; errorArchivo = null; }}>
                     <Icono nombre="archivar" tamano={14} /> Archivar…
                   </button>
@@ -153,14 +153,14 @@
       <Campo id="archivar-destino" etiqueta="Copia del ejercicio" clase="min-w-0 flex-1">
         <input id="archivar-destino" class="entrada text-texto-2" readonly value={destino ?? "Carpeta de copias (nombre automático)"} />
       </Campo>
-      <button type="button" class="boton boton-secundario" onclick={elegirDestino}><Icono nombre="carpeta" /> Elegir…</button>
+      <button type="button" class="boton boton-secundario" onclick={elegirDestino} data-tutorial="utilidades-archivar-elegir"><Icono nombre="carpeta" /> Elegir…</button>
     </div>
     {#if errorArchivo}
       <p role="alert" class="mt-3 flex items-start gap-2 text-[13px] text-peligro"><Icono nombre="alerta" clase="mt-px" />{errorArchivo}</p>
     {/if}
     {#snippet pie()}
-      <button type="button" class="boton boton-secundario" onclick={() => (aArchivar = null)}>Cancelar <kbd>Esc</kbd></button>
-      <button type="button" class="boton boton-primario" disabled={archivando} onclick={archivar}>
+      <button type="button" class="boton boton-secundario" onclick={() => (aArchivar = null)} data-tutorial="utilidades-archivar-cancelar">Cancelar <kbd>Esc</kbd></button>
+      <button type="button" class="boton boton-primario" disabled={archivando} onclick={archivar} data-tutorial="utilidades-archivar-confirmar">
         <Icono nombre="archivar" /> {archivando ? "Archivando…" : "Archivar"} <kbd>Ctrl+Intro</kbd>
       </button>
     {/snippet}

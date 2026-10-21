@@ -24,7 +24,7 @@
 </script>
 
 <div class="flex max-w-3xl flex-col gap-4">
-  <section class="u-tarjeta flex items-center gap-4">
+  <section class="u-tarjeta flex items-center gap-4" data-tutorial="utilidades-optimizar">
     <div class="grid size-10 shrink-0 place-items-center rounded-full bg-acento-suave text-acento"><Icono nombre="optimizar" tamano={20} /></div>
     <div class="min-w-0">
       <h2 class="u-titulo">Optimizar la base de datos</h2>
@@ -34,7 +34,7 @@
         restaura una copia.
       </p>
     </div>
-    <button type="button" class="boton boton-primario ml-auto shrink-0" disabled={ocupado} onclick={optimizar}>
+    <button type="button" class="boton boton-primario ml-auto shrink-0" disabled={ocupado} onclick={optimizar} data-tutorial="utilidades-optimizar-ahora">
       <Icono nombre="optimizar" /> {ocupado ? "Optimizando…" : "Optimizar ahora"}
     </button>
   </section>

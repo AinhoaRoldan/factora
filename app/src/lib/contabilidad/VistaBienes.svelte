@@ -101,16 +101,16 @@
   <div class="flex flex-wrap items-center gap-2">
     <Casilla id="bienes-solo" etiqueta="Solo bienes con amortización en {ejercicio}" bind:checked={soloAmortizaciones} />
     <div class="ml-auto flex gap-2">
-      <button type="button" class="boton boton-secundario" onclick={() => (exportando = true)}>
+      <button type="button" class="boton boton-secundario" onclick={() => (exportando = true)} data-tutorial="contabilidad-bienes-exportar">
         <Icono nombre="exportar" /> Exportar libro {ejercicio}
       </button>
-      <button type="button" class="boton boton-secundario" disabled={!actual} onclick={() => (editando = actual)}>
+      <button type="button" class="boton boton-secundario" disabled={!actual} onclick={() => (editando = actual)} data-tutorial="contabilidad-bienes-editar">
         <Icono nombre="editar" /> Editar
       </button>
-      <button type="button" class="boton boton-secundario" disabled={!actual} onclick={() => (aBorrar = actual)}>
+      <button type="button" class="boton boton-secundario" disabled={!actual} onclick={() => (aBorrar = actual)} data-tutorial="contabilidad-bienes-borrar">
         <Icono nombre="borrar" /> Borrar
       </button>
-      <button type="button" class="boton boton-primario" onclick={() => (editando = null)}>
+      <button type="button" class="boton boton-primario" onclick={() => (editando = null)} data-tutorial="contabilidad-bienes-nuevo">
         <Icono nombre="mas" /> Nuevo bien
       </button>
     </div>
@@ -123,7 +123,7 @@
   {/if}
 
   <div class="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-    <div class="min-h-0 overflow-auto rounded-lg border border-borde bg-superficie">
+    <div class="min-h-0 overflow-auto rounded-lg border border-borde bg-superficie" data-tutorial="contabilidad-bienes-lista">
       <table class="tabla-fiscal" aria-label="Bienes de inversión">
         <thead>
           <tr>
@@ -175,7 +175,7 @@
       </table>
     </div>
 
-    <section class="min-h-0 overflow-auto rounded-lg border border-borde bg-superficie" aria-label="Cuadro de amortización">
+    <section class="min-h-0 overflow-auto rounded-lg border border-borde bg-superficie" aria-label="Cuadro de amortización" data-tutorial="contabilidad-bienes-cuadro">
       {#if cuadro}
         <header class="border-b border-borde px-4 py-3">
           <h3 class="text-[14px] font-semibold">{cuadro.bien.descripcion}</h3>

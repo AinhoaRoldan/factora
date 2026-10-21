@@ -48,13 +48,14 @@
   <div class="flex flex-wrap items-center gap-2">
     <Segmentos id="libro" etiqueta="Libro" opciones={LIBROS} bind:valor={libro} />
     <div class="ml-auto flex gap-2">
-      <button type="button" class="boton boton-secundario" disabled={!datos} onclick={() => exportar(false)}>
+      <button type="button" class="boton boton-secundario" disabled={!datos} onclick={() => exportar(false)} data-tutorial="contabilidad-exportar-libro">
         <Icono nombre="exportar" /> Exportar libro (CSV)
       </button>
       <button
         type="button"
         class="boton boton-secundario"
         disabled={!datos}
+        data-tutorial="contabilidad-libro-contable"
         title="Una fila por documento y una columna por cada % de IVA, recargo y retención"
         onclick={() => exportar(true)}
       >
@@ -70,7 +71,7 @@
   {/if}
 
   {#if datos}
-    <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-borde bg-superficie">
+    <div class="min-h-0 flex-1 overflow-auto rounded-lg border border-borde bg-superficie" data-tutorial="contabilidad-libro-tabla">
       <table class="tabla-fiscal">
         <thead>
           <tr>
@@ -121,7 +122,7 @@
       </table>
     </div>
 
-    <div class="flex flex-wrap gap-2">
+    <div class="flex flex-wrap gap-2" data-tutorial="contabilidad-libro-tipos">
       {#each datos.por_tipo as t (t.iva + "/" + t.recargo)}
         <div class="rounded-md border border-borde bg-superficie px-3 py-1.5 text-[12px]">
           <span class="font-semibold">IVA {porcentaje(t.iva)}{Number(t.recargo) ? ` + RE ${porcentaje(t.recargo)}` : ""}</span>

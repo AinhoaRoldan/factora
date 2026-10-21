@@ -70,8 +70,8 @@
       <Campo id="reordenar-inicial" etiqueta="Primer número" clase="w-32">
         <input id="reordenar-inicial" class="entrada text-right tabular-nums" inputmode="numeric" autocomplete="off" bind:value={numeroInicial} />
       </Campo>
-      <button type="button" class="boton boton-secundario" onclick={simular}>Ver cambios</button>
-      <button type="button" class="boton boton-primario" disabled={!cambios?.length || ocupado} onclick={reordenar}>
+      <button type="button" class="boton boton-secundario" onclick={simular} data-tutorial="contabilidad-ver-cambios">Ver cambios</button>
+      <button type="button" class="boton boton-primario" disabled={!cambios?.length || ocupado} onclick={reordenar} data-tutorial="contabilidad-reordenar">
         <Icono nombre="hecho" /> Reordenar
       </button>
     </div>
@@ -107,7 +107,7 @@
       <Campo id="superan-umbral" etiqueta="Cantidad a superar (€)" clase="w-44">
         <input id="superan-umbral" class="entrada text-right tabular-nums" inputmode="decimal" autocomplete="off" bind:value={umbral} />
       </Campo>
-      <button type="button" class="boton boton-primario" onclick={buscarTerceros}>
+      <button type="button" class="boton boton-primario" onclick={buscarTerceros} data-tutorial="contabilidad-buscar-terceros">
         <Icono nombre="buscar" /> Buscar
       </button>
     </div>

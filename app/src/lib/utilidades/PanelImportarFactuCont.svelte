@@ -22,7 +22,7 @@
       </p>
     </div>
   </section>
-  <section class="u-tarjeta">
+  <section class="u-tarjeta" data-tutorial="utilidades-importar">
     <AsistenteImportacion onabrir={abrir} />
   </section>
 </div>

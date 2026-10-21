@@ -9,6 +9,10 @@
   import Dialogo from "../componentes/DialogoModal.svelte";
   import Icono from "../componentes/Icono.svelte";
   import SelectorFecha from "../componentes/SelectorFecha.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEditorCuenta } from "./tutorial";
+
+  usarTutorial(tutorialEditorCuenta);
 
   const CAMPOS = ["nombre", "iban", "bic", "saldo_inicial", "fecha_saldo_inicial", "activa", "notas"] as const;
 
@@ -94,8 +98,8 @@
   </div>
 
   {#snippet pie()}
-    <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar <kbd>Esc</kbd></button>
-    <button type="button" class="boton boton-primario" disabled={guardando} onclick={guardar}>
+    <button type="button" class="boton boton-secundario" onclick={oncerrar} data-tutorial="bancos-cuenta-cancelar">Cancelar <kbd>Esc</kbd></button>
+    <button type="button" class="boton boton-primario" disabled={guardando} onclick={guardar} data-tutorial="bancos-cuenta-guardar">
       {guardando ? "Guardando…" : "Guardar"} <kbd>Ctrl+Intro</kbd>
     </button>
   {/snippet}
