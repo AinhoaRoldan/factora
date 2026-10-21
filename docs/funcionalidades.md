@@ -16,12 +16,12 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 7 | Albaranes | ✅ |
 | 8 | Presupuestos | ✅ |
 | 9 | Ventas en mostrador (tiques) | ✅ |
-| 10 | Gastos (facturas recibidas, epígrafes, deducible) | 🟡 |
+| 10 | Gastos (facturas recibidas, epígrafes, deducible) | ✅ |
 | 11 | Pedidos a proveedores (recepción) | ✅ |
 | 12 | Bienes de inversión (amortización) | ✅ |
 | 13 | Bancos: cuentas, movimientos, saldo, extracto | ✅ |
 | 14 | Series de documentos | ✅ |
-| 15 | Formas de pago y plazos, cobros | 🟡 |
+| 15 | Formas de pago y plazos, cobros | ✅ |
 | 16 | Importar datos (desde FactuCont) | ✅ |
 | 17 | Optimizar ficheros | ✅ |
 | 18 | Copias de seguridad y restauración | ✅ |
@@ -104,7 +104,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 63 | Etiquetas de correspondencia | ✅ |
 | 64 | Etiquetas de artículos | ✅ |
 | 65 | Suprimir (archivar) un ejercicio | ✅ |
-| 66 | Configurar (opciones de funcionamiento, listas, epígrafes) | 🟡 |
+| 66 | Configurar (opciones de funcionamiento, listas, epígrafes) | ✅ |
 | 67 | Códigos de barras (EAN-13, Code39) | ✅ |
 | 68 | Calculadora | ✅ |
 
