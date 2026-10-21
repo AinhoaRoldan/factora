@@ -13,6 +13,8 @@
   import DialogoConfiguracionCorreo from "./DialogoConfiguracionCorreo.svelte";
   import DialogoPlantillasCorreo from "./DialogoPlantillasCorreo.svelte";
   import DialogoRedactar from "./DialogoRedactar.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialCorreo } from "./tutorial";
 
   // Administrador de correo de FactuCont: bandeja de salida (pendientes, enviados y con error),
   // mensajes libres, envío de los pendientes, configuración y plantillas por tipo de documento.
@@ -31,6 +33,8 @@
   let enviando = $state(false);
   let dialogo = $state<"redactar" | "configurar" | "plantillas" | "borrar" | null>(null);
   let tabla = $state<HTMLTableElement>();
+
+  usarTutorial(tutorialCorreo);
 
   const indice = $derived(mensajes.findIndex((m) => m.id === seleccionado));
   const actual = $derived(indice >= 0 ? mensajes[indice] : null);
@@ -137,28 +141,30 @@
   <header class="flex items-center gap-3">
     <h1 class="text-xl font-semibold tracking-tight">Correo</h1>
     <div class="ml-auto flex items-center gap-2">
-      <button type="button" class="boton boton-secundario" onclick={() => (dialogo = "plantillas")}><Icono nombre="formatos" /> Plantillas</button>
-      <button type="button" class="boton boton-secundario" onclick={() => (dialogo = "configurar")}><Icono nombre="configuracion" /> Configuración</button>
-      <button type="button" class="boton boton-secundario" title="Nuevo mensaje (Ins)" onclick={() => (dialogo = "redactar")}><Icono nombre="mas" /> Redactar</button>
-      <button type="button" class="boton boton-primario" disabled={enviando} title="Enviar pendientes (F5)" onclick={enviarPendientes}>
+      <button type="button" class="boton boton-secundario" data-tutorial="correo-plantillas" onclick={() => (dialogo = "plantillas")}><Icono nombre="formatos" /> Plantillas</button>
+      <button type="button" class="boton boton-secundario" data-tutorial="correo-configuracion" onclick={() => (dialogo = "configurar")}><Icono nombre="configuracion" /> Configuración</button>
+      <button type="button" class="boton boton-secundario" title="Nuevo mensaje (Ins)" data-tutorial="correo-redactar" onclick={() => (dialogo = "redactar")}><Icono nombre="mas" /> Redactar</button>
+      <button type="button" class="boton boton-primario" disabled={enviando} title="Enviar pendientes (F5)" data-tutorial="correo-enviar" onclick={enviarPendientes}>
         <Icono nombre="enviar" /> {enviando ? "Enviando…" : "Enviar pendientes"}
       </button>
     </div>
   </header>
 
   <div class="flex items-center gap-3">
-    <Segmentado
-      etiqueta="Bandeja"
-      opciones={[
-        { valor: "", etiqueta: "Todos" },
-        { valor: "pendiente", etiqueta: "Pendientes" },
-        { valor: "enviado", etiqueta: "Enviados" },
-        { valor: "error", etiqueta: "Con error" },
-      ]}
-      bind:valor={filtro}
-      oncambio={() => cargar()}
-    />
-    <p class="ml-auto text-[12px] text-texto-2" role="status" aria-live="polite">
+    <div data-tutorial="correo-bandeja">
+      <Segmentado
+        etiqueta="Bandeja"
+        opciones={[
+          { valor: "", etiqueta: "Todos" },
+          { valor: "pendiente", etiqueta: "Pendientes" },
+          { valor: "enviado", etiqueta: "Enviados" },
+          { valor: "error", etiqueta: "Con error" },
+        ]}
+        bind:valor={filtro}
+        oncambio={() => cargar()}
+      />
+    </div>
+    <p class="ml-auto text-[12px] text-texto-2" role="status" aria-live="polite" data-tutorial="correo-recuento">
       {#if !cargando}{mensajes.length} {mensajes.length === 1 ? "mensaje" : "mensajes"}{porEnviar ? ` · ${porEnviar} por enviar` : ""}{/if}
     </p>
   </div>
@@ -171,7 +177,7 @@
   {/if}
 
   <div class="flex min-h-0 flex-1 gap-4">
-    <div class="flex min-w-0 flex-[3] flex-col overflow-hidden rounded-lg border border-borde bg-superficie">
+    <div class="flex min-w-0 flex-[3] flex-col overflow-hidden rounded-lg border border-borde bg-superficie" data-tutorial="correo-mensajes">
       <div class="min-h-0 flex-1 overflow-auto">
         <table
           bind:this={tabla}
@@ -207,7 +213,7 @@
       </div>
     </div>
 
-    <aside class="flex min-w-0 flex-[2] flex-col overflow-hidden rounded-lg border border-borde bg-superficie" aria-label="Mensaje seleccionado">
+    <aside class="flex min-w-0 flex-[2] flex-col overflow-hidden rounded-lg border border-borde bg-superficie" aria-label="Mensaje seleccionado" data-tutorial="correo-detalle">
       {#if actual}
         <div class="flex flex-col gap-1 border-b border-borde px-4 py-3 text-[13px]">
           <p class="text-[15px] font-semibold">{actual.asunto}</p>
@@ -233,7 +239,7 @@
           </ul>
         {/if}
         <div class="flex justify-end border-t border-borde px-4 py-2">
-          <button type="button" class="boton boton-secundario" title="Borrar (Supr)" onclick={() => (dialogo = "borrar")}><Icono nombre="borrar" /> Borrar</button>
+          <button type="button" class="boton boton-secundario" title="Borrar (Supr)" data-tutorial="correo-borrar" onclick={() => (dialogo = "borrar")}><Icono nombre="borrar" /> Borrar</button>
         </div>
       {:else}
         <div class="flex flex-1 items-center justify-center p-6 text-[13px] text-texto-2">Ningún mensaje seleccionado.</div>

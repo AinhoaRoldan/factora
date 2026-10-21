@@ -11,6 +11,8 @@
   import Icono from "../componentes/Icono.svelte";
   import Segmentado from "../componentes/Segmentado.svelte";
   import Selector from "../componentes/Selector.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialTrazabilidad } from "./tutorial";
 
   // Listados → Caducidad de lotes y Estadística → Trazar un lote de FactuCont, más las
   // existencias de todos los lotes.
@@ -20,6 +22,8 @@
     { valor: "trazar", etiqueta: "Trazar un lote" },
     { valor: "existencias", etiqueta: "Existencias por lote" },
   ];
+
+  usarTutorial(tutorialTrazabilidad);
 
   let pestana = $state<Pestana>("caducidades");
   let error = $state<string | null>(null);
@@ -96,7 +100,7 @@
 </script>
 
 {#snippet tablaLotes(filas: ExistenciaLote[], vacio: string)}
-  <table class="tabla">
+  <table class="tabla" data-tutorial="trazabilidad-lotes">
     <thead>
       <tr>
         <th class="w-28">Código</th><th>Descripción</th><th class="w-28">Lote</th><th class="w-28">Caducidad</th>
@@ -128,14 +132,14 @@
       <h1 class="text-xl font-semibold tracking-tight">Trazabilidad</h1>
       <p class="text-[12px] text-texto-2">Lotes, caducidades y de qué proveedor entró y a qué clientes salió cada lote</p>
     </div>
-    <div class="ml-auto">
+    <div class="ml-auto" data-tutorial="trazabilidad-apartados">
       <Segmentado etiqueta="Apartado" opciones={PESTANAS} bind:valor={pestana} />
     </div>
   </header>
 
   <div class="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
     {#if !activa}
-      <div class="mb-4 flex items-start gap-2 rounded-md border border-borde bg-superficie px-3 py-2 text-[13px] text-texto-2">
+      <div class="mb-4 flex items-start gap-2 rounded-md border border-borde bg-superficie px-3 py-2 text-[13px] text-texto-2" data-tutorial="trazabilidad-inactiva">
         <Icono nombre="alerta" clase="mt-px" />
         <span>La empresa no tiene la trazabilidad habilitada. Actívala en <a class="text-acento underline" href="#variantes">Tallas y colores</a>.</span>
       </div>
@@ -155,19 +159,19 @@
         <Campo id="caducan-familia" etiqueta="Familia" clase="w-56">
           <Selector id="caducan-familia" opciones={opcionesFamilia} bind:valor={familia} oncambio={() => buscarCaducidades()} />
         </Campo>
-        <button type="submit" class="boton boton-secundario mt-6">Actualizar</button>
+        <button type="submit" class="boton boton-secundario mt-6" data-tutorial="trazabilidad-actualizar">Actualizar</button>
       </form>
       {@render tablaLotes(caducan, "Ningún lote con existencias caduca en ese plazo.")}
       <p class="mt-2 text-[12px] text-texto-2">Incluye los lotes ya caducados que aún tienen existencias (en rojo).</p>
     {:else if pestana === "trazar"}
-      <form class="mb-4 flex items-start gap-3" onsubmit={(e) => { e.preventDefault(); trazar(); }}>
+      <form class="mb-4 flex items-start gap-3" data-tutorial="trazabilidad-formulario" onsubmit={(e) => { e.preventDefault(); trazar(); }}>
         <Campo id="trazar-articulo" etiqueta="Artículo" clase="w-80">
           <Selector id="trazar-articulo" opciones={opcionesArticulo} bind:valor={articuloId} oncambio={elegirArticulo} />
         </Campo>
         <Campo id="trazar-lote" etiqueta="Lote" ayuda="Los lotes conocidos del artículo, también los agotados." clase="w-72">
           <Selector id="trazar-lote" opciones={opcionesLote} bind:valor={lote} oncambio={() => trazar()} />
         </Campo>
-        <button type="submit" class="boton boton-primario mt-6" disabled={!lote}>Trazar</button>
+        <button type="submit" class="boton boton-primario mt-6" disabled={!lote} data-tutorial="trazabilidad-trazar">Trazar</button>
       </form>
       {#if traza}
         <div class="mb-3 flex gap-6 text-[13px]">

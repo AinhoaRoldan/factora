@@ -10,6 +10,8 @@
   import CampoFecha from "../componentes/CampoFechaCalendario.svelte";
   import Icono from "../componentes/Icono.svelte";
   import DialogoQr from "../salida/DialogoQr.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialVerifactu } from "./tutorial";
 
   // Registros de facturación Veri*factu guardados en local (sin envío a la AEAT): la cadena de
   // altas y anulaciones con su huella, la verificación de la cadena y el QR de cada factura.
@@ -25,6 +27,8 @@
   let verificando = $state(false);
   let qr = $state<QrVerifactu | null>(null);
   let tabla = $state<HTMLTableElement>();
+
+  usarTutorial(tutorialVerifactu);
 
   const indice = $derived(registros.findIndex((r) => r.id === seleccionado));
   const actual = $derived(indice >= 0 ? registros[indice] : null);
@@ -105,12 +109,12 @@
 <div class="flex min-h-0 flex-1 flex-col gap-3 px-6 pt-5 pb-4">
   <header class="flex items-center gap-3">
     <h1 class="text-xl font-semibold tracking-tight">Veri*factu</h1>
-    <span class="text-[12px] text-texto-2">Registros de facturación locales (sin envío a la AEAT)</span>
+    <span class="text-[12px] text-texto-2" data-tutorial="verifactu-aviso">Registros de facturación locales (sin envío a la AEAT)</span>
     <div class="ml-auto flex items-center gap-2">
-      <button type="button" class="boton boton-secundario" disabled={!actual || actual.tipo !== "alta"} title="Ver el QR (Intro)" onclick={verQr}>
+      <button type="button" class="boton boton-secundario" disabled={!actual || actual.tipo !== "alta"} title="Ver el QR (Intro)" data-tutorial="verifactu-qr" onclick={verQr}>
         <Icono nombre="qr" /> Ver QR
       </button>
-      <button type="button" class="boton boton-primario" disabled={verificando} title="Verificar la cadena (F5)" onclick={verificar}>
+      <button type="button" class="boton boton-primario" disabled={verificando} title="Verificar la cadena (F5)" data-tutorial="verifactu-verificar" onclick={verificar}>
         <Icono nombre="verifactu" /> {verificando ? "Verificando…" : "Verificar cadena"}
       </button>
     </div>
@@ -120,7 +124,7 @@
     <CampoFecha id="verifactu-desde" etiqueta="Desde" clase="w-36" bind:valor={desde} opcional oncambio={() => cargar()} />
     <span class="text-texto-2">–</span>
     <CampoFecha id="verifactu-hasta" etiqueta="Hasta" clase="w-36" bind:valor={hasta} opcional oncambio={() => cargar()} />
-    <p class="ml-auto text-[12px] text-texto-2" role="status" aria-live="polite">
+    <p class="ml-auto text-[12px] text-texto-2" role="status" aria-live="polite" data-tutorial="verifactu-recuento">
       {#if !cargando}{registros.length} {registros.length === 1 ? "registro" : "registros"}{/if}
     </p>
   </div>
@@ -128,6 +132,7 @@
   {#if alterados !== null}
     <div
       role="status"
+      data-tutorial="verifactu-resultado"
       class={[
         "flex items-center gap-2 rounded-md border px-4 py-2 text-[13px]",
         alterados.length === 0 ? "border-estado-cobrada/40 bg-estado-cobrada/10 text-estado-cobrada" : "border-peligro/40 bg-peligro-suave text-peligro",
@@ -149,7 +154,7 @@
   {/if}
 
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie">
-    <div class="min-h-0 flex-1 overflow-auto">
+    <div class="min-h-0 flex-1 overflow-auto" data-tutorial="verifactu-registros">
       <table
         bind:this={tabla}
         role="grid"
@@ -197,7 +202,7 @@
       {/if}
     </div>
     {#if actual}
-      <dl class="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 border-t border-borde bg-fondo/60 px-4 py-2.5 text-[12px]">
+      <dl data-tutorial="verifactu-detalle" class="grid grid-cols-[8rem_1fr] gap-x-3 gap-y-1 border-t border-borde bg-fondo/60 px-4 py-2.5 text-[12px]">
         <dt class="text-texto-2">Huella</dt>
         <dd><input class="detalle-huella" readonly value={actual.huella} aria-label="Huella" /></dd>
         <dt class="text-texto-2">Huella anterior</dt>

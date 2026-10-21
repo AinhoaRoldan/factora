@@ -74,7 +74,7 @@
           <textarea id="plantilla-cuerpo" class="entrada" rows="9" bind:value={plantilla.cuerpo}></textarea>
         </Campo>
       {/if}
-      <p class="text-[12px] leading-5 text-texto-2">
+      <p class="text-[12px] leading-5 text-texto-2" data-tutorial="correo-campos">
         Campos que se sustituyen:
         {#each CAMPOS as c, i (c)}{i > 0 ? " " : ""}<code class="rounded bg-fondo px-1 font-mono text-[11px] text-texto">{`{${c}}`}</code>{/each}
       </p>

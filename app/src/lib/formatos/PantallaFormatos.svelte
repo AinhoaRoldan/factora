@@ -10,6 +10,8 @@
   import Selector from "../componentes/Selector.svelte";
   import { TIPOS } from "../documentos/configuracion";
   import EditorCodigo from "./EditorCodigo.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialFormatos } from "./tutorial";
 
   // Editor de formatos: la plantilla Typst con que se imprime cada tipo de documento. La vista
   // previa genera el PDF (con un documento real o de ejemplo) sin guardar; al guardar, el backend
@@ -28,6 +30,8 @@
   let pendiente = $state<{ accion: "cambiar"; destino: TipoDocumento } | { accion: "restablecer" } | null>(null);
 
   const modificado = $derived(contenido !== guardado);
+
+  usarTutorial(tutorialFormatos);
   const opcionesDocumento = $derived([
     { valor: EJEMPLO, etiqueta: "Documento de ejemplo" },
     ...documentos.map((d) => ({ valor: d.id, etiqueta: `${d.numero_visible || "Borrador"} · ${d.tercero || "sin cliente"}` })),
@@ -123,13 +127,13 @@
     <h1 class="text-xl font-semibold tracking-tight">Editor de formatos</h1>
     {#if modificado}<span class="rounded-full bg-fondo px-2 py-0.5 text-[11px] font-medium text-estado-pendiente ring-1 ring-borde">Sin guardar</span>{/if}
     <div class="ml-auto flex items-center gap-2">
-      <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={() => (pendiente = { accion: "restablecer" })}>
+      <button type="button" class="boton boton-secundario" disabled={ocupado} data-tutorial="formatos-restablecer" onclick={() => (pendiente = { accion: "restablecer" })}>
         <Icono nombre="restaurar" /> Restablecer
       </button>
-      <button type="button" class="boton boton-secundario" disabled={ocupado} title="Vista previa (F5)" onclick={vistaPrevia}>
+      <button type="button" class="boton boton-secundario" disabled={ocupado} title="Vista previa (F5)" data-tutorial="formatos-vista-previa" onclick={vistaPrevia}>
         <Icono nombre="abrir" /> Vista previa <kbd>F5</kbd>
       </button>
-      <button type="button" class="boton boton-primario" disabled={ocupado || !modificado} title="Guardar (Ctrl+G)" onclick={guardar}>
+      <button type="button" class="boton boton-primario" disabled={ocupado || !modificado} title="Guardar (Ctrl+G)" data-tutorial="formatos-guardar" onclick={guardar}>
         <Icono nombre="guardar" /> Guardar <kbd>Ctrl+G</kbd>
       </button>
     </div>
@@ -137,7 +141,7 @@
 
   <div class="flex min-h-0 flex-1 gap-4">
     <nav class="flex w-56 shrink-0 flex-col gap-3" aria-label="Formatos">
-      <ul class="flex flex-col gap-0.5 rounded-lg border border-borde bg-superficie p-1.5">
+      <ul class="flex flex-col gap-0.5 rounded-lg border border-borde bg-superficie p-1.5" data-tutorial="formatos-tipos">
         {#each TIPOS_IMPRIMIBLES as t (t)}
           <li>
             <button
@@ -159,7 +163,7 @@
         <span id="formato-documento-etiqueta" class="text-[12px] font-medium text-texto-2">Datos de la vista previa</span>
         <Selector id="formato-documento" opciones={opcionesDocumento} bind:valor={documento} describedby="formato-documento-etiqueta" />
       </div>
-      <div class="rounded-lg border border-borde bg-superficie p-3 text-[12px] leading-5 text-texto-2">
+      <div class="rounded-lg border border-borde bg-superficie p-3 text-[12px] leading-5 text-texto-2" data-tutorial="formatos-ayuda">
         <p class="font-medium text-texto">Cómo funciona</p>
         <p class="mt-1">
           La plantilla es código <strong class="font-semibold">Typst</strong> y recibe los datos del documento en

@@ -78,7 +78,7 @@
   <Dialogo titulo="Configuración del correo" descripcion="Cómo se envían los mensajes de la bandeja de salida." ancho={620} error={general} {oncerrar}>
     {#if config}
       <div class="grid grid-cols-6 gap-3">
-        <div class="col-span-6 flex items-center gap-3">
+        <div class="col-span-6 flex items-center gap-3" data-tutorial="correo-modo">
           <span class="text-[12px] font-medium text-texto-2">Envío</span>
           <Segmentado
             etiqueta="Modo de envío"

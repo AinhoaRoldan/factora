@@ -19,6 +19,8 @@
   import Segmentado from "../componentes/Segmentado.svelte";
   import Selector from "../componentes/Selector.svelte";
   import HojaEtiquetas from "./HojaEtiquetas.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEtiquetas } from "./tutorial";
 
   // Otros → Etiquetas de correspondencia y de artículos. Se busca, se ajustan las etiquetas de
   // cada elemento y se genera el PDF sobre la hoja de etiquetas elegida.
@@ -55,6 +57,8 @@
     { valor: "optima", etiqueta: "Óptima" },
     { valor: "ean8", etiqueta: "EAN-8" },
   ];
+
+  usarTutorial(tutorialEtiquetas);
 
   let tipo = $state<Tipo>("correspondencia");
   let origen = $state<OrigenEtiquetas>("clientes");
@@ -207,7 +211,7 @@
       <h1 class="text-xl font-semibold tracking-tight">Etiquetas</h1>
       <p class="mt-0.5 text-[13px] text-texto-2">Direcciones de clientes y proveedores, o precio y código de barras de artículos, sobre hojas A4 de etiquetas.</p>
     </div>
-    <div class="ml-auto">
+    <div class="ml-auto" data-tutorial="etiquetas-tipo">
       <Segmentado etiqueta="Tipo de etiqueta" opciones={[{ valor: "correspondencia" as Tipo, etiqueta: "Correspondencia" }, { valor: "articulos" as Tipo, etiqueta: "Artículos" }]} bind:valor={tipo} oncambio={cambiarTipo} />
     </div>
   </header>
@@ -218,7 +222,7 @@
         <section class="u-tarjeta">
           <form class="grid grid-cols-12 items-end gap-3" onsubmit={(e) => { e.preventDefault(); buscar(); }}>
             {#if tipo === "correspondencia"}
-              <div class="col-span-12">
+              <div class="col-span-12" data-tutorial="etiquetas-fichero">
                 <Segmentado etiqueta="Fichero" opciones={[{ valor: "clientes" as OrigenEtiquetas, etiqueta: "Clientes" }, { valor: "proveedores" as OrigenEtiquetas, etiqueta: "Proveedores" }]} bind:valor={origen} oncambio={() => buscar()} />
               </div>
               <Campo id="etq-texto" etiqueta="Código, nombre o NIF" clase="col-span-4">
@@ -259,7 +263,7 @@
               <CampoNumero id="etq-copias" decimales={0} bind:valor={copias} />
             </Campo>
             <div class="col-span-3 col-end-13 flex justify-end">
-              <button type="submit" class="boton boton-primario" disabled={buscando}><Icono nombre="buscar" /> Buscar <kbd>F5</kbd></button>
+              <button type="submit" class="boton boton-primario" disabled={buscando} data-tutorial="etiquetas-buscar"><Icono nombre="buscar" /> Buscar <kbd>F5</kbd></button>
             </div>
           </form>
         </section>
@@ -271,11 +275,11 @@
           </p>
         {/if}
 
-        <section class="u-tarjeta p-0!">
+        <section class="u-tarjeta p-0!" data-tutorial="etiquetas-lista">
           <header class="flex items-center gap-2 px-4 py-2.5">
             <h2 class="u-titulo">{tipo === "correspondencia" ? "Destinatarios" : "Artículos"}</h2>
             <span class="text-[12px] text-texto-2 tabular-nums">{incluidas.length} de {filas.length} · {totalEtiquetas} etiquetas</span>
-            <div class="ml-auto flex gap-1.5">
+            <div class="ml-auto flex gap-1.5" data-tutorial="etiquetas-marcar">
               <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" onclick={() => filas.forEach((f) => (f.incluir = true))}>Todos</button>
               <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" onclick={() => filas.forEach((f) => (f.incluir = false))}>Ninguno</button>
             </div>
@@ -332,9 +336,9 @@
               </Campo>
             {/each}
           </div>
-          <HojaEtiquetas {formato} usadas={totalEtiquetas} />
+          <div data-tutorial="etiquetas-vista"><HojaEtiquetas {formato} usadas={totalEtiquetas} /></div>
         </section>
-        <button type="button" class="boton boton-primario h-10 justify-center" disabled={ocupado || incluidas.length === 0} onclick={generar}>
+        <button type="button" class="boton boton-primario h-10 justify-center" data-tutorial="etiquetas-generar" disabled={ocupado || incluidas.length === 0} onclick={generar}>
           <Icono nombre="etiquetas" /> {ocupado ? "Generando…" : "Generar PDF"} <kbd>Ctrl+P</kbd>
         </button>
       </aside>
