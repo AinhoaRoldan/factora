@@ -6,8 +6,10 @@ use serde_json::json;
 #[tokio::test]
 async fn recibos_y_remesa_sepa() {
     let s = comun::con_empresa().await;
-    let id_acreedor = s.ok("remesas_identificador_acreedor", json!({"nif": "12345671F"})).await;
+    let id_acreedor = s.ok("remesas_identificador_acreedor", json!({"nif": "12345671F", "sufijo": "ZZZ"})).await;
     assert_eq!(id_acreedor["identificador"], "ES98ZZZ12345671F");
+    let con_configuracion = s.ok("remesas_identificador_acreedor", json!({"nif": "12345671F"})).await;
+    assert_eq!(con_configuracion["identificador"], "ES9800012345671F", "sufijo de recibos de la configuración");
 
     let cliente = s
         .ok(
@@ -61,6 +63,7 @@ async fn recibos_y_remesa_sepa() {
     let fichero = std::fs::read_to_string(&xml).unwrap();
     assert!(fichero.contains("urn:iso:std:iso:20022:tech:xsd:pain.008.001.02"));
     assert!(fichero.contains("<EndToEndId>2600001-2</EndToEndId>") && fichero.contains("<Dbtr><Nm>Ferreteria Nunez</Nm></Dbtr>"));
+    assert!(fichero.contains("<Id>ES9800012345671F</Id>"), "el sufijo del acreedor sale de la configuración");
     assert_eq!(s.ok("remesas_recibos_pendientes", json!({})).await["total"], 1, "los remesados quedan cobrados");
 
     let id = remesa["remesa"]["id"].clone();

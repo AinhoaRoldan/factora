@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::impresion::{EmpresaImprimible, Maquetador, TerceroImprimible};
 use crate::reloj::Reloj;
-use crate::{RepositorioClientes, RepositorioDocumentos, RepositorioEmpresa, ServicioDocumentos};
+use crate::{RepositorioClientes, RepositorioConfiguracion, RepositorioDocumentos, RepositorioEmpresa, ServicioDocumentos};
 
 const ENTIDAD: &str = "remesa";
 
@@ -236,6 +236,7 @@ pub struct ServicioRecibos {
     clientes: Arc<dyn RepositorioClientes>,
     empresa: Arc<dyn RepositorioEmpresa>,
     remesas: Arc<dyn RepositorioRemesas>,
+    configuracion: Arc<dyn RepositorioConfiguracion>,
     maquetador: Option<Arc<dyn Maquetador>>,
     reloj: Arc<dyn Reloj>,
 }
@@ -247,9 +248,22 @@ impl ServicioRecibos {
         clientes: Arc<dyn RepositorioClientes>,
         empresa: Arc<dyn RepositorioEmpresa>,
         remesas: Arc<dyn RepositorioRemesas>,
+        configuracion: Arc<dyn RepositorioConfiguracion>,
         reloj: Arc<dyn Reloj>,
     ) -> Self {
-        Self { documentos, repositorio_documentos, clientes, empresa, remesas, maquetador: None, reloj }
+        Self { documentos, repositorio_documentos, clientes, empresa, remesas, configuracion, maquetador: None, reloj }
+    }
+
+    /// Sufijo del identificador de acreedor (Configuración → Sufijo de recibos bancarios).
+    fn sufijo(&self) -> Result<String, ErrorApp> {
+        Ok(self.configuracion.obtener_configuracion()?.unwrap_or_default().sufijo_recibos)
+    }
+
+    /// Identificador de acreedor SEPA de un NIF con el `sufijo` indicado o, si va vacío, con el
+    /// de la configuración de la empresa.
+    pub fn identificador_acreedor(&self, nif: &str, sufijo: &str) -> Result<String, ErrorApp> {
+        let sufijo = if sufijo.trim().is_empty() { self.sufijo()? } else { sufijo.to_string() };
+        Ok(sepa::identificador_acreedor(nif, &sufijo))
     }
 
     pub fn con_maquetador(self, maquetador: Arc<dyn Maquetador>) -> Self {
@@ -339,6 +353,7 @@ impl ServicioRecibos {
     /// Genera el fichero SEPA de los recibos elegidos, guarda la remesa y marca los plazos como cobrados.
     pub fn generar_remesa(&self, solicitud: &SolicitudRemesa) -> Result<ResultadoRemesa, ErrorApp> {
         let empresa = self.empresa()?;
+        let sufijo = self.sufijo()?;
         let mut errores = Vec::new();
         if empresa.iban.is_empty() {
             errores.push(ErrorCampo { campo: "iban", mensaje: "la empresa no tiene IBAN: indícalo en los datos de la empresa".into() });
@@ -347,8 +362,8 @@ impl ServicioRecibos {
             errores.push(ErrorCampo {
                 campo: "identificador_sepa",
                 mensaje: format!(
-                    "la empresa no tiene identificador de acreedor SEPA (con su NIF y sufijo ZZZ sería {})",
-                    sepa::identificador_acreedor(&empresa.nif, "")
+                    "la empresa no tiene identificador de acreedor SEPA (con su NIF y el sufijo {sufijo} sería {})",
+                    sepa::identificador_acreedor(&empresa.nif, &sufijo)
                 ),
             });
         }
@@ -417,7 +432,8 @@ impl ServicioRecibos {
                 nombre: empresa.nombre_facturacion().into(),
                 iban: empresa.iban.clone(),
                 bic: empresa.bic.clone(),
-                identificador: empresa.identificador_sepa.clone(),
+                // El sufijo (código de actividad) sale de la configuración de la empresa.
+                identificador: sepa::con_sufijo(&empresa.identificador_sepa, &sufijo),
             },
             adeudos,
         };
@@ -425,7 +441,7 @@ impl ServicioRecibos {
 
         let mut marcados: Vec<RefPlazo> = Vec::new();
         for r in &incluidos {
-            if let Err(e) = self.documentos.marcar_plazo(r.plazo.documento_id, r.plazo.numero, true) {
+            if let Err(e) = self.documentos.marcar_plazo_conservando(r.plazo.documento_id, r.plazo.numero, true) {
                 self.desmarcar(&marcados);
                 return Err(e);
             }
@@ -445,6 +461,14 @@ impl ServicioRecibos {
                 return Err(e.into());
             }
         };
+        // Con la opción `borrar_plazos_pagados`, los documentos cobrados enteros pierden sus plazos
+        // (y esos recibos ya no se reabren al deshacer la remesa).
+        let mut documentos: Vec<i64> = marcados.iter().map(|p| p.documento_id).collect();
+        documentos.sort_unstable();
+        documentos.dedup();
+        for id in documentos {
+            self.documentos.borrar_plazos_pagados(self.documentos.obtener(id)?)?;
+        }
         Ok(ResultadoRemesa { remesa: guardada.resumen(), xml, omitidos })
     }
 
@@ -452,7 +476,7 @@ impl ServicioRecibos {
     fn desmarcar(&self, plazos: &[RefPlazo]) -> Vec<String> {
         plazos
             .iter()
-            .filter_map(|p| self.documentos.marcar_plazo(p.documento_id, p.numero, false).err().map(|e| format!("{}-{}: {e}", p.documento_id, p.numero)))
+            .filter_map(|p| self.documentos.marcar_plazo_conservando(p.documento_id, p.numero, false).err().map(|e| format!("{}-{}: {e}", p.documento_id, p.numero)))
             .collect()
     }
 
@@ -501,6 +525,7 @@ mod tests {
     use rust_decimal_macros::dec;
 
     use super::*;
+    use factora_core::configuracion::Configuracion;
     use crate::impresion::tests::MaquetadorFalso;
     use crate::pruebas::{app_y_repositorios, fecha};
     use crate::{Aplicacion, RepositorioEmpresa};
@@ -574,7 +599,7 @@ mod tests {
         let plazos = vec![RefPlazo { documento_id: f1, numero: 1 }, RefPlazo { documento_id: f1, numero: 2 }, RefPlazo { documento_id: f2, numero: 1 }];
         let solicitud = SolicitudRemesa { plazos: plazos.clone(), ..Default::default() };
         let error = app.recibos.generar_remesa(&solicitud).unwrap_err();
-        assert!(matches!(&error, ErrorApp::Validacion { errores } if errores[0].campo == "identificador_sepa" && errores[0].mensaje.contains("ES98ZZZ12345671F")));
+        assert!(matches!(&error, ErrorApp::Validacion { errores } if errores[0].campo == "identificador_sepa" && errores[0].mensaje.contains("sufijo 000 sería ES9800012345671F")));
         con_identificador(&app);
         assert!(matches!(app.recibos.generar_remesa(&solicitud), Err(ErrorApp::Validacion { .. })), "Luis no tiene mandato");
         let pasada = SolicitudRemesa { fecha_cobro: Some(fecha(20, 10)), omitir_no_domiciliables: true, ..solicitud.clone() };
@@ -586,6 +611,7 @@ mod tests {
         assert_eq!(r.remesa.identificador, "FACTORA-00001-20261020-1");
         assert!(r.xml.contains("<NbOfTxs>2</NbOfTxs>") && r.xml.contains("<ReqdColltnDt>2026-11-20</ReqdColltnDt>"));
         assert!(r.xml.contains("<MndtId>M-1</MndtId>") && r.xml.contains("<EndToEndId>2600001-2</EndToEndId>"));
+        assert!(r.xml.contains("<Id>ES9800012345671F</Id>") && !r.xml.contains("ZZZ"), "el sufijo sale de la configuración");
         assert_eq!(app.documentos.obtener(f1).unwrap().pendiente, dec!(0), "los plazos remesados quedan cobrados");
         assert!(matches!(app.recibos.generar_remesa(&SolicitudRemesa { plazos: plazos[..1].to_vec(), ..Default::default() }), Err(ErrorApp::NoPermitido { .. })));
 
@@ -596,5 +622,28 @@ mod tests {
         assert_eq!(app.documentos.obtener(f1).unwrap().pendiente, dec!(121.00));
         assert!(matches!(app.recibos.deshacer_remesa(r.remesa.id), Err(ErrorApp::NoPermitido { .. })));
         assert!(matches!(app.recibos.remesa(99), Err(ErrorApp::NoEncontrado { .. })));
+    }
+
+    #[test]
+    fn sufijo_y_borrado_de_plazos_de_la_configuracion() {
+        let (app, f1, _) = preparar();
+        con_identificador(&app);
+        let c = Configuracion { sufijo_recibos: "A01".into(), borrar_plazos_pagados: true, ..Default::default() };
+        app.configuracion.actualizar(c).unwrap();
+        assert_eq!(app.recibos.identificador_acreedor("12345671F", "").unwrap(), "ES98A0112345671F");
+        assert_eq!(app.recibos.identificador_acreedor("12345671F", "zzz").unwrap(), "ES98ZZZ12345671F");
+
+        let solo_uno = SolicitudRemesa { plazos: vec![RefPlazo { documento_id: f1, numero: 1 }], ..Default::default() };
+        let r = app.recibos.generar_remesa(&solo_uno).unwrap();
+        assert!(r.xml.contains("<Id>ES98A0112345671F</Id>"));
+        assert_eq!(app.documentos.obtener(f1).unwrap().datos.plazos.len(), 2, "queda un plazo pendiente: no se borra nada");
+
+        let resto = SolicitudRemesa { plazos: vec![RefPlazo { documento_id: f1, numero: 2 }], ..Default::default() };
+        let r = app.recibos.generar_remesa(&resto).unwrap();
+        let f = app.documentos.obtener(f1).unwrap();
+        assert!(f.datos.plazos.is_empty() && f.pendiente.is_zero(), "cobrado entero: plazos borrados");
+        assert!(app.recibos.pendientes(&FiltroRecibos::default()).unwrap().iter().all(|p| p.recibo.plazo.documento_id != f1));
+        app.recibos.deshacer_remesa(r.remesa.id).unwrap();
+        assert!(app.documentos.obtener(f1).unwrap().pendiente.is_zero(), "sin plazos no hay nada que reabrir");
     }
 }

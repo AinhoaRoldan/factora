@@ -48,7 +48,8 @@ pub struct Xml {
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct Identificador {
     pub nif: String,
-    /// Código de actividad de 3 caracteres; por omisión «ZZZ».
+    /// Código de actividad de 3 caracteres; por omisión, el sufijo de recibos de la configuración
+    /// de la empresa abierta (o «ZZZ» si no hay ninguna abierta).
     #[serde(default)]
     pub sufijo: String,
 }
@@ -127,8 +128,13 @@ impl ServidorFactora {
     }
 
     #[tool(description = "Calcula el identificador de acreedor SEPA (AT-02) a partir del NIF y el sufijo \
-        (p. ej. 12345671F → ES98ZZZ12345671F).")]
+        (p. ej. 12345671F y ZZZ → ES98ZZZ12345671F). Sin sufijo usa el de la configuración de la empresa \
+        abierta, que es también el que llevan las remesas.")]
     fn remesas_identificador_acreedor(&self, Parameters(p): Parameters<Identificador>) -> Resultado<IdentificadorAcreedor> {
-        Ok(Json(IdentificadorAcreedor { identificador: sepa::identificador_acreedor(&p.nif, &p.sufijo) }))
+        let identificador = match self.app() {
+            Ok(app) => app.recibos.identificador_acreedor(&p.nif, &p.sufijo).map_err(error)?,
+            Err(_) => sepa::identificador_acreedor(&p.nif, &p.sufijo),
+        };
+        Ok(Json(IdentificadorAcreedor { identificador }))
     }
 }

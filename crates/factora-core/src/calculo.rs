@@ -9,6 +9,8 @@
 //!    **Diferencia intencionada**: FactuCont calcula la cuota como base × tipo, de modo que un
 //!    precio de 10,00 € con IVA incluido factura 9,99 €. Factora garantiza que el total
 //!    coincide con el precio mostrado. El precio con IVA incluido no incluye el recargo.
+//!    Con [`Condiciones::cuota_sobre_base`] (tiques con la opción «Ajustar el IVA de los tiques»
+//!    desactivada) la cuota vuelve a ser base × tipo, como en FactuCont.
 //! 6. Recargo de equivalencia = base × % recargo del tipo, redondeado, por grupo.
 //! 7. Retención = Σ bases × % retención, redondeada; se resta del total.
 //! 8. Exento de IVA: todas las líneas tributan al 0 %.
@@ -49,6 +51,10 @@ pub struct Condiciones {
     pub retencion: Decimal,
     /// Operación exenta de IVA.
     pub exento: bool,
+    /// Con IVA incluido, cuota = base × tipo redondeada (el total puede diferir un céntimo del
+    /// importe tecleado) en lugar de total − base. No se elige a mano: el caso de uso lo fija en
+    /// los tiques según la configuración (`ajustar_iva_tiques`).
+    pub cuota_sobre_base: bool,
 }
 
 /// Porcentaje de recargo de equivalencia que corresponde a cada tipo de IVA.
@@ -151,7 +157,8 @@ fn grupo(iva: Decimal, suma: Decimal, condiciones: &Condiciones, recargos: &dyn 
 
     let (base, cuota_iva) = if condiciones.iva_incluido {
         let base = redondear(importe * Decimal::ONE_HUNDRED / (Decimal::ONE_HUNDRED + iva));
-        (base, importe - base)
+        let cuota = if condiciones.cuota_sobre_base { redondear(porcentaje(base, iva)) } else { importe - base };
+        (base, cuota)
     } else {
         (importe, redondear(porcentaje(importe, iva)))
     };
@@ -254,6 +261,17 @@ mod tests {
         assert_eq!(bases(&t), vec![dec!(8.26)]);
         assert_eq!(cuotas_iva(&t), vec![dec!(1.74)]);
         assert_eq!(t.total, dec!(10.00));
+    }
+
+    #[test]
+    fn cuota_sobre_base_como_factucont() {
+        // Sin ajustar: 10,00 € con IVA incluido factura 8,26 + 1,73 = 9,99 €.
+        let condiciones = Condiciones { iva_incluido: true, cuota_sobre_base: true, ..Default::default() };
+        let t = calcular(&[linea(dec!(1), dec!(10), dec!(0), dec!(21))], &condiciones, &RecargoVigente);
+        assert_eq!((bases(&t), cuotas_iva(&t), t.total), (vec![dec!(8.26)], vec![dec!(1.73)], dec!(9.99)));
+        let sin_incluir = Condiciones { cuota_sobre_base: true, ..Default::default() };
+        let t = calcular(&[linea(dec!(1), dec!(10), dec!(0), dec!(21))], &sin_incluir, &RecargoVigente);
+        assert_eq!(t.total, dec!(12.10), "sin IVA incluido no cambia nada");
     }
 
     #[test]

@@ -12,8 +12,11 @@ use factora_core::plazos::{self, FormaPago, Plazo, Vencimiento};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
+use factora_core::configuracion::Configuracion;
+
+use crate::configuracion::RepositorioConfiguracion;
 use crate::error::{ErrorApp, ErrorRepositorio};
-use crate::reglas::ReglaDocumentos;
+use crate::reglas::{EfectoDocumentos, ReglaDocumentos};
 use crate::reloj::Reloj;
 use crate::verifactu::{RegistroFiscal, SinRegistro};
 use crate::{RepositorioClientes, RepositorioEmpresa};
@@ -70,6 +73,8 @@ pub struct ServicioDocumentos {
     registro: Arc<dyn RegistroFiscal>,
     maestros: Option<Maestros>,
     reglas: Vec<Arc<dyn ReglaDocumentos>>,
+    efectos: Vec<Arc<dyn EfectoDocumentos>>,
+    configuracion: Option<Arc<dyn RepositorioConfiguracion>>,
 }
 
 /// Ficheros de proveedores y artículos de los que se proponen datos para los documentos.
@@ -87,7 +92,38 @@ impl ServicioDocumentos {
         recargos: Arc<dyn TablaRecargo + Send + Sync>,
         reloj: Arc<dyn Reloj>,
     ) -> Self {
-        Self { documentos, clientes, empresa, recargos, reloj, registro: Arc::new(SinRegistro), maestros: None, reglas: Vec::new() }
+        Self {
+            documentos,
+            clientes,
+            empresa,
+            recargos,
+            reloj,
+            registro: Arc::new(SinRegistro),
+            maestros: None,
+            reglas: Vec::new(),
+            efectos: Vec::new(),
+            configuracion: None,
+        }
+    }
+
+    /// Añade un efecto que se ejecuta después de guardar un documento.
+    pub fn con_efecto(mut self, efecto: Arc<dyn EfectoDocumentos>) -> Self {
+        self.efectos.push(efecto);
+        self
+    }
+
+    /// Configuración de la empresa (IVA de los tiques, borrado de plazos pagados). Sin ella se
+    /// usan los valores por omisión.
+    pub fn con_configuracion(mut self, configuracion: Arc<dyn RepositorioConfiguracion>) -> Self {
+        self.configuracion = Some(configuracion);
+        self
+    }
+
+    fn configuracion(&self) -> Result<Configuracion, ErrorApp> {
+        match &self.configuracion {
+            Some(r) => Ok(r.obtener_configuracion()?.unwrap_or_default()),
+            None => Ok(Configuracion::default()),
+        }
     }
 
     /// Añade una regla que se comprueba antes de guardar o borrar cualquier documento.
@@ -221,10 +257,12 @@ impl ServicioDocumentos {
         }
         let mut doc = self.nuevo_documento(datos, if emitir { Estado::Emitido } else { Estado::Borrador })?;
         self.comprobar_reglas(None, Some(&doc))?;
+        self.borrar_si_pagado(&mut doc)?;
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
         if doc.estado == Estado::Emitido {
             self.registro.registrar(&doc)?;
         }
+        self.aplicar_efectos(&doc)?;
         Ok(doc)
     }
 
@@ -239,7 +277,11 @@ impl ServicioDocumentos {
         if doc.numero.is_some() && (datos.serie.trim().to_uppercase() != doc.datos.serie || datos.ejercicio() != doc.ejercicio) {
             return Err(no_permitido("la serie y el año de un documento numerado no se pueden cambiar"));
         }
-        let anteriores = std::mem::take(&mut doc.datos.plazos);
+        let mut anteriores = std::mem::take(&mut doc.datos.plazos);
+        if anteriores.is_empty() && plazos_borrados(&anterior) {
+            // Se cobró entero y se borraron sus plazos: lo cobrado sigue cobrado.
+            anteriores = vec![Plazo { numero: 1, vencimiento: anterior.datos.fecha, importe: anterior.totales.total, pagado: true }];
+        }
         let mut datos = self.preparar(datos, doc.estado == Estado::Emitido)?;
         doc.totales = calcular(&datos.lineas_calculo(), &datos.condiciones, self.recargos.as_ref());
         if datos.plazos.is_empty() {
@@ -249,7 +291,9 @@ impl ServicioDocumentos {
         cuadrar_plazos(&doc)?;
         doc.pendiente = plazos::pendiente(&doc.datos.plazos);
         self.comprobar_reglas(Some(&anterior), Some(&doc))?;
+        self.borrar_si_pagado(&mut doc)?;
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        self.aplicar_efectos(&doc)?;
         Ok(doc)
     }
 
@@ -352,6 +396,7 @@ impl ServicioDocumentos {
             nuevo.pendiente = Decimal::ZERO;
         }
         self.comprobar_reglas(None, Some(&nuevo))?;
+        self.borrar_si_pagado(&mut nuevo)?;
         nuevo.origenes = origenes.iter().map(|o| o.id).collect();
         for o in &mut origenes {
             o.destino = Some(0);
@@ -360,6 +405,7 @@ impl ServicioDocumentos {
         lote.extend(origenes);
         self.documentos.guardar_documentos(&mut lote)?;
         self.registro.registrar(&lote[0])?;
+        self.aplicar_efectos(&lote[0])?;
         Ok(lote.swap_remove(0))
     }
 
@@ -436,7 +482,16 @@ impl ServicioDocumentos {
     }
 
     /// Marca o desmarca un plazo como cobrado/pagado (permitido aunque la factura esté emitida).
+    /// Con la opción `borrar_plazos_pagados`, al pagar el último se borran todos los plazos.
     pub fn marcar_plazo(&self, id: i64, numero: u32, pagado: bool) -> Result<Documento, ErrorApp> {
+        let doc = self.marcar_plazo_conservando(id, numero, pagado)?;
+        self.borrar_plazos_pagados(doc)
+    }
+
+    /// Como [`Self::marcar_plazo`] pero sin borrar los plazos aunque queden todos pagados: para
+    /// operaciones que quizá tengan que deshacer la marca (cobro con apunte bancario, remesas).
+    /// Al terminar bien deben llamar a [`Self::borrar_plazos_pagados`].
+    pub(crate) fn marcar_plazo_conservando(&self, id: i64, numero: u32, pagado: bool) -> Result<Documento, ErrorApp> {
         let mut doc = self.obtener(id)?;
         if doc.estado == Estado::Anulado {
             return Err(no_permitido("el documento está anulado"));
@@ -453,6 +508,26 @@ impl ServicioDocumentos {
         Ok(doc)
     }
 
+    /// Con la opción `borrar_plazos_pagados`, borra los plazos del documento si están todos
+    /// pagados (se pierde el historial; el pendiente queda a cero).
+    pub(crate) fn borrar_plazos_pagados(&self, mut doc: Documento) -> Result<Documento, ErrorApp> {
+        if self.borrar_si_pagado(&mut doc)? {
+            self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        }
+        Ok(doc)
+    }
+
+    /// Vacía los plazos de `doc` (sin guardar) si la opción está activa y están todos pagados.
+    fn borrar_si_pagado(&self, doc: &mut Documento) -> Result<bool, ErrorApp> {
+        let pagados = !doc.datos.plazos.is_empty() && doc.datos.plazos.iter().all(|p| p.pagado);
+        if !pagados || !self.configuracion()?.borrar_plazos_pagados {
+            return Ok(false);
+        }
+        doc.datos.plazos.clear();
+        doc.pendiente = Decimal::ZERO;
+        Ok(true)
+    }
+
     /// Marca un pedido a proveedor como recibido (da entrada en el almacén).
     pub fn recibir_pedido(&self, id: i64, recibido: bool) -> Result<Documento, ErrorApp> {
         let mut doc = self.obtener(id)?;
@@ -463,6 +538,7 @@ impl ServicioDocumentos {
         doc.datos.recibido = recibido;
         self.comprobar_reglas(None, Some(&doc))?;
         self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
+        self.aplicar_efectos(&doc)?;
         Ok(doc)
     }
 
@@ -514,13 +590,21 @@ impl ServicioDocumentos {
         self.reglas.iter().try_for_each(|r| r.comprobar(anterior, nuevo))
     }
 
+    fn aplicar_efectos(&self, documento: &Documento) -> Result<(), ErrorApp> {
+        self.efectos.iter().try_for_each(|e| e.aplicar(documento))
+    }
+
     fn empresa(&self) -> Result<factora_core::empresa::DatosEmpresa, ErrorApp> {
         self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })
     }
 
-    /// Valida y completa los datos del tercero a partir de su ficha si solo viene el id.
+    /// Valida y completa los datos del tercero a partir de su ficha si solo viene el id. Fija
+    /// cómo se calcula la cuota de los tiques con IVA incluido según la configuración.
     fn preparar(&self, mut datos: DatosDocumento, para_emitir: bool) -> Result<DatosDocumento, ErrorApp> {
         datos.tercero = self.completar_tercero(datos.tipo.lado(), std::mem::take(&mut datos.tercero))?;
+        datos.condiciones.cuota_sobre_base = datos.tipo == TipoDocumento::Tique
+            && datos.condiciones.iva_incluido
+            && !self.configuracion()?.ajustar_iva_tiques;
         Ok(datos.validar(para_emitir)?)
     }
 
@@ -573,6 +657,12 @@ impl ServicioDocumentos {
             })
             .collect()
     }
+}
+
+/// Documento cobrado entero cuyos plazos se borraron (opción `borrar_plazos_pagados`): sin plazos
+/// pero con importe y nada pendiente.
+fn plazos_borrados(doc: &Documento) -> bool {
+    doc.datos.plazos.is_empty() && !doc.totales.total.is_zero() && doc.pendiente.is_zero()
 }
 
 fn forma_pago(datos: &DatosDocumento) -> FormaPago {

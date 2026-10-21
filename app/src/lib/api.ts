@@ -221,6 +221,8 @@ export const configuracion = {
   obtener: () => llamar<Configuracion>("obtener_configuracion"),
   actualizar: (configuracion: Configuracion) => llamar<Configuracion>("actualizar_configuracion", { configuracion }),
   restablecer: () => llamar<Configuracion>("restablecer_configuracion"),
+  /** Albaranes sin facturar próximos al plazo legal (vacío si el aviso está desactivado). */
+  avisoAlbaranes: () => llamar<T.AvisoAlbaranes>("aviso_albaranes"),
 };
 
 export const codigosBarras = {

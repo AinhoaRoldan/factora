@@ -813,6 +813,28 @@ export interface Configuracion {
   conceptos_bancarios: string[];
 }
 
+/** `factora_core::albaranes::AlbaranPorFacturar`. */
+export interface AlbaranPorFacturar {
+  id: number;
+  numero: string;
+  fecha: string;
+  tercero_id: number | null;
+  tercero: string;
+  total: Importe;
+  /** Último día para expedir la factura. */
+  limite: string;
+  /** Días hasta el límite (negativo = ya pasó). */
+  dias: number;
+}
+
+/** `factora_app::AvisoAlbaranes`. */
+export interface AvisoAlbaranes {
+  activo: boolean;
+  dias: number;
+  hoy: string;
+  albaranes: AlbaranPorFacturar[];
+}
+
 // --- Códigos de barras (factora_core::codigo_barras) ---
 
 export type Simbologia = "ean13" | "ean8" | "code39" | "optima";
@@ -914,6 +936,8 @@ export interface Condiciones {
   recargo_equivalencia: boolean;
   retencion: string;
   exento: boolean;
+  /** Con IVA incluido, cuota = base × tipo (tiques sin «Ajustar el IVA»). Lo fija el backend al guardar. */
+  cuota_sobre_base?: boolean;
 }
 
 /** `factora_core::plazos::Plazo`. */

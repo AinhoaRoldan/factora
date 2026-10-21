@@ -43,8 +43,15 @@
   const totalDia = $derived(sumarImportes(tiquesHoy.filter((t) => t.estado !== "anulado").map((t) => t.total)));
   const opcionesIva = $derived(sesion.tiposIva.map((t) => ({ valor: t, etiqueta: formatearPorcentaje(t) })));
 
+  // Configuración → «Ajustar el IVA de los tiques»: sin ajuste, cuota = base × tipo.
+  let ajustarIva = $state(true);
+
   onMount(() => {
     nueva = lineaVacia(sesion.tiposIva[0] ?? "21");
+    api.configuracion
+      .obtener()
+      .then((c) => (ajustarIva = c.ajustar_iva_tiques))
+      .catch(() => {});
     cargarTiques();
     entradaDescripcion.focus();
   });
@@ -61,9 +68,10 @@
   let peticion = 0;
   $effect(() => {
     const instantanea = $state.snapshot(lineas);
+    const condiciones = { descuento_general: "0", iva_incluido: true, recargo_equivalencia: false, retencion: "0", exento: false, cuota_sobre_base: !ajustarIva };
     const numero = ++peticion;
     api.documentos
-      .calcularTotales(instantanea, { descuento_general: "0", iva_incluido: true, recargo_equivalencia: false, retencion: "0", exento: false })
+      .calcularTotales(instantanea, condiciones)
       .then((t) => {
         if (numero === peticion) totales = t;
       })

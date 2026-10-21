@@ -24,6 +24,7 @@ mod impresion;
 mod informes;
 mod agentes;
 mod articulos;
+mod avisos;
 mod catalogos;
 mod edicion;
 mod proveedores;
@@ -65,7 +66,8 @@ pub use impresion::{
     RepositorioImpresion, ServicioImpresion, TerceroImprimible,
 };
 pub use agentes::{RepositorioAgentes, ServicioAgentes};
-pub use articulos::{RepositorioArticulos, ServicioArticulos};
+pub use articulos::{ActualizarPrecioCompra, RepositorioArticulos, ServicioArticulos};
+pub use avisos::{AvisoAlbaranes, ServicioAvisos};
 pub use catalogos::{RepositorioFormasPago, RepositorioListas, ServicioFormasPago, ServicioListas};
 pub use edicion::{ResultadoEdicion, ServicioEdicion};
 pub use fiscal::{Exportacion, FicheroExportado, RepositorioFiscal, ServicioFiscal};
@@ -73,7 +75,7 @@ pub use informes::{
     DescripcionInforme, MenuInforme, ParametroInforme, ServicioInformes, SolicitudInforme, TipoParametro,
 };
 pub use proveedores::{RepositorioProveedores, ServicioProveedores};
-pub use reglas::ReglaDocumentos;
+pub use reglas::{EfectoDocumentos, ReglaDocumentos};
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
 pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
 pub use importacion::{
@@ -173,6 +175,7 @@ pub struct Aplicacion {
     pub etiquetas: ServicioEtiquetas,
     pub variantes: ServicioVariantes,
     pub trazabilidad: ServicioTrazabilidad,
+    pub avisos: ServicioAvisos,
 }
 
 impl Aplicacion {
@@ -186,7 +189,13 @@ impl Aplicacion {
         let verifactu =
             ServicioVerifactu::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone());
         let impresion =
-            ServicioImpresion::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), repositorios.clone());
+            ServicioImpresion::new(
+                repositorios.clone(),
+                repositorios.clone(),
+                repositorios.clone(),
+                repositorios.clone(),
+                repositorios.clone(),
+            );
         let fiscal = ServicioFiscal::new(
             repositorios.clone(),
             repositorios.clone(),
@@ -213,11 +222,13 @@ impl Aplicacion {
             reloj.clone(),
         )
         .con_maestros(repositorios.clone(), repositorios.clone())
+        .con_configuracion(repositorios.clone())
         .con_registro_fiscal(Arc::new(verifactu.clone()))
         .con_regla(ejercicio_cerrado.clone())
         .con_regla(Arc::new(ReglaLimiteTiques::new(repositorios.clone())))
         .con_regla(Arc::new(ReglaVariantes::new(repositorios.clone())))
-        .con_regla(Arc::new(ReglaTrazabilidad::new(trazabilidad.clone())));
+        .con_regla(Arc::new(ReglaTrazabilidad::new(trazabilidad.clone())))
+        .con_efecto(Arc::new(ActualizarPrecioCompra::new(repositorios.clone(), repositorios.clone())));
         let mantenimiento = ServicioMantenimiento::new(repositorios.clone(), repositorios.clone(), reloj.clone());
         let bancos = ServicioBancos::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone());
         Self {
@@ -262,8 +273,10 @@ impl Aplicacion {
                 repositorios.clone(),
                 repositorios.clone(),
                 repositorios.clone(),
-                reloj,
+                repositorios.clone(),
+                reloj.clone(),
             ),
+            avisos: ServicioAvisos::new(repositorios.clone(), repositorios.clone(), reloj),
             etiquetas: ServicioEtiquetas::new(repositorios.clone(), repositorios.clone(), repositorios),
             variantes,
             trazabilidad,

@@ -7,14 +7,14 @@ use factora_core::dinero::{euros, formato_es};
 use factora_core::documento::{Documento, Estado, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 use factora_core::iban;
-use factora_core::impresion::{self, Ejemplar};
+use factora_core::impresion::{self, Ejemplar, OpcionesImpresion};
 use factora_core::informes::Informe;
 use serde::Serialize;
 
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::etiquetas::EtiquetasImprimibles;
 use crate::recibos::RecibosImprimibles;
-use crate::{RepositorioDocumentos, RepositorioEmpresa, RepositorioVerifactu};
+use crate::{RepositorioConfiguracion, RepositorioDocumentos, RepositorioEmpresa, RepositorioVerifactu};
 
 /// Puerto: convierte datos y plantilla en un PDF.
 pub trait Maquetador: Send + Sync {
@@ -137,7 +137,8 @@ pub struct DocumentoImprimible {
     pub notas: String,
     /// "Rectifica la factura … Motivo: …" o "ANULADA: motivo".
     pub aviso: Option<String>,
-    /// Una página por ejemplar: "ORIGINAL", "COPIA", "DUPLICADO".
+    /// Una página por ejemplar: "ORIGINAL" y los textos de copia y duplicado de la configuración
+    /// ("COPIA", "DUPLICADO" por omisión).
     pub ejemplares: Vec<String>,
     /// URL del código QR de Veri*factu (facturas y tiques registrados).
     pub qr: Option<String>,
@@ -160,8 +161,41 @@ fn porcentaje(p: rust_decimal::Decimal) -> String {
     format!("{} %", formato_es(p.normalize()))
 }
 
+/// Une cada línea de comentario con la siguiente (opción `concatenar_comentarios`): el texto del
+/// comentario pasa delante de la descripción de la línea siguiente, que conserva sus importes.
+/// Varios comentarios seguidos forman un solo texto; uno al final del documento queda solo.
+fn concatenar_comentarios(lineas: Vec<LineaImprimible>) -> Vec<LineaImprimible> {
+    let mut resultado = Vec::with_capacity(lineas.len());
+    let mut comentario: Option<LineaImprimible> = None;
+    for mut linea in lineas {
+        if let Some(anterior) = comentario.take() {
+            linea.descripcion = [anterior.descripcion.trim(), linea.descripcion.trim()]
+                .into_iter()
+                .filter(|t| !t.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            if linea.codigo.is_empty() {
+                linea.codigo = anterior.codigo;
+            }
+        }
+        if linea.comentario {
+            comentario = Some(linea);
+        } else {
+            resultado.push(linea);
+        }
+    }
+    resultado.extend(comentario);
+    resultado
+}
+
 /// Prepara los datos de impresión de un documento (función pura, probada aparte).
-pub fn imprimible(doc: &Documento, empresa: &DatosEmpresa, ejemplares: &[Ejemplar], rectificada: Option<&Documento>) -> DocumentoImprimible {
+pub fn imprimible(
+    doc: &Documento,
+    empresa: &DatosEmpresa,
+    ejemplares: &[Ejemplar],
+    rectificada: Option<&Documento>,
+    opciones: &OpcionesImpresion,
+) -> DocumentoImprimible {
     let d = &doc.datos;
     let t = &doc.totales;
     let titulo = match (d.tipo, doc.rectifica.is_some()) {
@@ -190,6 +224,22 @@ pub fn imprimible(doc: &Documento, empresa: &DatosEmpresa, ejemplares: &[Ejempla
         }
         texto
     };
+    let lineas: Vec<LineaImprimible> = d
+        .lineas
+        .iter()
+        .zip(&t.importes_linea)
+        .map(|(l, importe)| LineaImprimible {
+            codigo: l.codigo.clone(),
+            descripcion: l.descripcion.clone(),
+            comentario: l.comentario,
+            cantidad: if l.comentario { String::new() } else { formato_es(l.cantidad.normalize()) },
+            precio: if l.comentario { String::new() } else { precio(l.precio) },
+            descuento: if l.comentario || l.descuento.is_zero() { String::new() } else { porcentaje(l.descuento) },
+            iva: if l.comentario { String::new() } else { porcentaje(l.iva) },
+            importe: if l.comentario { String::new() } else { euros(*importe) },
+        })
+        .collect();
+    let lineas = if opciones.concatenar_comentarios { concatenar_comentarios(lineas) } else { lineas };
     DocumentoImprimible {
         titulo: titulo.into(),
         numero: doc.numero_visible(),
@@ -211,21 +261,7 @@ pub fn imprimible(doc: &Documento, empresa: &DatosEmpresa, ejemplares: &[Ejempla
             direccion: d.tercero.direccion.clone(),
             poblacion: poblacion(&d.tercero.codigo_postal, &d.tercero.poblacion, &d.tercero.provincia),
         },
-        lineas: d
-            .lineas
-            .iter()
-            .zip(&t.importes_linea)
-            .map(|(l, importe)| LineaImprimible {
-                codigo: l.codigo.clone(),
-                descripcion: l.descripcion.clone(),
-                comentario: l.comentario,
-                cantidad: if l.comentario { String::new() } else { formato_es(l.cantidad.normalize()) },
-                precio: if l.comentario { String::new() } else { precio(l.precio) },
-                descuento: if l.comentario || l.descuento.is_zero() { String::new() } else { porcentaje(l.descuento) },
-                iva: if l.comentario { String::new() } else { porcentaje(l.iva) },
-                importe: if l.comentario { String::new() } else { euros(*importe) },
-            })
-            .collect(),
+        lineas,
         hay_descuentos: d.lineas.iter().any(|l| !l.descuento.is_zero()),
         grupos: t
             .grupos
@@ -257,7 +293,7 @@ pub fn imprimible(doc: &Documento, empresa: &DatosEmpresa, ejemplares: &[Ejempla
         },
         notas: d.notas.clone(),
         aviso,
-        ejemplares: ejemplares.iter().map(|e| e.texto().to_string()).collect(),
+        ejemplares: ejemplares.iter().map(|e| e.texto_con(opciones).to_string()).collect(),
         qr: None,
     }
 }
@@ -269,6 +305,7 @@ pub struct ServicioImpresion {
     empresa: Arc<dyn RepositorioEmpresa>,
     repositorio: Arc<dyn RepositorioImpresion>,
     verifactu: Arc<dyn RepositorioVerifactu>,
+    configuracion: Arc<dyn RepositorioConfiguracion>,
     maquetador: Arc<dyn Maquetador>,
 }
 
@@ -278,8 +315,9 @@ impl ServicioImpresion {
         empresa: Arc<dyn RepositorioEmpresa>,
         repositorio: Arc<dyn RepositorioImpresion>,
         verifactu: Arc<dyn RepositorioVerifactu>,
+        configuracion: Arc<dyn RepositorioConfiguracion>,
     ) -> Self {
-        Self { documentos, empresa, repositorio, verifactu, maquetador: Arc::new(SinMaquetador) }
+        Self { documentos, empresa, repositorio, verifactu, configuracion, maquetador: Arc::new(SinMaquetador) }
     }
 
     pub fn con_maquetador(self, maquetador: Arc<dyn Maquetador>) -> Self {
@@ -348,7 +386,8 @@ impl ServicioImpresion {
     fn preparar(&self, doc: &Documento, ejemplares: &[Ejemplar]) -> Result<DocumentoImprimible, ErrorApp> {
         let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
         let rectificada = doc.rectifica.map(|id| self.documento(id)).transpose()?;
-        let mut datos = imprimible(doc, &empresa, ejemplares, rectificada.as_ref());
+        let opciones = OpcionesImpresion::from(&self.configuracion.obtener_configuracion()?.unwrap_or_default());
+        let mut datos = imprimible(doc, &empresa, ejemplares, rectificada.as_ref(), &opciones);
         datos.qr = self.verifactu.registro_alta(doc.id)?.map(|r| factora_core::verifactu::url_qr(&r, true));
         Ok(datos)
     }
@@ -391,7 +430,7 @@ impl DocumentoImprimible {
             motivo: String::new(),
         };
         let empresa = DatosEmpresa { nombre: "Empresa de ejemplo".into(), nif: "12345671F".into(), ..Default::default() };
-        imprimible(&doc, &empresa, &[Ejemplar::Original], None)
+        imprimible(&doc, &empresa, &[Ejemplar::Original], None, &OpcionesImpresion::default())
     }
 }
 
@@ -452,7 +491,8 @@ pub(crate) mod tests {
 
     #[test]
     fn formatea_en_espanol_para_la_plantilla() {
-        let d = imprimible(&factura(), &empresa(), &[Ejemplar::Original, Ejemplar::Copia], None);
+        let sin_concatenar = OpcionesImpresion { concatenar_comentarios: false, ..Default::default() };
+        let d = imprimible(&factura(), &empresa(), &[Ejemplar::Original, Ejemplar::Copia], None, &sin_concatenar);
         assert_eq!((d.titulo.as_str(), d.numero.as_str(), d.fecha.as_str()), ("FACTURA", "2600007", "20/10/2026"));
         assert_eq!(d.empresa.iban, "ES91 2100 0418 4502 0005 1332");
         assert_eq!(d.tercero.poblacion, "21240 Aroche (Huelva)");
@@ -472,13 +512,35 @@ pub(crate) mod tests {
         let mut r = factura();
         r.rectifica = Some(1);
         r.motivo = "Devolución".into();
-        let d = imprimible(&r, &empresa(), &[Ejemplar::Original], Some(&original));
+        let d = imprimible(&r, &empresa(), &[Ejemplar::Original], Some(&original), &OpcionesImpresion::default());
         assert_eq!(d.titulo, "FACTURA RECTIFICATIVA");
         assert_eq!(d.aviso.as_deref(), Some("Rectifica la factura 2600007 de 20/10/2026. Motivo: Devolución"));
         let mut anulada = factura();
         anulada.estado = Estado::Anulado;
         anulada.motivo = "Error".into();
-        assert_eq!(imprimible(&anulada, &empresa(), &[], None).aviso.as_deref(), Some("ANULADA: Error"));
+        assert_eq!(imprimible(&anulada, &empresa(), &[], None, &OpcionesImpresion::default()).aviso.as_deref(), Some("ANULADA: Error"));
+    }
+
+    #[test]
+    fn concatena_cada_comentario_con_la_linea_siguiente() {
+        let mut doc = factura();
+        doc.datos.lineas.insert(1, Linea::comentario("Fase 1:"));
+        doc.datos.lineas.push(Linea::comentario("Gracias por su confianza"));
+        doc.totales = calcular(&doc.datos.lineas_calculo(), &doc.datos.condiciones, &RecargoVigente);
+        let d = imprimible(&doc, &empresa(), &[Ejemplar::Original], None, &OpcionesImpresion::default());
+        let lineas: Vec<_> = d.lineas.iter().map(|l| (l.descripcion.as_str(), l.comentario, l.importe.as_str())).collect();
+        assert_eq!(lineas, [("Obra calle Mayor Fase 1: Tornillo", false, "225,53 €"), ("Gracias por su confianza", true, "")]);
+        let sin = OpcionesImpresion { concatenar_comentarios: false, ..Default::default() };
+        assert_eq!(imprimible(&doc, &empresa(), &[Ejemplar::Original], None, &sin).lineas.len(), 4);
+    }
+
+    #[test]
+    fn textos_de_copia_y_duplicado_de_la_configuracion() {
+        let (app, id) = app_con_factura();
+        let c = factora_core::configuracion::Configuracion { texto_copia: "Copia cliente".into(), texto_duplicado: "Reimpresión".into(), ..Default::default() };
+        app.configuracion.actualizar(c).unwrap();
+        assert_eq!(app.impresion.documento_pdf(id, 2).unwrap(), b"por defecto:ORIGINAL,Copia cliente");
+        assert_eq!(app.impresion.datos(id, 1).unwrap().ejemplares, ["Reimpresión"]);
     }
 
     #[test]

@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
-use factora_core::articulo::{Articulo, DatosArticulo, FiltroArticulos, TARIFAS};
+use factora_core::articulo::{Articulo, DatosArticulo, FiltroArticulos, TARIFAS, coste_de_linea};
+use factora_core::documento::{Documento, Estado, TipoDocumento};
 use factora_core::validacion::ErrorCampo;
 
 use crate::error::{ErrorApp, ErrorRepositorio};
-use crate::{RepositorioEmpresa, RepositorioProveedores};
+use crate::reglas::EfectoDocumentos;
+use crate::{RepositorioConfiguracion, RepositorioEmpresa, RepositorioProveedores};
 
 const ENTIDAD: &str = "artículo";
 
@@ -111,6 +113,61 @@ impl ServicioArticulos {
             }
             _ => Ok(()),
         }
+    }
+}
+
+/// Opción `actualizar_precio_compra`: al guardar un gasto, o un pedido a proveedor recibido, las
+/// líneas con artículo fijan su precio de compra (con el descuento de la línea y sin IVA, salvo
+/// que el artículo guarde sus precios con IVA) y las tarifas con margen lo siguen, como en la
+/// ficha. Si el artículo aparece en varias líneas, manda la última.
+pub struct ActualizarPrecioCompra {
+    configuracion: Arc<dyn RepositorioConfiguracion>,
+    articulos: Arc<dyn RepositorioArticulos>,
+}
+
+impl ActualizarPrecioCompra {
+    pub fn new(configuracion: Arc<dyn RepositorioConfiguracion>, articulos: Arc<dyn RepositorioArticulos>) -> Self {
+        Self { configuracion, articulos }
+    }
+}
+
+impl EfectoDocumentos for ActualizarPrecioCompra {
+    fn aplicar(&self, doc: &Documento) -> Result<(), ErrorApp> {
+        let compra = match doc.datos.tipo {
+            TipoDocumento::Gasto => doc.estado != Estado::Anulado,
+            TipoDocumento::PedidoProveedor => doc.datos.recibido,
+            _ => false,
+        };
+        if !compra || !doc.datos.lineas.iter().any(|l| l.articulo_id.is_some()) {
+            return Ok(());
+        }
+        if !self.configuracion.obtener_configuracion()?.unwrap_or_default().actualizar_precio_compra {
+            return Ok(());
+        }
+        // (artículo tal como estaba, artículo con el precio nuevo)
+        let mut articulos: Vec<(Articulo, Articulo)> = Vec::new();
+        for linea in &doc.datos.lineas {
+            let Some(id) = linea.articulo_id else { continue };
+            let posicion = match articulos.iter().position(|(a, _)| a.id == id) {
+                Some(i) => i,
+                None => match self.articulos.obtener_articulo(id)? {
+                    Some(a) => {
+                        articulos.push((a.clone(), a));
+                        articulos.len() - 1
+                    }
+                    None => continue, // artículo borrado: la línea conserva su texto
+                },
+            };
+            let articulo = &mut articulos[posicion].1;
+            if let Some(coste) = coste_de_linea(linea, doc.datos.condiciones.iva_incluido, articulo.datos.iva_incluido) {
+                articulo.datos.fijar_compra(coste);
+            }
+        }
+        let cambiados: Vec<Articulo> = articulos.into_iter().filter(|(antes, ahora)| antes != ahora).map(|(_, a)| a).collect();
+        if !cambiados.is_empty() {
+            self.articulos.actualizar_articulos(&cambiados)?;
+        }
+        Ok(())
     }
 }
 
