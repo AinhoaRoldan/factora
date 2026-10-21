@@ -32,7 +32,7 @@ use crate::nif as validacion_nif;
 pub const LONGITUD_REGISTRO: usize = 500;
 
 /// Datos de la presentación que no están en la ficha de la empresa (todos opcionales).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct OpcionesPresentacion {
@@ -45,6 +45,10 @@ pub struct OpcionesPresentacion {
     pub numero_justificante: String,
     /// 180: referencia catastral del inmueble arrendado.
     pub referencia_catastral: String,
+    /// 303: opciones del cálculo (las mismas que en pantalla); por defecto, las de siempre.
+    pub iva: Option<super::iva::OpcionesIva>,
+    /// 130: opciones del cálculo; por defecto, las de siempre.
+    pub irpf: Option<super::irpf::OpcionesIrpf>,
 }
 
 /// Fichero listo para presentar.

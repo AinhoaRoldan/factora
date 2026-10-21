@@ -433,8 +433,8 @@ impl ServicioFiscal {
             trimestral(periodo)?;
         }
         let mut fichero = match modelo {
-            ModeloFichero::Modelo303 => fichero_303(&self.modelo_303(periodo, &OpcionesIva::default())?, &empresa),
-            ModeloFichero::Modelo130 => fichero_130(&self.modelo_130(periodo, &OpcionesIrpf::default())?, &empresa),
+            ModeloFichero::Modelo303 => fichero_303(&self.modelo_303(periodo, &opciones.iva.clone().unwrap_or_default())?, &empresa),
+            ModeloFichero::Modelo130 => fichero_130(&self.modelo_130(periodo, &opciones.irpf.clone().unwrap_or_default())?, &empresa),
             ModeloFichero::Modelo111 => fichero_111(&self.modelo_111(periodo)?, &empresa),
             ModeloFichero::Modelo115 => fichero_115(&self.modelo_115(periodo)?, &empresa),
             ModeloFichero::Modelo347 => fichero_347(&self.modelo_347(ejercicio)?, &empresa, opciones),
@@ -755,11 +755,12 @@ mod tests {
         let f303 = app.fiscal.fichero_modelo(ModeloFichero::Modelo303, t(1), &OpcionesPresentacion::default()).unwrap();
         assert_eq!((f303.nombre.as_str(), f303.registros), ("modelo-303-2026-1T.txt", 2));
         assert_eq!(f303.nombre, ModeloFichero::Modelo303.nombre_fichero(t(1)));
-        assert!(f303.contenido.contains("<T30301000>I"), "sale a ingresar");
+        // Posición 12: indicador de página complementaria (en blanco); 13: tipo de declaración.
+        assert!(f303.contenido.contains("<T30301000> I"), "sale a ingresar");
         let f111 = app.fiscal.fichero_modelo(ModeloFichero::Modelo111, t(2), &OpcionesPresentacion::default()).unwrap();
         assert!(f111.contenido.starts_with("<T111020262T0000>"));
         let f130 = app.fiscal.fichero_modelo(ModeloFichero::Modelo130, t(1), &OpcionesPresentacion::default()).unwrap();
-        assert!(f130.contenido.contains("<T13001000>I12345671F"));
+        assert!(f130.contenido.contains("<T13001000> I12345671F"));
         let anual = PeriodoFiscal::anual(2026);
         assert!(app.fiscal.fichero_modelo(ModeloFichero::Modelo115, anual, &OpcionesPresentacion::default()).is_err());
     }
