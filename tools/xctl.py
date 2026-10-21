@@ -1,5 +1,5 @@
 """Control mínimo de un display X (Xvfb) para manejar la demo: teclas, clics y capturas.
-Uso: xctl.py key <keysym>[+<keysym>...] | type <texto> | click <x> <y> [dbl] | shot <png> | wins
+Uso: xctl.py key <keysym>[+<keysym>...] | type <texto> | click <x> <y> [dbl] | scroll <x> <y> <n> | shot <png> | wins
 """
 import os, subprocess, sys, time
 from Xlib import X, XK, display
@@ -32,6 +32,15 @@ def click(x, y, dbl=False):
         time.sleep(0.08)
     time.sleep(0.3)
 
+def scroll(x, y, n):
+    """Rueda del ratón en (x, y): n > 0 baja, n < 0 sube."""
+    xtest.fake_input(d, X.MotionNotify, x=x, y=y); d.sync(); time.sleep(0.1)
+    boton = 5 if n > 0 else 4
+    for _ in range(abs(n)):
+        xtest.fake_input(d, X.ButtonPress, boton); xtest.fake_input(d, X.ButtonRelease, boton); d.sync()
+        time.sleep(0.03)
+    time.sleep(0.3)
+
 def wins():
     def walk(w, depth=0):
         for c in w.query_tree().children:
@@ -47,5 +56,6 @@ cmd = sys.argv[1]
 if cmd == "key": key(sys.argv[2])
 elif cmd == "type": type_text(sys.argv[2])
 elif cmd == "click": click(int(sys.argv[2]), int(sys.argv[3]), len(sys.argv) > 4)
+elif cmd == "scroll": scroll(int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]))
 elif cmd == "shot": subprocess.run(["import", "-display", os.environ.get("DISPLAY", ":99"), "-window", "root", sys.argv[2]], check=True)
 elif cmd == "wins": wins()
