@@ -56,7 +56,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 35 | Libros para el contable (exportación) | ✅ |
 | 36 | Reordenar gastos | ✅ |
 | 37 | Clientes/proveedores que superan cantidad (347) | ✅ |
-| 38 | Resúmenes anuales (390, 180, 190, 347) | 🟡 |
+| 38 | Resúmenes anuales (390, 180, 190, 347) | ✅ |
 
 ## Operaciones
 | # | Función | Estado |
@@ -145,8 +145,15 @@ por lote, caducidad de lotes, trazar un lote), MCP (`tallas_*`, `colores_*`, `va
 pendiente: etiquetas de artículos e impresión de talla, color y lote en los formatos (dependen de los módulos de
 etiquetas e impresión).
 
-Fila 38: cálculo, MCP e interfaz hechos; falta el fichero con el diseño de registro de la AEAT (y el PDF de libros
-y modelos, del módulo de impresión).
+Fila 38: cálculo, MCP e interfaz, y ficheros de presentación con el diseño de registro de la AEAT
+(`fiscal::presentacion` y `fiscal::fichero390`): 347, 180 y 190 con registros de 500 posiciones en ISO-8859-1 y el
+390 en el formato de importación de su formulario web (DR390e2025: páginas 1, 2, 2 bis, 3, 4, 6 y 7). Los datos que
+Factora no tiene (actividad e IAE del 390, datos personales de las nóminas del 190, referencia catastral del 180…) se
+dejan a cero o en blanco y se avisan al guardar. PDF de los libros (emitidas, recibidas, bienes de inversión) y del
+resumen de los modelos 303, 130, 111, 115, 390, 180, 190 y 347 con la plantilla de listados (`fiscal::impresos`).
+MCP `fiscal_fichero_modelo` y `fiscal_imprimir`; botones «Imprimir (PDF)» en cada apartado de Contabilidad y
+«Fichero para la AEAT» en Resúmenes anuales. Sin contrastar con la AEAT: la separación de registros (CR LF) y
+si el formulario del 390 exige las páginas vacías.
 
 Fila 16: importador de carpetas de FactuCont 5 (empresa, configuración, listas, maestros y todos los documentos con
 líneas y plazos) a una empresa nueva, con informe de omitidos y descuadres; MCP `importacion_analizar` /

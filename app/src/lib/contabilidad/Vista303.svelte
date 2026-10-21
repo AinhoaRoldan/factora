@@ -3,6 +3,8 @@
   import type { Liquidacion, Modelo303, OpcionesIva, PeriodoFiscal } from "../tipos";
   import Casilla from "../componentes/Casilla.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import BotonGuardar from "./BotonGuardar.svelte";
+  import { destinoPdf } from "./exportaciones";
   import LineaModelo from "./LineaModelo.svelte";
   import Resultado from "./Resultado.svelte";
   import Tarjeta from "./Tarjeta.svelte";
@@ -77,6 +79,15 @@
       <Casilla id="iva-devolucion" etiqueta="Solicitar devolución si sale a devolver" bind:checked={opciones.solicitar_devolucion} />
     {/if}
     <div class="ml-auto flex items-center gap-2">
+      <BotonGuardar
+        etiqueta="Imprimir (PDF)"
+        icono="imprimir"
+        deshabilitado={!modelo}
+        data-tutorial="contabilidad-303-pdf"
+        titulo="Resumen del 303 con las opciones por defecto"
+        destino={() => destinoPdf("modelo_303", periodo)}
+        {onaviso}
+      />
       {#if guardada}
         <span class="text-[12px] text-texto-2">Guardado el {fecha(guardada.fecha)}</span>
         <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={olvidar} data-tutorial="contabilidad-303-olvidar">Olvidar</button>

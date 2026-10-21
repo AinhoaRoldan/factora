@@ -261,11 +261,51 @@ async fn exportar_libros_a_csv() {
 }
 
 #[tokio::test]
+async fn ficheros_de_presentacion_de_los_modelos_anuales() {
+    let (s, _) = escenario().await;
+    let directorio = tempfile::tempdir().unwrap();
+    let ruta = directorio.path().join("347.txt");
+    let r = s.ok("fiscal_fichero_modelo", json!({"modelo": "modelo_347", "ejercicio": 2026, "ruta": ruta.to_str().unwrap(),
+        "opciones": {"telefono": "600112233", "contacto": "Ana"}})).await;
+    assert_eq!((r["nombre"].as_str(), r["registros"].as_u64()), (Some("modelo-347-2026.txt"), Some(2)));
+    let bytes = std::fs::read(&ruta).unwrap();
+    assert_eq!(bytes.len(), 2 * 502, "dos registros de 500 posiciones con CR LF");
+    let texto = String::from_utf8(bytes).unwrap();
+    // Informática SL: 3650 + 21 % = 4416,50 en adquisiciones (clave A), todo en el 1T.
+    let declarado = texto.lines().nth(1).unwrap();
+    assert_eq!(&declarado[17..26], "B44444444");
+    assert_eq!(&declarado[81..98], "A 000000000441650");
+    assert_eq!(&texto[58..67], "600112233");
+
+    let r190 = s.ok("fiscal_fichero_modelo", json!({"modelo": "modelo_190", "ejercicio": 2026})).await;
+    let gestor = r190["contenido"].as_str().unwrap().lines().nth(1).unwrap().to_string();
+    assert_eq!(&gestor[77..107], "G01 00000000300000000000004500");
+    let r180 = s.ok("fiscal_fichero_modelo", json!({"modelo": "modelo_180", "ejercicio": 2026})).await;
+    assert_eq!(r180["registros"], 2);
+    assert!(r180["avisos"].as_array().unwrap().iter().any(|a| a.as_str().unwrap().contains("inmueble")));
+    let r390 = s.ok("fiscal_fichero_modelo", json!({"modelo": "modelo_390", "ejercicio": 2026})).await;
+    assert!(r390["contenido"].as_str().unwrap().starts_with("<T390020260A0000>"));
+}
+
+#[tokio::test]
+async fn pdf_de_libros_y_modelos() {
+    let (s, _) = escenario().await;
+    let directorio = tempfile::tempdir().unwrap();
+    for (impreso, periodo) in [("libro_emitidas", "1T"), ("libro_bienes", "0A"), ("modelo_303", "1T"), ("modelo_347", "0A"), ("modelo_190", "0A")] {
+        let ruta = directorio.path().join(format!("{impreso}.pdf"));
+        let r = s.ok("fiscal_imprimir", json!({"impreso": impreso, "ejercicio": 2026, "periodo": periodo, "ruta": ruta.to_str().unwrap()})).await;
+        assert!(std::fs::read(&ruta).unwrap().starts_with(b"%PDF"), "{impreso}");
+        assert!(r["bytes"].as_u64().unwrap() > 1000);
+    }
+}
+
+#[tokio::test]
 async fn herramientas_fiscales_publicadas() {
     let s = comun::con_empresa().await;
     let nombres = s.herramientas().await;
     for h in ["fiscal_modelo_303", "fiscal_modelo_130", "fiscal_modelo_111", "fiscal_modelo_115", "fiscal_modelo_347",
-        "fiscal_modelo_390", "fiscal_modelo_180", "fiscal_modelo_190", "fiscal_bienes_crear", "fiscal_exportar_libro"] {
+        "fiscal_modelo_390", "fiscal_modelo_180", "fiscal_modelo_190", "fiscal_bienes_crear", "fiscal_exportar_libro",
+        "fiscal_fichero_modelo", "fiscal_imprimir"] {
         assert!(nombres.iter().any(|n| n == h), "falta {h}");
     }
 }

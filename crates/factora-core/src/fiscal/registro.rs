@@ -58,6 +58,11 @@ pub struct Apunte {
     pub tercero_id: Option<i64>,
     pub tercero: String,
     pub nif: String,
+    /// Código postal y país del tercero (domicilio para los modelos informativos).
+    #[serde(default)]
+    pub codigo_postal: String,
+    #[serde(default)]
+    pub pais: String,
     pub epigrafe: Option<usize>,
     pub deducible: bool,
     /// Factura rectificativa (sus importes restan).
@@ -94,6 +99,8 @@ impl Apunte {
             tercero_id: d.datos.tercero.id,
             tercero: d.datos.tercero.nombre.clone(),
             nif: d.datos.tercero.nif.clone(),
+            codigo_postal: d.datos.tercero.codigo_postal.clone(),
+            pais: d.datos.tercero.pais.clone(),
             epigrafe: d.datos.epigrafe,
             deducible: d.datos.deducible,
             rectificativa: d.rectifica.is_some(),

@@ -1,11 +1,12 @@
 use chrono::NaiveDate;
-use factora_app::{ErrorApp, Exportacion};
+use factora_app::{ErrorApp, Exportacion, Impreso, ModeloAnual};
 use factora_core::fiscal::bienes::{Bien, CuadroAmortizacion, DatosBien, LibroBienes};
 use factora_core::fiscal::irpf::{Modelo130, OpcionesIrpf};
 use factora_core::fiscal::iva::{Modelo303, Modelo390, OpcionesIva};
 use factora_core::fiscal::libros::LibroRegistro;
 use factora_core::fiscal::liquidacion::{Liquidacion, ModeloLiquidacion};
 use factora_core::fiscal::periodo::PeriodoFiscal;
+use factora_core::fiscal::presentacion::{FicheroAeat, OpcionesPresentacion};
 use factora_core::fiscal::registro::Libro;
 use factora_core::fiscal::reordenar::CambioNumero;
 use factora_core::fiscal::retenciones::{Modelo111, Modelo115, ResumenAnualRetenciones};
@@ -110,6 +111,49 @@ pub fn exportar_libro_fiscal(estado: State<'_, Estado>, exportacion: Exportacion
     let fichero = estado.app()?.fiscal.exportar(exportacion, periodo)?;
     std::fs::write(&ruta, &fichero.contenido).map_err(|e| ErrorApp::Almacenamiento { mensaje: format!("no se puede escribir {ruta}: {e}") })?;
     Ok(fichero.filas)
+}
+
+/// Carpeta de documentos del usuario (o su carpeta personal) para proponer dónde guardar.
+fn carpeta_documentos(app: &AppHandle) -> Resultado<std::path::PathBuf> {
+    app.path().document_dir().or_else(|_| app.path().home_dir()).map_err(|e| ErrorApp::Almacenamiento { mensaje: e.to_string() })
+}
+
+fn escribir(ruta: &str, contenido: &[u8]) -> Resultado<()> {
+    std::fs::write(ruta, contenido).map_err(|e| ErrorApp::Almacenamiento { mensaje: format!("no se puede escribir {ruta}: {e}") })
+}
+
+/// Ruta propuesta para el fichero de presentación de un modelo anual.
+#[tauri::command]
+pub fn ruta_fichero_modelo(app: AppHandle, modelo: ModeloAnual, ejercicio: i32) -> Resultado<String> {
+    Ok(carpeta_documentos(&app)?.join(modelo.nombre_fichero(ejercicio)).display().to_string())
+}
+
+/// Escribe el fichero de presentación (ISO-8859-1) en la ruta elegida; devuelve registros y avisos.
+#[tauri::command]
+pub fn exportar_fichero_modelo(
+    estado: State<'_, Estado>,
+    modelo: ModeloAnual,
+    ejercicio: i32,
+    opciones: OpcionesPresentacion,
+    ruta: String,
+) -> Resultado<FicheroAeat> {
+    let fichero = estado.app()?.fiscal.fichero_modelo(modelo, ejercicio, &opciones)?;
+    escribir(&ruta, &fichero.bytes())?;
+    Ok(fichero)
+}
+
+/// Ruta propuesta para el PDF de un libro o modelo.
+#[tauri::command]
+pub fn ruta_impreso_fiscal(app: AppHandle, impreso: Impreso, periodo: PeriodoFiscal) -> Resultado<String> {
+    Ok(carpeta_documentos(&app)?.join(impreso.nombre_fichero(periodo)).display().to_string())
+}
+
+/// Escribe el PDF de un libro o del resumen de un modelo en la ruta elegida.
+#[tauri::command]
+pub fn exportar_impreso_fiscal(estado: State<'_, Estado>, impreso: Impreso, periodo: PeriodoFiscal, ruta: String) -> Resultado<()> {
+    let app = estado.app()?;
+    let pdf = app.impresion.informe_pdf(&app.fiscal.impreso(impreso, periodo)?)?;
+    escribir(&ruta, &pdf)
 }
 
 #[tauri::command]

@@ -4,7 +4,8 @@
   import Casilla from "../componentes/Casilla.svelte";
   import Confirmacion from "../componentes/Confirmacion.svelte";
   import Icono from "../componentes/Icono.svelte";
-  import DialogoExportar from "./DialogoExportar.svelte";
+  import BotonGuardar from "./BotonGuardar.svelte";
+  import { destinoCsv, destinoPdf } from "./exportaciones";
   import EditorBien from "./EditorBien.svelte";
   import { fecha, importe, porcentaje, textoError } from "./formato";
 
@@ -19,7 +20,6 @@
   /** `undefined` = editor cerrado; `null` = alta. */
   let editando = $state<Bien | null | undefined>(undefined);
   let aBorrar = $state<Bien | null>(null);
-  let exportando = $state(false);
 
   const actual = $derived(bienes.find((b) => b.id === seleccionado) ?? null);
 
@@ -82,7 +82,9 @@
   }
 
   function teclado(e: KeyboardEvent) {
-    if (editando !== undefined || aBorrar || exportando) return;
+    if (editando !== undefined || aBorrar) return;
+    // Con el diálogo de guardar abierto, las teclas son suyas.
+    if (e.target instanceof HTMLElement && e.target.closest("[role=dialog]")) return;
     if (e.target instanceof HTMLElement && e.target.closest("input, textarea, [role=combobox], [role=radiogroup]")) return;
     const i = bienes.findIndex((b) => b.id === seleccionado);
     if (e.key === "Insert") editando = null;
@@ -101,9 +103,19 @@
   <div class="flex flex-wrap items-center gap-2">
     <Casilla id="bienes-solo" etiqueta="Solo bienes con amortización en {ejercicio}" bind:checked={soloAmortizaciones} />
     <div class="ml-auto flex gap-2">
-      <button type="button" class="boton boton-secundario" onclick={() => (exportando = true)} data-tutorial="contabilidad-bienes-exportar">
-        <Icono nombre="exportar" /> Exportar libro {ejercicio}
-      </button>
+      <BotonGuardar
+        etiqueta="Imprimir (PDF)"
+        icono="imprimir"
+        data-tutorial="contabilidad-bienes-pdf"
+        destino={() => destinoPdf("libro_bienes", { ejercicio, periodo: "0A" })}
+        {onaviso}
+      />
+      <BotonGuardar
+        etiqueta="Exportar libro {ejercicio}"
+        data-tutorial="contabilidad-bienes-exportar"
+        destino={() => destinoCsv("libro_bienes", { ejercicio, periodo: "0A" }, "Libro de bienes de inversión")}
+        {onaviso}
+      />
       <button type="button" class="boton boton-secundario" disabled={!actual} onclick={() => (editando = actual)} data-tutorial="contabilidad-bienes-editar">
         <Icono nombre="editar" /> Editar
       </button>
@@ -235,18 +247,5 @@
     textoConfirmar="Borrar"
     onconfirmar={borrar}
     oncancelar={() => (aBorrar = null)}
-  />
-{/if}
-
-{#if exportando}
-  <DialogoExportar
-    exportacion="libro_bienes"
-    periodo={{ ejercicio, periodo: "0A" }}
-    titulo="Libro de bienes de inversión"
-    oncerrar={() => (exportando = false)}
-    onexportado={(texto) => {
-      exportando = false;
-      onaviso(texto);
-    }}
   />
 {/if}

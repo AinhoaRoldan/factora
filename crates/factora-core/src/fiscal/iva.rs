@@ -45,6 +45,8 @@ impl Default for OpcionesIva {
 /// IVA soportado de un bien de inversión sin gasto vinculado.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IvaBien {
+    /// Tipo de IVA en %.
+    pub tipo: Decimal,
     pub base: Decimal,
     pub cuota: Decimal,
 }
@@ -81,6 +83,12 @@ pub struct Modelo303 {
     pub deducible_corrientes: BaseCuota,
     /// IVA deducible en operaciones interiores de bienes de inversión. Casillas 30 y 31.
     pub deducible_bienes_inversion: BaseCuota,
+    /// Desglose por tipo de IVA del deducible corriente (lo pide el 390).
+    #[serde(default)]
+    pub deducible_corrientes_tipos: Vec<BaseCuota>,
+    /// Desglose por tipo de IVA del deducible de bienes de inversión.
+    #[serde(default)]
+    pub deducible_bienes_tipos: Vec<BaseCuota>,
     /// Total a deducir. Casilla 45.
     pub total_deducir: Decimal,
     /// Devengado − deducible. Casilla 46 (resultado del régimen general).
@@ -124,19 +132,23 @@ pub fn calcular_303(entrada: &EntradaIva<'_>, opciones: &OpcionesIva) -> Modelo3
 
     let mut corrientes = BaseCuota::cero();
     let mut bienes = BaseCuota::cero();
+    let mut corrientes_tipos = Vec::new();
+    let mut bienes_tipos = Vec::new();
     for a in entrada.recibidas.iter().filter(|a| a.deducible) {
         let de_bien = entrada.gastos_de_bienes.contains(&a.documento_id);
         if de_bien && !opciones.computar_bienes {
             continue;
         }
-        let destino = if de_bien { &mut bienes } else { &mut corrientes };
+        let (destino, tipos) = if de_bien { (&mut bienes, &mut bienes_tipos) } else { (&mut corrientes, &mut corrientes_tipos) };
         for g in a.grupos.iter().filter(|g| !g.iva.is_zero()) {
             destino.sumar(g.base, g.cuota_iva);
+            acumular(tipos, g.iva, g.base, g.cuota_iva);
         }
     }
     if opciones.computar_bienes {
         for b in entrada.bienes.iter().filter(|b| !b.cuota.is_zero()) {
             bienes.sumar(b.base, b.cuota);
+            acumular(&mut bienes_tipos, b.tipo, b.base, b.cuota);
         }
     }
 
@@ -166,6 +178,8 @@ pub fn calcular_303(entrada: &EntradaIva<'_>, opciones: &OpcionesIva) -> Modelo3
         total_devengado,
         deducible_corrientes: corrientes,
         deducible_bienes_inversion: bienes,
+        deducible_corrientes_tipos: corrientes_tipos,
+        deducible_bienes_tipos: bienes_tipos,
         total_deducir,
         diferencia,
         compensar_pendiente: pendiente,
@@ -306,12 +320,16 @@ mod tests {
             doc(2, TipoDocumento::Gasto, fecha(1, 11), "P", &[(100, 21)], Condiciones::default()),
         ]);
         let de_bienes = HashSet::from([1]);
-        let bienes = [IvaBien { base: dec!(500), cuota: dec!(105) }];
+        let bienes = [IvaBien { tipo: dec!(21), base: dec!(500), cuota: dec!(105) }];
         let entrada =
             EntradaIva { periodo: t1(), emitidas: &[], recibidas: &recibidas, gastos_de_bienes: &de_bienes, bienes: &bienes, pendiente_anterior: dec!(0) };
         let m = calcular_303(&entrada, &OpcionesIva::default());
         assert_eq!((m.deducible_corrientes.base, m.deducible_corrientes.cuota), (dec!(100.00), dec!(21.00)));
         assert_eq!((m.deducible_bienes_inversion.base, m.deducible_bienes_inversion.cuota), (dec!(1500.00), dec!(315.00)));
+        // Desglose por tipo para el 390.
+        let tipos: Vec<_> = m.deducible_bienes_tipos.iter().map(|l| (l.tipo, l.base, l.cuota)).collect();
+        assert_eq!(tipos, [(dec!(21), dec!(1500.00), dec!(315.00))]);
+        assert_eq!(m.deducible_corrientes_tipos.len(), 1);
         let sin = calcular_303(&entrada, &OpcionesIva { computar_bienes: false, ..Default::default() });
         assert_eq!(sin.total_deducir, dec!(21.00));
     }

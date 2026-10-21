@@ -2,13 +2,15 @@
   import * as api from "../api";
   import type { Modelo111, Modelo115, PeriodoFiscal } from "../tipos";
   import Icono from "../componentes/Icono.svelte";
+  import BotonGuardar from "./BotonGuardar.svelte";
+  import { destinoPdf } from "./exportaciones";
   import LineaModelo from "./LineaModelo.svelte";
   import Resultado from "./Resultado.svelte";
   import Tarjeta from "./Tarjeta.svelte";
   import TablaPerceptores from "./TablaPerceptores.svelte";
   import { nombrePeriodo, textoError } from "./formato";
 
-  let { periodo }: { periodo: PeriodoFiscal } = $props();
+  let { periodo, onaviso }: { periodo: PeriodoFiscal; onaviso: (texto: string) => void } = $props();
 
   let m111 = $state<Modelo111 | null>(null);
   let m115 = $state<Modelo115 | null>(null);
@@ -38,10 +40,16 @@
       <Icono nombre="alerta" />{error}
     </p>
   {/if}
-  <p class="text-[12px] text-texto-2" data-tutorial="contabilidad-retenciones-nota">
-    Retenciones que la empresa practica en sus gastos. El epígrafe decide el modelo: alquileres → 115; nóminas → 111
-    (trabajo); el resto con retención → 111 (actividades económicas).
-  </p>
+  <div class="flex flex-wrap items-center gap-3">
+    <p class="flex-1 text-[12px] text-texto-2" data-tutorial="contabilidad-retenciones-nota">
+      Retenciones que la empresa practica en sus gastos. El epígrafe decide el modelo: alquileres → 115; nóminas → 111
+      (trabajo); el resto con retención → 111 (actividades económicas).
+    </p>
+    <div class="flex gap-2" data-tutorial="contabilidad-retenciones-pdf">
+      <BotonGuardar etiqueta="PDF del 111" icono="imprimir" deshabilitado={!m111} destino={() => destinoPdf("modelo_111", periodo)} {onaviso} />
+      <BotonGuardar etiqueta="PDF del 115" icono="imprimir" deshabilitado={!m115} destino={() => destinoPdf("modelo_115", periodo)} {onaviso} />
+    </div>
+  </div>
 
   {#if m111 && m115}
     <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">

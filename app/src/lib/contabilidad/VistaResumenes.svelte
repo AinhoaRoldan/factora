@@ -2,6 +2,8 @@
   import * as api from "../api";
   import type { Modelo347, Modelo390, ResumenAnualRetenciones } from "../tipos";
   import Icono from "../componentes/Icono.svelte";
+  import BotonGuardar from "./BotonGuardar.svelte";
+  import { destinoAeat, destinoPdf } from "./exportaciones";
   import LineaModelo from "./LineaModelo.svelte";
   import Resultado from "./Resultado.svelte";
   import Segmentos from "./Segmentos.svelte";
@@ -9,7 +11,7 @@
   import Tarjeta from "./Tarjeta.svelte";
   import { esCero, importe, porcentaje, textoError } from "./formato";
 
-  let { ejercicio }: { ejercicio: number } = $props();
+  let { ejercicio, onaviso }: { ejercicio: number; onaviso: (texto: string) => void } = $props();
 
   type Resumen = "390" | "347" | "190" | "180";
   const RESUMENES: { valor: Resumen; etiqueta: string; titulo: string }[] = [
@@ -54,6 +56,23 @@
   <div class="flex items-center gap-3">
     <Segmentos id="resumen" etiqueta="Resumen anual" opciones={RESUMENES} bind:valor={resumen} />
     <span class="text-[12px] text-texto-2">Ejercicio {ejercicio} completo</span>
+    <div class="ml-auto flex gap-2">
+      <BotonGuardar
+        etiqueta="Imprimir (PDF)"
+        icono="imprimir"
+        data-tutorial="contabilidad-resumen-pdf"
+        destino={() => destinoPdf(`modelo_${resumen}`, { ejercicio, periodo: "0A" })}
+        {onaviso}
+      />
+      <BotonGuardar
+        etiqueta="Fichero para la AEAT"
+        icono="guardar"
+        data-tutorial="contabilidad-resumen-aeat"
+        titulo="Fichero con el diseño de registro de la AEAT para presentar el modelo"
+        destino={() => destinoAeat(`modelo_${resumen}`, ejercicio)}
+        {onaviso}
+      />
+    </div>
   </div>
 
   {#if error}

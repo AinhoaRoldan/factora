@@ -402,6 +402,8 @@ export interface Modelo303 {
   total_devengado: Decimal;
   deducible_corrientes: BaseCuota;
   deducible_bienes_inversion: BaseCuota;
+  deducible_corrientes_tipos: BaseCuota[];
+  deducible_bienes_tipos: BaseCuota[];
   total_deducir: Decimal;
   diferencia: Decimal;
   compensar_pendiente: Decimal;
@@ -454,7 +456,9 @@ export interface BloqueRetenciones {
 export interface Perceptor {
   nif: string;
   nombre: string;
+  codigo_postal: string;
   renta: "trabajo" | "actividades_economicas" | "arrendamiento";
+  tipo_retencion: Decimal;
   clave: string;
   documentos: number;
   base: Decimal;
@@ -490,6 +494,8 @@ export interface ResumenAnualRetenciones {
 export interface OperacionesTercero {
   nif: string;
   nombre: string;
+  codigo_postal: string;
+  pais: string;
   lado: "venta" | "compra";
   clave: string;
   documentos: number;
@@ -531,6 +537,39 @@ export type Exportacion =
   | "libro_bienes"
   | "contable_emitidas"
   | "contable_recibidas";
+
+/** Libros y modelos imprimibles en PDF. */
+export type Impreso =
+  | "libro_emitidas"
+  | "libro_recibidas"
+  | "libro_bienes"
+  | "modelo_303"
+  | "modelo_130"
+  | "modelo_111"
+  | "modelo_115"
+  | "modelo_390"
+  | "modelo_180"
+  | "modelo_190"
+  | "modelo_347";
+
+/** Modelos anuales con fichero de presentación de la AEAT. */
+export type ModeloAnual = "modelo_347" | "modelo_180" | "modelo_190" | "modelo_390";
+
+/** Datos de la presentación que no están en la ficha de la empresa (todos opcionales). */
+export interface OpcionesPresentacion {
+  telefono?: string;
+  contacto?: string;
+  numero_justificante?: string;
+  referencia_catastral?: string;
+}
+
+export interface FicheroAeat {
+  modelo: string;
+  nombre: string;
+  registros: number;
+  contenido: string;
+  avisos: string[];
+}
 
 export interface DatosBien {
   descripcion: string;
