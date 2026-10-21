@@ -5,6 +5,8 @@
   import Campo from "../componentes/Campo.svelte";
   import Dialogo from "../componentes/DialogoAccion.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialAnular } from "./tutorial";
 
   // Anular una factura o tique emitido: conserva el número y deja de computar. Pide el motivo.
 
@@ -14,6 +16,8 @@
     onhecho,
     oncerrar,
   }: { id: number; descripcion: string; onhecho: (doc: Documento) => void; oncerrar: () => void } = $props();
+
+  usarTutorial(tutorialAnular);
 
   let motivo = $state("");
   let error = $state<string | null>(null);
@@ -52,7 +56,7 @@
   </p>
   {#snippet pie()}
     <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar <kbd>Esc</kbd></button>
-    <button type="button" class="boton boton-peligro" disabled={ocupado} onclick={anular}>
+    <button type="button" class="boton boton-peligro" disabled={ocupado} onclick={anular} data-tutorial="anular-confirmar">
       <Icono nombre="anular" /> {ocupado ? "Anulando…" : "Anular"}
     </button>
   {/snippet}

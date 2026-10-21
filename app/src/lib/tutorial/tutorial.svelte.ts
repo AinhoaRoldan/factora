@@ -213,3 +213,53 @@ export async function cerrarCon(boton: string, abierto: string) {
   pulsarSiHay(boton);
   for (let i = 0; i < 20 && document.querySelector(abierto); i++) await esperar(25);
 }
+
+// --- Acciones para preparar pasos (pantallas sin Fichero: documentos, mostrador…) ---
+// Pensadas para `antes` y `alSalir`: no hacen nada si el elemento no está, así que se pueden
+// repetir al volver atrás.
+
+/** Espera hasta `ms` a que se cumpla la condición; devuelve si se ha cumplido. */
+export async function esperarQue(condicion: () => boolean, ms = 1500): Promise<boolean> {
+  const limite = performance.now() + ms;
+  while (!condicion()) {
+    if (performance.now() > limite) return false;
+    await esperar(25);
+  }
+  return true;
+}
+
+/** Pulsa el primer elemento visible y habilitado que cumple el selector; devuelve si lo ha pulsado. */
+export function pulsarYa(selector: string): boolean {
+  const elemento = [...document.querySelectorAll<HTMLElement>(selector)].find(esVisible);
+  if (!elemento || (elemento instanceof HTMLButtonElement && elemento.disabled)) return false;
+  elemento.click();
+  return true;
+}
+
+/**
+ * Elige en una lista desplegable propia (`Selector`, por el id de su botón) la primera opción
+ * cuya etiqueta cumpla `criterio`. Si ninguna lo cumple, la cierra sin cambiar nada.
+ */
+export async function elegirEnSelector(id: string, criterio: (etiqueta: string) => boolean): Promise<boolean> {
+  const boton = document.getElementById(id);
+  if (!boton) return false;
+  if (boton.getAttribute("aria-expanded") !== "true") boton.click();
+  const lista = await esperarElemento(`#${CSS.escape(id)}-opciones`);
+  const opciones = [...(lista?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+  const opcion = opciones.find((o) => criterio(o.textContent?.trim() ?? ""));
+  if (opcion) opcion.click();
+  else if (boton.getAttribute("aria-expanded") === "true") boton.click();
+  return Boolean(opcion);
+}
+
+/** Pone un valor en un campo de texto de golpe, avisando al formulario como si lo tecleara el
+ * usuario (para deshacer lo que escribió el tutorial). */
+export async function fijarCampo(campo: HTMLInputElement | HTMLTextAreaElement | null, valor: string) {
+  if (!campo || campo.value === valor) return;
+  campo.focus();
+  await esperar(40);
+  campo.value = valor;
+  campo.dispatchEvent(new Event("input", { bubbles: true }));
+  campo.dispatchEvent(new Event("change", { bubbles: true }));
+  campo.blur();
+}

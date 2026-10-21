@@ -1,6 +1,8 @@
 <script lang="ts">
   import Campo from "../componentes/Campo.svelte";
   import Dialogo from "../componentes/DialogoAccion.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialSerie } from "./tutorial";
 
   // «Nueva serie…» del selector de series. Como en FactuCont, la serie existe en cuanto se graba
   // un documento en ella; hasta entonces solo vive en esta ventana.
@@ -11,6 +13,8 @@
     oncrear,
     oncerrar,
   }: { existentes: string[]; reservadaR?: boolean; oncrear: (serie: string) => void; oncerrar: () => void } = $props();
+
+  usarTutorial(tutorialSerie);
 
   let codigo = $state("");
   let error = $state<string | null>(null);
@@ -57,6 +61,6 @@
   <p class="mt-3 text-[12px] text-texto-2">La serie aparecerá en la lista cuando grabes el primer documento en ella.</p>
   {#snippet pie()}
     <button type="button" class="boton boton-secundario" onclick={oncerrar}>Cancelar <kbd>Esc</kbd></button>
-    <button type="button" class="boton boton-primario" onclick={crear}>Crear serie</button>
+    <button type="button" class="boton boton-primario" onclick={crear} data-tutorial="serie-crear">Crear serie</button>
   {/snippet}
 </Dialogo>
