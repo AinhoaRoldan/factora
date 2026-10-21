@@ -121,3 +121,63 @@ export async function esperarQueDesaparezca(selector: string, ms = 500) {
   const limite = performance.now() + ms;
   while (document.querySelector(selector) && performance.now() < limite) await esperar(25);
 }
+
+// --- Diálogos modales (Dialogo), grupos de opciones (Segmentado) y campos de prueba ---
+
+/** Selector del diálogo modal abierto (configuración, plantillas, QR…). */
+export const DIALOGO = '[role="dialog"][aria-labelledby="dialogo-titulo"]';
+
+/** Título del diálogo abierto, o `null` si no hay ninguno. */
+export function dialogoAbierto(): string | null {
+  const dialogos = document.querySelectorAll(DIALOGO);
+  return dialogos.length ? (dialogos[dialogos.length - 1].querySelector("#dialogo-titulo")?.textContent?.trim() ?? "") : null;
+}
+
+/** Cierra el diálogo abierto con su botón ✕ (como Cancelar: no guarda) y espera a que salga. */
+export async function cerrarDialogo() {
+  for (let i = 0; i < 40 && dialogoAbierto() !== null; i++) {
+    if (i % 10 === 0) document.querySelector<HTMLButtonElement>(`${DIALOGO} header button[aria-label="Cerrar"]`)?.click();
+    await esperar(25);
+  }
+}
+
+/** Abre el diálogo `titulo` pulsando `boton`, cerrando antes otro diálogo si lo hubiera. */
+export async function abrirDialogo(boton: string, titulo: string) {
+  if (dialogoAbierto() === titulo) return;
+  await cerrarDialogo();
+  document.querySelector<HTMLButtonElement>(boton)?.click();
+  await esperarElemento(DIALOGO);
+}
+
+/** Texto de la opción elegida en el grupo de opciones (Segmentado) que hay dentro de `grupo`. */
+export function opcionElegida(grupo: string): string | null {
+  return document.querySelector(`${grupo} [role="radio"][aria-checked="true"]`)?.textContent?.trim() ?? null;
+}
+
+/** Elige en el grupo de opciones la que tiene ese texto, si no lo está ya. */
+export async function elegirOpcion(grupo: string, etiqueta: string) {
+  const boton = [...document.querySelectorAll<HTMLButtonElement>(`${grupo} [role="radio"]`)].find((b) => b.textContent?.trim() === etiqueta);
+  if (!boton || boton.getAttribute("aria-checked") === "true") return;
+  boton.click();
+  await esperar(60);
+}
+
+/** Recuerda la opción de un grupo al empezar el tutorial para devolverla al salir. */
+export function recordarOpcion(grupo: string) {
+  let inicial: string | null = null;
+  return {
+    guardar: () => void (inicial ??= opcionElegida(grupo)),
+    restaurar: async () => {
+      if (inicial) await elegirOpcion(grupo, inicial);
+      inicial = null;
+    },
+  };
+}
+
+/** Vacía un campo de texto en el que escribió el tutorial (avisando al formulario). */
+export function vaciarCampo(selector: string) {
+  const campo = document.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+  if (!campo || campo.value === "") return;
+  campo.value = "";
+  campo.dispatchEvent(new Event("input", { bubbles: true }));
+}

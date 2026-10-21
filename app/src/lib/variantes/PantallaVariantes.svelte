@@ -12,6 +12,8 @@
   import Segmentado from "../componentes/Segmentado.svelte";
   import Selector from "../componentes/Selector.svelte";
   import MuestraColor from "./MuestraColor.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialVariantes } from "./tutorial";
 
   // Otros → Configurar → Tallas y colores / Trazabilidad de FactuCont: activación, listas de
   // tallas y colores (con sus equivalencias de código de barras) y patrones de códigos compuestos.
@@ -31,6 +33,8 @@
     { valor: "estampado", etiqueta: "Estampado" },
   ];
   const CAMPOS = ["tallas", "colores", "equivalencias", "patrones"];
+
+  usarTutorial(tutorialVariantes);
 
   let pestana = $state<Pestana>("activacion");
   let config = $state<ConfiguracionVariantes | null>(null);
@@ -180,14 +184,14 @@
     </div>
     <div class="ml-auto flex items-center gap-2">
       {#if cambiada}<span class="text-[12px] text-estado-pendiente">Cambios sin guardar</span>{/if}
-      <button type="button" class="boton boton-secundario" disabled={!cambiada} onclick={cargar}>Descartar <kbd>Esc</kbd></button>
-      <button type="button" class="boton boton-primario" disabled={!cambiada || guardando} onclick={guardar}>
+      <button type="button" class="boton boton-secundario" disabled={!cambiada} data-tutorial="variantes-descartar" onclick={cargar}>Descartar <kbd>Esc</kbd></button>
+      <button type="button" class="boton boton-primario" disabled={!cambiada || guardando} data-tutorial="variantes-guardar" onclick={guardar}>
         {guardando ? "Guardando…" : "Guardar"} <kbd>Ctrl+Intro</kbd>
       </button>
     </div>
   </header>
 
-  <div class="px-6 pb-3">
+  <div class="px-6 pb-3" data-tutorial="variantes-apartados">
     <Segmentado etiqueta="Apartado" opciones={PESTANAS} bind:valor={pestana} />
   </div>
 
@@ -225,7 +229,7 @@
           </p>
         </div>
       {:else if pestana === "tallas"}
-        <table class="tabla max-w-xl">
+        <table class="tabla max-w-xl" data-tutorial="variantes-tallas-tabla">
           <thead><tr><th class="w-12">#</th><th>Talla</th><th>Equivalencia en códigos de barras</th><th></th></tr></thead>
           <tbody>
             {#each config.tallas as talla, i (i)}
@@ -238,9 +242,9 @@
             {/each}
           </tbody>
         </table>
-        <button type="button" class="boton boton-secundario mt-3" onclick={anadir}><Icono nombre="mas" tamano={14} /> Añadir talla <kbd>Ins</kbd></button>
+        <button type="button" class="boton boton-secundario mt-3" data-tutorial="variantes-anadir" onclick={anadir}><Icono nombre="mas" tamano={14} /> Añadir talla <kbd>Ins</kbd></button>
       {:else if pestana === "colores"}
-        <table class="tabla max-w-4xl">
+        <table class="tabla max-w-4xl" data-tutorial="variantes-colores-tabla">
           <thead>
             <tr><th class="w-10"></th><th>Color</th><th class="w-28">Principal</th><th class="w-28">Secundario</th><th class="w-48">Patrón</th><th class="w-28">Equivalencia</th><th></th></tr>
           </thead>
@@ -261,13 +265,13 @@
             {/each}
           </tbody>
         </table>
-        <button type="button" class="boton boton-secundario mt-3" onclick={anadir}><Icono nombre="mas" tamano={14} /> Añadir color <kbd>Ins</kbd></button>
+        <button type="button" class="boton boton-secundario mt-3" data-tutorial="variantes-anadir" onclick={anadir}><Icono nombre="mas" tamano={14} /> Añadir color <kbd>Ins</kbd></button>
       {:else if pestana === "existencias"}
         <div class="mb-3 flex items-center gap-4">
           <Casilla id="variantes-bajo-minimos" etiqueta="Solo bajo mínimos" bind:checked={bajoMinimos} oncambio={cargarExistencias} />
           <p class="text-[12px] text-texto-2">Cada combinación se trata como un artículo independiente.</p>
         </div>
-        <table class="tabla max-w-5xl">
+        <table class="tabla max-w-5xl" data-tutorial="variantes-existencias">
           <thead>
             <tr><th class="w-28">Código</th><th>Descripción</th><th class="w-20">Talla</th><th class="w-32">Color</th>
               <th class="w-24 numero">Entradas</th><th class="w-24 numero">Salidas</th><th class="w-24 numero">Existencias</th><th class="w-24 numero">Mínimo</th></tr>
@@ -298,7 +302,7 @@
               son fijas. Con 12 posiciones numéricas se añade el control y es un EAN-13. Al leer, los patrones se prueban en
               orden; el Estándar se usa al imprimir etiquetas.
             </p>
-            <table class="tabla">
+            <table class="tabla" data-tutorial="variantes-patrones">
               <thead><tr><th>Patrón</th><th>Plantilla</th><th></th></tr></thead>
               <tbody>
                 {#each config.patrones as patron, i (i)}
@@ -310,13 +314,13 @@
                 {/each}
               </tbody>
             </table>
-            <button type="button" class="boton boton-secundario mt-3" onclick={anadir}><Icono nombre="mas" tamano={14} /> Añadir patrón <kbd>Ins</kbd></button>
+            <button type="button" class="boton boton-secundario mt-3" data-tutorial="variantes-anadir" onclick={anadir}><Icono nombre="mas" tamano={14} /> Añadir patrón <kbd>Ins</kbd></button>
           </div>
-          <section class="tarjeta col-span-2 self-start">
+          <section class="tarjeta col-span-2 self-start" data-tutorial="variantes-leer">
             <h2 class="titulo">Probar la lectura</h2>
             <form class="flex gap-2" onsubmit={(e) => { e.preventDefault(); probarLectura(); }}>
               <input class="entrada tabular-nums" aria-label="Código leído" placeholder="Código leído con el lector" bind:value={leido} />
-              <button type="submit" class="boton boton-secundario">Leer</button>
+              <button type="submit" class="boton boton-secundario" data-tutorial="variantes-leer-boton">Leer</button>
             </form>
             {#if lectura === null}
               <p class="mt-3 text-[13px] text-peligro">Ningún patrón ni artículo reconoce ese código.</p>

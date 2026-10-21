@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import * as api from "../api";
   import { avisos } from "../avisos.svelte";
   import { elegirDestinoInforme } from "../dialogos";
@@ -14,6 +14,8 @@
   import { TIPOS } from "../documentos/configuracion";
   import BuscadorArticulo from "./BuscadorArticulo.svelte";
   import TablaInforme from "./TablaInforme.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEstadistica, tutorialListados } from "./tutorial";
 
   // Menús Listados y Estadística: la lista de informes y el formulario de cada uno se construyen
   // con el catálogo del backend; el resultado es una tabla genérica que se exporta a PDF o CSV.
@@ -21,6 +23,9 @@
   const ESPERA_MS = 250;
 
   let { menu }: { menu: MenuInforme } = $props();
+
+  // App vuelve a montar la pantalla al cambiar de menú, así que basta con el menú inicial.
+  usarTutorial(untrack(() => menu) === "listados" ? tutorialListados : tutorialEstadistica);
 
   const titulo = $derived(menu === "listados" ? "Listados" : "Estadística");
 
@@ -209,17 +214,17 @@
   <header class="flex items-center gap-3">
     <h1 class="text-xl font-semibold tracking-tight">{titulo}</h1>
     <div class="ml-auto flex items-center gap-2">
-      <button type="button" class="boton boton-secundario" disabled={!actual || faltan.length > 0 || exportando} title="Exportar a CSV (Ctrl+E)" onclick={() => exportar("csv")}>
+      <button type="button" class="boton boton-secundario" disabled={!actual || faltan.length > 0 || exportando} title="Exportar a CSV (Ctrl+E)" data-tutorial="informes-csv" onclick={() => exportar("csv")}>
         <Icono nombre="exportar" /> CSV
       </button>
-      <button type="button" class="boton boton-primario" disabled={!actual || faltan.length > 0 || exportando} title="Exportar a PDF y abrirlo (Ctrl+P)" onclick={() => exportar("pdf")}>
+      <button type="button" class="boton boton-primario" disabled={!actual || faltan.length > 0 || exportando} title="Exportar a PDF y abrirlo (Ctrl+P)" data-tutorial="informes-pdf" onclick={() => exportar("pdf")}>
         <Icono nombre="imprimir" /> PDF
       </button>
     </div>
   </header>
 
   <div class="flex min-h-0 flex-1 gap-4">
-    <nav class="flex w-60 shrink-0 flex-col rounded-lg border border-borde bg-superficie" aria-label="Informes de {titulo}">
+    <nav class="flex w-60 shrink-0 flex-col rounded-lg border border-borde bg-superficie" aria-label="Informes de {titulo}" data-tutorial="informes-lista">
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <ul
         bind:this={lista}
@@ -234,6 +239,8 @@
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <li
             id="informe-{d.informe}"
+            data-tutorial="informes-informe"
+            data-informe={d.informe}
             role="option"
             aria-selected={d.informe === elegido}
             class={["rounded-md px-2.5 py-2 text-[13px]", d.informe === elegido ? "bg-acento-suave font-medium text-texto" : "text-texto-2 hover:bg-fondo hover:text-texto"]}
@@ -247,10 +254,10 @@
 
     <section class="flex min-w-0 flex-1 flex-col gap-3" aria-label={actual?.nombre ?? "Informe"}>
       {#if actual}
-        <div class="flex flex-wrap items-end gap-3 rounded-lg border border-borde bg-superficie p-3">
+        <div class="flex flex-wrap items-end gap-3 rounded-lg border border-borde bg-superficie p-3" data-tutorial="informes-parametros">
           {#each actual.parametros as p (p.nombre)}
             {@const id = `informe-param-${p.nombre}`}
-            <div class={["flex flex-col items-start gap-1", p.tipo === "cliente" || p.tipo === "articulo" ? "w-56" : p.tipo === "fecha" ? "w-36" : p.tipo === "booleano" ? "" : p.tipo === "texto" ? "w-28" : "w-44"]}>
+            <div class={["flex flex-col items-start gap-1", p.tipo === "cliente" || p.tipo === "articulo" ? "w-56" : p.tipo === "fecha" ? "w-36" : p.tipo === "booleano" ? "" : p.tipo === "texto" ? "w-28" : "w-44"]} data-tutorial="informes-parametro" data-parametro={p.nombre}>
               <span id="{id}-etiqueta" class="text-[12px] font-medium text-texto-2">{p.etiqueta}{p.obligatorio ? " *" : ""}</span>
               <div class="w-full">
               {#if p.tipo === "fecha"}
@@ -313,7 +320,7 @@
               </div>
             </div>
           {/each}
-          <p class="ml-auto self-center text-[12px] text-texto-2" role="status" aria-live="polite">
+          <p class="ml-auto self-center text-[12px] text-texto-2" role="status" aria-live="polite" data-tutorial="informes-estado">
             {#if faltan.length > 0}
               Indica {faltan.map((p) => p.etiqueta.toLowerCase()).join(", ")} para ver el informe.
             {:else if generando}
@@ -325,7 +332,7 @@
         </div>
       {/if}
 
-      <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie">
+      <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie" data-tutorial="informes-resultado">
         {#if error}
           <div role="alert" class="flex items-center gap-2 border-b border-borde bg-peligro-suave px-4 py-2 text-[13px] text-peligro">
             <Icono nombre="alerta" />
