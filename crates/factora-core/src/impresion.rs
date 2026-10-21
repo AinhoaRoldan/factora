@@ -3,6 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::configuracion::Configuracion;
+use crate::variantes::ConfiguracionVariantes;
 
 /// Ejemplar impreso. Solo existe un original del documento (RD 1496/2003): el resto son copias y,
 /// si el original ya se imprimió antes, duplicados.
@@ -44,6 +45,23 @@ pub struct OpcionesImpresion {
     pub texto_duplicado: String,
     /// Una línea de comentario se une con la siguiente.
     pub concatenar_comentarios: bool,
+    /// La empresa usa tallas, colores o trazabilidad: las líneas llevan esos datos a la plantilla.
+    pub variantes: VariantesImpresion,
+}
+
+/// Datos de las líneas que solo se imprimen si la empresa los usa.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct VariantesImpresion {
+    pub tallas: bool,
+    pub colores: bool,
+    /// Lote y caducidad.
+    pub lotes: bool,
+}
+
+impl From<&ConfiguracionVariantes> for VariantesImpresion {
+    fn from(c: &ConfiguracionVariantes) -> Self {
+        Self { tallas: c.usar_tallas, colores: c.usar_colores, lotes: c.usar_trazabilidad }
+    }
 }
 
 impl From<&Configuracion> for OpcionesImpresion {
@@ -53,6 +71,7 @@ impl From<&Configuracion> for OpcionesImpresion {
             texto_copia: texto(&c.texto_copia, Ejemplar::Copia),
             texto_duplicado: texto(&c.texto_duplicado, Ejemplar::Duplicado),
             concatenar_comentarios: c.concatenar_comentarios,
+            variantes: VariantesImpresion::default(),
         }
     }
 }
@@ -90,6 +109,13 @@ mod tests {
         assert_eq!(Ejemplar::Copia.texto_con(&opciones), "Copia para el cliente");
         assert_eq!(Ejemplar::Duplicado.texto_con(&opciones), "DUPLICADO", "vacío = el de siempre");
         assert_eq!(Ejemplar::Original.texto_con(&opciones), "ORIGINAL");
+    }
+
+    #[test]
+    fn variantes_segun_la_empresa() {
+        let c = ConfiguracionVariantes { usar_tallas: true, usar_trazabilidad: true, ..Default::default() };
+        assert_eq!(VariantesImpresion::from(&c), VariantesImpresion { tallas: true, colores: false, lotes: true });
+        assert_eq!(OpcionesImpresion::default().variantes, VariantesImpresion::default(), "por omisión no se imprimen");
     }
 
     #[test]

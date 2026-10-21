@@ -59,6 +59,11 @@ pub fn listar_lotes(estado: State<'_, Estado>, articulo_id: Option<i64>) -> Resu
 }
 
 #[tauri::command]
+pub fn lotes_disponibles(estado: State<'_, Estado>, articulo_id: i64, documento_id: Option<i64>) -> Resultado<Vec<ExistenciaLote>> {
+    estado.app()?.trazabilidad.disponibles(articulo_id, documento_id)
+}
+
+#[tauri::command]
 pub fn guardar_lote(estado: State<'_, Estado>, lote: LoteDefinido) -> Resultado<LoteDefinido> {
     estado.app()?.trazabilidad.guardar_lote(lote)
 }

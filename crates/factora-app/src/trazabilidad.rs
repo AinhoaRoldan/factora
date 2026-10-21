@@ -8,7 +8,7 @@ use factora_core::articulo::{Articulo, misma_familia};
 use factora_core::documento::{Documento, FiltroDocumentos, Lado, TipoDocumento};
 use factora_core::informes::Informe;
 use factora_core::trazabilidad::{
-    self, ExistenciaLote, LOTE_PENDIENTE, LoteDefinido, TrazaLote, caducan_antes, comprobar_lote, existencias_lotes,
+    self, ExistenciaLote, LOTE_PENDIENTE, LoteDefinido, TrazaLote, caducan_antes, comprobar_lote, disponibles_fefo, existencias_lotes,
     siguiente_lote,
 };
 use factora_core::validacion::ErrorCampo;
@@ -83,18 +83,34 @@ impl ServicioTrazabilidad {
     }
 
     fn todos_los_lotes(&self, articulo_id: Option<i64>) -> Result<Vec<ExistenciaLote>, ErrorApp> {
+        self.lotes_sin(articulo_id, None)
+    }
+
+    /// Lotes y existencias sin contar los movimientos del documento `excluido`.
+    fn lotes_sin(&self, articulo_id: Option<i64>, excluido: Option<i64>) -> Result<Vec<ExistenciaLote>, ErrorApp> {
         let articulos = match articulo_id {
             Some(id) => vec![self.articulo(id)?],
             None => self.articulos.listar_articulos("")?,
         };
         let definidos = self.lotes.lotes_definidos(articulo_id)?;
-        let documentos = self.documentos.documentos(&FiltroDocumentos::default())?;
+        let mut documentos = self.documentos.documentos(&FiltroDocumentos::default())?;
+        documentos.retain(|d| Some(d.id) != excluido);
         Ok(existencias_lotes(&articulos, &definidos, &documentos, self.reloj.hoy()))
     }
 
     /// Lotes conocidos (dados de alta o con movimientos) y sus existencias; de un artículo o de todos.
     pub fn lotes(&self, articulo_id: Option<i64>) -> Result<Vec<ExistenciaLote>, ErrorApp> {
         self.todos_los_lotes(articulo_id)
+    }
+
+    /// Lotes con existencias de un artículo para elegir en una venta, por orden FEFO (los
+    /// caducados, al final). Al editar un documento se pasa su id para no descontar sus propias
+    /// líneas. Vacío si el artículo no lleva trazabilidad.
+    pub fn disponibles(&self, articulo_id: i64, documento_id: Option<i64>) -> Result<Vec<ExistenciaLote>, ErrorApp> {
+        if !self.tiene_trazabilidad(articulo_id)? {
+            return Ok(Vec::new());
+        }
+        Ok(disponibles_fefo(self.lotes_sin(Some(articulo_id), documento_id)?))
     }
 
     /// Da de alta o modifica un lote a mano. Sus existencias iniciales se suman a las del artículo.
@@ -314,6 +330,21 @@ mod tests {
         assert_eq!(informe.totales.unwrap()[5..], ["100", "40"]);
         assert!(app.trazabilidad.informe_caducidades(None, None).unwrap().subtitulo.contains("19/11/2026"));
         assert_eq!(app.trazabilidad.informe_existencias(Some("YOG")).unwrap().filas.len(), 2);
+    }
+
+    #[test]
+    fn lotes_disponibles_para_vender() {
+        let (app, a) = preparar();
+        app.documentos.crear(documento(TipoDocumento::Gasto, fecha(1, 10), "Granja", vec![linea(&a, "AA-0000", Some(fecha(5, 12)), dec!(10))]), true).unwrap();
+        app.documentos.crear(documento(TipoDocumento::Gasto, fecha(2, 10), "Granja", vec![linea(&a, "AA-0001", Some(fecha(5, 11)), dec!(10))]), true).unwrap();
+        app.documentos.crear(documento(TipoDocumento::Gasto, fecha(2, 10), "Granja", vec![linea(&a, "AA-0002", Some(fecha(5, 11)), dec!(4))]), true).unwrap();
+        let venta = app.documentos.crear(documento(TipoDocumento::Albaran, fecha(3, 10), "Bar", vec![linea(&a, "AA-0002", None, dec!(4))]), true).unwrap();
+        let lotes = |doc| app.trazabilidad.disponibles(a.id, doc).unwrap().into_iter().map(|l| (l.lote, l.existencias)).collect::<Vec<_>>();
+        assert_eq!(lotes(None), [("AA-0001".to_string(), dec!(10)), ("AA-0000".to_string(), dec!(10))], "FEFO y sin el agotado");
+        assert_eq!(lotes(Some(venta.id))[..2], [("AA-0001".to_string(), dec!(10)), ("AA-0002".to_string(), dec!(4))], "sin contar el propio documento");
+        app.trazabilidad.fijar_trazabilidad(a.id, false).unwrap();
+        assert!(lotes(None).is_empty());
+        assert!(app.trazabilidad.disponibles(999, None).is_err());
     }
 
     #[test]

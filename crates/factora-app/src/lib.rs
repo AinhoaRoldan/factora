@@ -195,6 +195,7 @@ impl Aplicacion {
                 repositorios.clone(),
                 repositorios.clone(),
                 repositorios.clone(),
+                repositorios.clone(),
             );
         let fiscal = ServicioFiscal::new(
             repositorios.clone(),
@@ -277,7 +278,7 @@ impl Aplicacion {
                 reloj.clone(),
             ),
             avisos: ServicioAvisos::new(repositorios.clone(), repositorios.clone(), reloj),
-            etiquetas: ServicioEtiquetas::new(repositorios.clone(), repositorios.clone(), repositorios),
+            etiquetas: ServicioEtiquetas::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), repositorios),
             variantes,
             trazabilidad,
         }

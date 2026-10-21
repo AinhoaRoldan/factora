@@ -7,14 +7,14 @@ use factora_core::dinero::{euros, formato_es};
 use factora_core::documento::{Documento, Estado, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 use factora_core::iban;
-use factora_core::impresion::{self, Ejemplar, OpcionesImpresion};
+use factora_core::impresion::{self, Ejemplar, OpcionesImpresion, VariantesImpresion};
 use factora_core::informes::Informe;
 use serde::Serialize;
 
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::etiquetas::EtiquetasImprimibles;
 use crate::recibos::RecibosImprimibles;
-use crate::{RepositorioConfiguracion, RepositorioDocumentos, RepositorioEmpresa, RepositorioVerifactu};
+use crate::{RepositorioConfiguracion, RepositorioDocumentos, RepositorioEmpresa, RepositorioVariantes, RepositorioVerifactu};
 
 /// Puerto: convierte datos y plantilla en un PDF.
 pub trait Maquetador: Send + Sync {
@@ -91,6 +91,12 @@ pub struct LineaImprimible {
     pub descuento: String,
     pub iva: String,
     pub importe: String,
+    /// Talla, color, lote y caducidad ("dd/mm/aaaa"): vacíos si la empresa no los usa o la línea
+    /// no los lleva.
+    pub talla: String,
+    pub color: String,
+    pub lote: String,
+    pub caducidad: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -124,6 +130,11 @@ pub struct DocumentoImprimible {
     pub tercero: TerceroImprimible,
     pub lineas: Vec<LineaImprimible>,
     pub hay_descuentos: bool,
+    /// Alguna línea lleva talla, color o lote (solo si la empresa usa tallas, colores o
+    /// trazabilidad): la plantilla añade sus columnas.
+    pub hay_tallas: bool,
+    pub hay_colores: bool,
+    pub hay_lotes: bool,
     pub grupos: Vec<GrupoImprimible>,
     pub hay_recargo: bool,
     pub descuento_general: Option<String>,
@@ -237,8 +248,17 @@ pub fn imprimible(
             descuento: if l.comentario || l.descuento.is_zero() { String::new() } else { porcentaje(l.descuento) },
             iva: if l.comentario { String::new() } else { porcentaje(l.iva) },
             importe: if l.comentario { String::new() } else { euros(*importe) },
+            talla: if opciones.variantes.tallas && !l.comentario { l.talla.clone() } else { String::new() },
+            color: if opciones.variantes.colores && !l.comentario { l.color.clone() } else { String::new() },
+            lote: if opciones.variantes.lotes && !l.comentario { l.lote.clone() } else { String::new() },
+            caducidad: match l.caducidad {
+                Some(c) if opciones.variantes.lotes && !l.comentario => fecha(c),
+                _ => String::new(),
+            },
         })
         .collect();
+    let hay = |campo: fn(&LineaImprimible) -> &String| lineas.iter().any(|l| !campo(l).is_empty());
+    let (hay_tallas, hay_colores, hay_lotes) = (hay(|l| &l.talla), hay(|l| &l.color), hay(|l| &l.lote) || hay(|l| &l.caducidad));
     let lineas = if opciones.concatenar_comentarios { concatenar_comentarios(lineas) } else { lineas };
     DocumentoImprimible {
         titulo: titulo.into(),
@@ -263,6 +283,9 @@ pub fn imprimible(
         },
         lineas,
         hay_descuentos: d.lineas.iter().any(|l| !l.descuento.is_zero()),
+        hay_tallas,
+        hay_colores,
+        hay_lotes,
         grupos: t
             .grupos
             .iter()
@@ -306,6 +329,7 @@ pub struct ServicioImpresion {
     repositorio: Arc<dyn RepositorioImpresion>,
     verifactu: Arc<dyn RepositorioVerifactu>,
     configuracion: Arc<dyn RepositorioConfiguracion>,
+    variantes: Arc<dyn RepositorioVariantes>,
     maquetador: Arc<dyn Maquetador>,
 }
 
@@ -316,8 +340,9 @@ impl ServicioImpresion {
         repositorio: Arc<dyn RepositorioImpresion>,
         verifactu: Arc<dyn RepositorioVerifactu>,
         configuracion: Arc<dyn RepositorioConfiguracion>,
+        variantes: Arc<dyn RepositorioVariantes>,
     ) -> Self {
-        Self { documentos, empresa, repositorio, verifactu, configuracion, maquetador: Arc::new(SinMaquetador) }
+        Self { documentos, empresa, repositorio, verifactu, configuracion, variantes, maquetador: Arc::new(SinMaquetador) }
     }
 
     pub fn con_maquetador(self, maquetador: Arc<dyn Maquetador>) -> Self {
@@ -348,9 +373,10 @@ impl ServicioImpresion {
         Ok(self.repositorio.plantilla(tipo)?.unwrap_or_else(|| self.maquetador.plantilla_por_defecto(tipo).to_string()))
     }
 
-    /// Guarda una plantilla personalizada tras comprobar que genera un PDF con un documento de ejemplo.
+    /// Guarda una plantilla personalizada tras comprobar que genera un PDF con un documento de
+    /// ejemplo (con talla, color y lote, para probar también esas columnas).
     pub fn guardar_plantilla(&self, tipo: TipoDocumento, contenido: &str) -> Result<(), ErrorApp> {
-        let ejemplo = DocumentoImprimible::ejemplo(tipo);
+        let ejemplo = DocumentoImprimible::ejemplo_con(tipo, VariantesImpresion { tallas: true, colores: true, lotes: true });
         self.maquetador.documento(contenido, &ejemplo).map_err(|e| ErrorApp::Validacion {
             errores: vec![factora_core::validacion::ErrorCampo { campo: "plantilla", mensaje: e }],
         })?;
@@ -362,7 +388,7 @@ impl ServicioImpresion {
     pub fn vista_previa(&self, tipo: TipoDocumento, contenido: &str, id: Option<i64>) -> Result<Vec<u8>, ErrorApp> {
         let datos = match id {
             Some(id) => self.preparar(&self.documento(id)?, &[Ejemplar::Original])?,
-            None => DocumentoImprimible::ejemplo(tipo),
+            None => DocumentoImprimible::ejemplo_con(tipo, self.variantes_en_uso()?),
         };
         self.maquetador.documento(contenido, &datos).map_err(|e| ErrorApp::Validacion {
             errores: vec![factora_core::validacion::ErrorCampo { campo: "plantilla", mensaje: e }],
@@ -383,10 +409,16 @@ impl ServicioImpresion {
         self.documentos.obtener_documento(id)?.ok_or(ErrorApp::NoEncontrado { entidad: "documento", id })
     }
 
+    /// Tallas, colores y lotes que usa la empresa.
+    fn variantes_en_uso(&self) -> Result<VariantesImpresion, ErrorApp> {
+        Ok(VariantesImpresion::from(&self.variantes.obtener_configuracion_variantes()?.unwrap_or_default()))
+    }
+
     fn preparar(&self, doc: &Documento, ejemplares: &[Ejemplar]) -> Result<DocumentoImprimible, ErrorApp> {
         let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
         let rectificada = doc.rectifica.map(|id| self.documento(id)).transpose()?;
-        let opciones = OpcionesImpresion::from(&self.configuracion.obtener_configuracion()?.unwrap_or_default());
+        let mut opciones = OpcionesImpresion::from(&self.configuracion.obtener_configuracion()?.unwrap_or_default());
+        opciones.variantes = self.variantes_en_uso()?;
         let mut datos = imprimible(doc, &empresa, ejemplares, rectificada.as_ref(), &opciones);
         datos.qr = self.verifactu.registro_alta(doc.id)?.map(|r| factora_core::verifactu::url_qr(&r, true));
         Ok(datos)
@@ -400,6 +432,11 @@ fn error_impresion(mensaje: String) -> ErrorApp {
 impl DocumentoImprimible {
     /// Documento de ejemplo para validar plantillas.
     pub fn ejemplo(tipo: TipoDocumento) -> Self {
+        Self::ejemplo_con(tipo, VariantesImpresion::default())
+    }
+
+    /// Documento de ejemplo cuya línea lleva talla, color y lote si la empresa los usa.
+    pub fn ejemplo_con(tipo: TipoDocumento, variantes: VariantesImpresion) -> Self {
         use chrono::NaiveDate;
         use factora_core::calculo::{Condiciones, RecargoVigente, calcular};
         use factora_core::documento::{DatosDocumento, Linea, Tercero};
@@ -413,6 +450,10 @@ impl DocumentoImprimible {
             cantidad: Decimal::from(2),
             precio: Decimal::from(10),
             iva: Decimal::from(21),
+            talla: "M".into(),
+            color: "Azul".into(),
+            lote: "AA-0001".into(),
+            caducidad: NaiveDate::from_ymd_opt(2026, 12, 31),
             ..Default::default()
         }];
         let totales = calcular(&datos.lineas_calculo(), &Condiciones::default(), &RecargoVigente);
@@ -430,7 +471,7 @@ impl DocumentoImprimible {
             motivo: String::new(),
         };
         let empresa = DatosEmpresa { nombre: "Empresa de ejemplo".into(), nif: "12345671F".into(), ..Default::default() };
-        imprimible(&doc, &empresa, &[Ejemplar::Original], None, &OpcionesImpresion::default())
+        imprimible(&doc, &empresa, &[Ejemplar::Original], None, &OpcionesImpresion { variantes, ..Default::default() })
     }
 }
 
@@ -541,6 +582,52 @@ pub(crate) mod tests {
         app.configuracion.actualizar(c).unwrap();
         assert_eq!(app.impresion.documento_pdf(id, 2).unwrap(), b"por defecto:ORIGINAL,Copia cliente");
         assert_eq!(app.impresion.datos(id, 1).unwrap().ejemplares, ["Reimpresión"]);
+    }
+
+    #[test]
+    fn talla_color_y_lote_solo_si_la_empresa_los_usa() {
+        let mut doc = factura();
+        doc.datos.lineas[0].talla = "XL".into();
+        doc.datos.lineas[1].talla = "40".into();
+        doc.datos.lineas[1].color = "Granate".into();
+        doc.datos.lineas[1].lote = "AA-0003".into();
+        doc.datos.lineas[1].caducidad = NaiveDate::from_ymd_opt(2027, 3, 1);
+        let sin = imprimible(&doc, &empresa(), &[Ejemplar::Original], None, &OpcionesImpresion { concatenar_comentarios: false, ..Default::default() });
+        assert!(!sin.hay_tallas && !sin.hay_colores && !sin.hay_lotes);
+        assert!(sin.lineas.iter().all(|l| l.talla.is_empty() && l.color.is_empty() && l.lote.is_empty() && l.caducidad.is_empty()));
+
+        let opciones = OpcionesImpresion {
+            concatenar_comentarios: false,
+            variantes: VariantesImpresion { tallas: true, colores: false, lotes: true },
+            ..Default::default()
+        };
+        let d = imprimible(&doc, &empresa(), &[Ejemplar::Original], None, &opciones);
+        assert!(d.hay_tallas && !d.hay_colores && d.hay_lotes);
+        assert_eq!(d.lineas[0].talla, "", "los comentarios no llevan talla");
+        let l = &d.lineas[1];
+        assert_eq!((l.talla.as_str(), l.color.as_str(), l.lote.as_str(), l.caducidad.as_str()), ("40", "", "AA-0003", "01/03/2027"));
+        let ejemplo = DocumentoImprimible::ejemplo_con(TipoDocumento::Albaran, VariantesImpresion { tallas: false, colores: true, lotes: false });
+        assert!(!ejemplo.hay_tallas && ejemplo.hay_colores && ejemplo.lineas[0].lote.is_empty());
+    }
+
+    #[test]
+    fn imprime_las_tallas_si_la_empresa_las_usa() {
+        use crate::pruebas::RepositoriosEnMemoria;
+        let repos = Arc::new(RepositoriosEnMemoria::default());
+        repos.guardar_empresa(&DatosEmpresa { codigo: "00001".into(), ejercicio: 2026, ..empresa() }).unwrap();
+        let mut doc = factura();
+        doc.id = 0;
+        doc.datos.lineas[1].talla = "40".into();
+        let mut lote = [doc];
+        repos.guardar_documentos(&mut lote).unwrap();
+        let app = crate::Aplicacion::new(repos).con_maquetador(Arc::new(MaquetadorFalso));
+        let id = lote[0].id;
+        assert!(!app.impresion.datos(id, 1).unwrap().hay_tallas, "la empresa no usa tallas");
+        app.variantes.activar(true, false, false).unwrap();
+        let d = app.impresion.datos(id, 1).unwrap();
+        assert!(d.hay_tallas && !d.hay_lotes);
+        assert!(d.lineas.iter().any(|l| l.talla == "40"));
+        assert_eq!(app.impresion.variantes_en_uso().unwrap(), VariantesImpresion { tallas: true, colores: false, lotes: false });
     }
 
     #[test]

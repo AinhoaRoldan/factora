@@ -1320,6 +1320,9 @@ export type OrigenEtiquetas = "clientes" | "proveedores";
 export interface Seleccion {
   id: number;
   copias: number;
+  /** Etiquetas por talla y color: la combinación elegida (sin ellas, todas las del artículo). */
+  talla?: string;
+  color?: string;
 }
 
 /** `factora_core::etiquetas::FormatoHoja` (medidas en mm). */
@@ -1378,6 +1381,8 @@ export interface SolicitudEtiquetasArticulos {
   tarifa: number;
   con_iva: boolean;
   simbologia: Simbologia;
+  /** Una etiqueta por combinación talla × color (empresas con tallas o colores). */
+  por_variantes: boolean;
   formato: FormatoHoja;
 }
 
@@ -1390,6 +1395,9 @@ export interface EtiquetaArticuloElegida {
   simbologia: Simbologia;
   /** Por qué saldría sin barras. */
   aviso: string | null;
+  /** Talla y color de la combinación (solo en las etiquetas por talla y color). */
+  talla?: string;
+  color?: string;
   copias: number;
 }
 

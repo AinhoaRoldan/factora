@@ -112,7 +112,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | # | Función | Estado |
 |---|---|---|
 | 69 | Artículos con tallas y colores | ✅ |
-| 70 | Documentos, listados y etiquetas con tallas y colores | 🟡 |
+| 70 | Documentos, listados y etiquetas con tallas y colores | ✅ |
 
 ## Trazabilidad
 | # | Función | Estado |
@@ -141,9 +141,14 @@ Filas 69-72 (módulo H): catálogo de tallas y colores (los de FactuCont por omi
 combinaciones y existencias por artículo, códigos de barras compuestos (patrón `AAAAAAAATTCC`), lotes con
 caducidad, reglas de documentos, informes (existencias por talla y color, consumo por talla y color, existencias
 por lote, caducidad de lotes, trazar un lote), MCP (`tallas_*`, `colores_*`, `variantes_*`, `lotes_*`,
-`trazar_lote`) e interfaz (Tallas y colores, Trazabilidad, pestañas del artículo y columnas de la rejilla). Fila 70
-pendiente: etiquetas de artículos e impresión de talla, color y lote en los formatos (dependen de los módulos de
-etiquetas e impresión).
+`trazar_lote`) e interfaz (Tallas y colores, Trazabilidad, pestañas del artículo y columnas de la rejilla). Fila 70:
+los formatos de impresión reciben en cada línea `talla`, `color`, `lote` y `caducidad` (solo si la empresa usa
+tallas, colores o trazabilidad) y `hay_tallas`/`hay_colores`/`hay_lotes`; el formato incorporado añade las columnas
+Talla y Color y escribe «Lote … · Cad. …» bajo la descripción. Etiquetas de artículos «una por talla y color»
+(`por_variantes`, también por MCP `etiquetas_articulos*`): cada combinación en uso con su talla y color impresos y el
+código de barras compuesto del patrón Estándar; se puede elegir combinación a combinación. En las ventas, la celda
+«Lote» ofrece los lotes con existencias del artículo por orden FEFO (los caducados al final) con caducidad y
+existencias (`lotes_disponibles` por MCP), y sigue admitiendo escribir el lote.
 
 Fila 38: cálculo, MCP e interfaz hechos; falta el fichero con el diseño de registro de la AEAT (y el PDF de libros
 y modelos, del módulo de impresión).

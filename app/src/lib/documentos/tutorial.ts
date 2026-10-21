@@ -397,6 +397,13 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
     escribir: ejemplo.linea1,
   });
   g({
+    elemento: entradaCelda(0, "lote"),
+    titulo: "Lote",
+    texto: c.compra
+      ? "Solo aparece si tu empresa lleva trazabilidad. El lote de la mercancía que entra, con su fecha de caducidad en la columna siguiente: así sabrás después a qué clientes fue cada lote."
+      : "Solo aparece si tu empresa lleva trazabilidad. El lote del que sale la mercancía. Con el artículo puesto, Alt+↓ (o la flecha de la casilla) abre la lista de sus lotes con existencias, primero los que caducan antes, con su caducidad y las unidades que quedan; los caducados salen al final, en rojo. También puedes escribir el lote.",
+  });
+  g({
     elemento: entradaCelda(0, "cantidad"),
     titulo: "Cantidad",
     texto: "Cuántas unidades (u horas, metros…). Admite decimales, como 2,5 horas. Una cantidad negativa resta, por ejemplo, para una devolución.",

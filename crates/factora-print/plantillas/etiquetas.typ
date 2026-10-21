@@ -18,6 +18,7 @@
 
 #let articulo(e) = block(width: 100%, height: 100%, inset: (x: 2.5mm, y: 2mm), clip: true)[
   #text(weight: "semibold", e.lineas.at(0))
+  #if e.variante != none [ \ #text(size: 0.9em, e.variante)]
   #v(1fr)
   #grid(columns: (1fr, auto), align: (left + bottom, right + bottom),
     text(size: 0.8em, fill: suave, e.codigo),

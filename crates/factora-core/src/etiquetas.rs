@@ -155,6 +155,20 @@ pub struct EtiquetaArticulo {
     pub simbologia: Simbologia,
     /// Motivo por el que no lleva barras.
     pub aviso: Option<String>,
+    /// Talla y color de la combinación (etiquetas por talla y color); vacíos si no.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub talla: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub color: String,
+}
+
+impl EtiquetaArticulo {
+    /// «Talla 40 · Granate» (vacío si no es de una combinación).
+    pub fn variante(&self) -> String {
+        let talla = (!self.talla.is_empty()).then(|| format!("Talla {}", self.talla));
+        let color = (!self.color.is_empty()).then(|| self.color.clone());
+        talla.into_iter().chain(color).collect::<Vec<_>>().join(" · ")
+    }
 }
 
 /// Etiqueta de un artículo con el precio de la `tarifa` (1 a 3), con o sin IVA. Se dibuja en barras
@@ -162,9 +176,35 @@ pub struct EtiquetaArticulo {
 /// representar en la simbología, la etiqueta sale sin barras y con el aviso.
 pub fn etiqueta_articulo(articulo: &Articulo, tarifa: u8, con_iva: bool, simbologia: Simbologia) -> EtiquetaArticulo {
     let d = &articulo.datos;
+    let codigo = if d.codigo_barras.trim().is_empty() { d.codigo.as_str() } else { d.codigo_barras.trim() };
+    etiqueta_con_codigo(articulo, tarifa, con_iva, simbologia, codigo)
+}
+
+/// Etiqueta de una combinación talla × color: se dibuja en barras el código compuesto
+/// (`compuesto`, p. ej. con el patrón Estándar `AAAAAAAATTCC`, que con 12 dígitos es un EAN-13).
+/// Si el patrón no era aplicable y `compuesto` es el código del artículo, las barras son las de
+/// la etiqueta normal.
+pub fn etiqueta_variante(articulo: &Articulo, tarifa: u8, con_iva: bool, simbologia: Simbologia, talla: &str, color: &str, compuesto: &str) -> EtiquetaArticulo {
+    let mut etiqueta = if compuesto.trim().is_empty() || compuesto.trim() == articulo.datos.codigo.trim() {
+        etiqueta_articulo(articulo, tarifa, con_iva, simbologia)
+    } else {
+        // Un compuesto de 13 dígitos es un EAN-13 aunque se haya pedido otra simbología numérica.
+        let simbologia = if compuesto.len() == 13 && compuesto.bytes().all(|b| b.is_ascii_digit()) && simbologia != Simbologia::Code39 {
+            Simbologia::Ean13
+        } else {
+            simbologia
+        };
+        etiqueta_con_codigo(articulo, tarifa, con_iva, simbologia, compuesto.trim())
+    };
+    etiqueta.talla = talla.trim().to_string();
+    etiqueta.color = color.trim().to_string();
+    etiqueta
+}
+
+fn etiqueta_con_codigo(articulo: &Articulo, tarifa: u8, con_iva: bool, simbologia: Simbologia, codigo: &str) -> EtiquetaArticulo {
+    let d = &articulo.datos;
     let indice = usize::from(tarifa.clamp(1, 3)) - 1;
     let precio = convertir_precio(d.tarifas[indice].precio, d.iva, d.iva_incluido, con_iva);
-    let codigo = if d.codigo_barras.trim().is_empty() { d.codigo.as_str() } else { d.codigo_barras.trim() };
     let (codigo_barras, simbologia, aviso) = match codigo_barras::barras(simbologia, codigo) {
         Ok(b) => (Some(b.codigo), b.simbologia, None),
         Err(e) => (None, simbologia, Some(e.to_string())),
@@ -177,6 +217,8 @@ pub fn etiqueta_articulo(articulo: &Articulo, tarifa: u8, con_iva: bool, simbolo
         codigo_barras,
         simbologia,
         aviso,
+        talla: String::new(),
+        color: String::new(),
     }
 }
 
@@ -250,5 +292,16 @@ mod tests {
         assert_eq!(etiqueta_articulo(&alfanumerico, 1, true, Simbologia::Code39).codigo_barras.as_deref(), Some("TOR-6"));
         assert_eq!(precio_tarifa(&articulo, 2, true), dec!(12.10));
         assert_eq!(copias(0), 1);
+    }
+
+    #[test]
+    fn etiqueta_de_una_combinacion() {
+        let datos = DatosArticulo { codigo: "826710".into(), descripcion: "Camisa".into(), codigo_barras: "8412345678905".into(), ..Default::default() };
+        let articulo = Articulo { id: 3, datos, existencias: dec!(0) };
+        let e = etiqueta_variante(&articulo, 1, true, Simbologia::Ean8, "40", "Granate", "0082671040264");
+        assert_eq!((e.codigo_barras.as_deref(), e.simbologia, e.variante().as_str()), (Some("0082671040264"), Simbologia::Ean13, "Talla 40 · Granate"));
+        let sin_patron = etiqueta_variante(&articulo, 1, true, Simbologia::Ean13, "", "Azul", "826710");
+        assert_eq!((sin_patron.codigo_barras.as_deref(), sin_patron.variante().as_str()), (Some("8412345678905"), "Azul"), "barras de la ficha");
+        assert_eq!(etiqueta_articulo(&articulo, 1, true, Simbologia::Ean13).variante(), "");
     }
 }

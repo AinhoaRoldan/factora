@@ -7,11 +7,12 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { formatearFecha, formatearImporte, formatearPorcentaje, leerFecha } from "../numeros";
-  import { lineaVacia, type Linea } from "../tipos";
+  import { lineaVacia, type ExistenciaLote, type Linea } from "../tipos";
   import { resumirLinea } from "./lineaArticulo";
   import CampoNumero from "../componentes/CampoNumero.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
+  import CeldaLote from "./CeldaLote.svelte";
 
   // Rejilla de líneas editable con el teclado de FactuCont: Ins (o ↓ en la última línea) añade
   // una línea, Alt+Ins un comentario, Ctrl+Supr borra la línea, ↑↓ cambian de línea en la misma
@@ -30,6 +31,7 @@
     oncambio,
     variantes = {},
     resolverCodigo,
+    lotesDe,
     resumir = false,
   }: {
     lineas: Linea[];
@@ -46,6 +48,9 @@
     resolverCodigo?: (codigo: string, linea: Linea) => Promise<Partial<Linea> | null>;
     /** Configuración «resumir artículos»: un artículo que ya está en otra línea suma su cantidad. */
     resumir?: boolean;
+    /** Ventas con trazabilidad: lotes con existencias del artículo de la línea (FEFO) para elegir
+     * en la celda «Lote». Sin ella, el lote solo se escribe. */
+    lotesDe?: (linea: Linea) => Promise<ExistenciaLote[]>;
   } = $props();
 
   async function resolver(linea: Linea) {
@@ -247,6 +252,14 @@
                       e.currentTarget.value = formatearFecha(linea.caducidad ?? null);
                       cambiado();
                     }}
+                  />
+                {:else if c === "lote" && lotesDe && !soloLectura}
+                  <CeldaLote
+                    id="linea-{i}-lote"
+                    etiqueta="Lote de la línea {i + 1}"
+                    bind:valor={() => linea.lote ?? "", (v) => (linea.lote = v)}
+                    cargar={linea.articulo_id != null ? () => lotesDe(linea) : undefined}
+                    oncambio={cambiado}
                   />
                 {:else}
                   <input

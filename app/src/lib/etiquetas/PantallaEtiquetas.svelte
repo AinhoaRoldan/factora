@@ -9,6 +9,7 @@
     type FormatoHoja,
     type OrigenEtiquetas,
     type Proveedor,
+    type Seleccion,
     type Simbologia,
   } from "../tipos";
   import BarraAtajos from "../componentes/BarraAtajos.svelte";
@@ -28,6 +29,9 @@
   type Tipo = "correspondencia" | "articulos";
   interface Fila {
     id: number;
+    /** Combinación de las etiquetas por talla y color (vacías si no). */
+    talla: string;
+    color: string;
     codigo: string;
     texto: string;
     detalle: string;
@@ -72,6 +76,9 @@
   let conIva = $state(true);
   let simbologia = $state<Simbologia>("ean13");
   let copias = $state("1");
+  // Etiquetas por talla y color: solo si la empresa usa tallas o colores.
+  let usaVariantes = $state(false);
+  let porVariantes = $state(false);
 
   let plantilla = $state("3x8");
   let hoja = $state<Record<keyof FormatoHoja, string>>(aTexto(formatoHojaPorOmision()));
@@ -119,6 +126,10 @@
     } catch (e) {
       resultado = { ok: false, texto: mensajeError(e) };
     }
+    api.variantes
+      .configuracion()
+      .then((c) => (usaVariantes = c.usar_tallas || c.usar_colores))
+      .catch(() => {});
     await buscar();
   });
 
@@ -135,8 +146,19 @@
     };
   }
 
-  function solicitudArticulos(seleccion: { id: number; copias: number }[]) {
-    return { seleccion, texto, familia: familia || null, proveedor_id: proveedorId, copias: Number(copias) || 1, tarifa, con_iva: conIva, simbologia, formato };
+  function solicitudArticulos(seleccion: Seleccion[]) {
+    return {
+      seleccion,
+      texto,
+      familia: familia || null,
+      proveedor_id: proveedorId,
+      copias: Number(copias) || 1,
+      tarifa,
+      con_iva: conIva,
+      simbologia,
+      por_variantes: usaVariantes && porVariantes,
+      formato,
+    };
   }
 
   async function buscar() {
@@ -145,14 +167,16 @@
     try {
       if (tipo === "correspondencia") {
         const lista = await api.etiquetas.correspondencia(solicitudCorrespondencia([]));
-        filas = lista.map((e) => ({ id: e.id, codigo: e.codigo, texto: e.lineas[0] ?? "", detalle: e.lineas.slice(1).join(" · "), aviso: null, incluir: true, copias: String(e.copias) }));
+        filas = lista.map((e) => ({ id: e.id, talla: "", color: "", codigo: e.codigo, texto: e.lineas[0] ?? "", detalle: e.lineas.slice(1).join(" · "), aviso: null, incluir: true, copias: String(e.copias) }));
       } else {
         const lista = await api.etiquetas.articulos(solicitudArticulos([]));
         filas = lista.map((e) => ({
           id: e.articulo_id,
+          talla: e.talla ?? "",
+          color: e.color ?? "",
           codigo: e.codigo,
           texto: e.descripcion,
-          detalle: `${e.precio}${e.codigo_barras ? ` · ${e.codigo_barras}` : ""}`,
+          detalle: [variante(e.talla ?? "", e.color ?? ""), e.precio, e.codigo_barras ?? ""].filter(Boolean).join(" · "),
           aviso: e.aviso,
           incluir: true,
           copias: String(e.copias),
@@ -173,7 +197,7 @@
       return;
     }
     ocupado = true;
-    const seleccion = incluidas.map((f) => ({ id: f.id, copias: Math.max(1, Number(f.copias) || 0) }));
+    const seleccion = incluidas.map((f) => ({ id: f.id, copias: Math.max(1, Number(f.copias) || 0), talla: f.talla, color: f.color }));
     try {
       if (tipo === "correspondencia") await api.etiquetas.imprimirCorrespondencia(solicitudCorrespondencia(seleccion), true);
       else await api.etiquetas.imprimirArticulos(solicitudArticulos(seleccion), true);
@@ -183,6 +207,11 @@
     } finally {
       ocupado = false;
     }
+  }
+
+  /** «Talla 40 · Granate». */
+  function variante(talla: string, color: string): string {
+    return [talla && `Talla ${talla}`, color].filter(Boolean).join(" · ");
   }
 
   function cambiarTipo() {
@@ -258,8 +287,13 @@
               <div class="col-span-3 pb-1.5">
                 <Casilla id="etq-iva" etiqueta="Precio con IVA" bind:checked={conIva} oncambio={() => buscar()} />
               </div>
+              {#if usaVariantes}
+                <div class="col-span-3 pb-1.5">
+                  <Casilla id="etq-variantes" etiqueta="Una por talla y color" bind:checked={porVariantes} oncambio={() => buscar()} />
+                </div>
+              {/if}
             {/if}
-            <Campo id="etq-copias" etiqueta="Etiquetas de cada uno" clase={tipo === "articulos" ? "col-span-3" : "col-span-3 col-start-1"}>
+            <Campo id="etq-copias" etiqueta="Etiquetas de cada uno" clase={tipo === "articulos" && !usaVariantes ? "col-span-3" : "col-span-3 col-start-1"}>
               <CampoNumero id="etq-copias" decimales={0} bind:valor={copias} />
             </Campo>
             <div class="col-span-3 col-end-13 flex justify-end">
@@ -291,9 +325,9 @@
                 <tr><th></th><th>Código</th><th>{tipo === "correspondencia" ? "Nombre" : "Descripción"}</th><th>{tipo === "correspondencia" ? "Dirección" : "Precio y código"}</th><th class="text-right!">Etiquetas</th></tr>
               </thead>
               <tbody>
-                {#each filas as f, i (f.id)}
+                {#each filas as f, i (`${f.id}|${f.talla}|${f.color}`)}
                   <tr>
-                    <td><input type="checkbox" class="casilla" aria-label="Incluir {f.texto}" bind:checked={filas[i].incluir} /></td>
+                    <td><input type="checkbox" class="casilla" aria-label="Incluir {f.texto} {variante(f.talla, f.color)}" bind:checked={filas[i].incluir} /></td>
                     <td class="tabular-nums">{f.codigo}</td>
                     <td title={f.texto}>{f.texto}</td>
                     <td class="text-texto-2" title={f.aviso ?? f.detalle}>
