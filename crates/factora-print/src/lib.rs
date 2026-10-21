@@ -140,6 +140,25 @@ mod tests {
     }
 
     #[test]
+    fn columnas_de_talla_color_y_lote() {
+        use factora_core::impresion::VariantesImpresion;
+        let todas = VariantesImpresion { tallas: true, colores: true, lotes: true };
+        let sin = MaquetadorTypst.documento(PLANTILLA_DOCUMENTO, &DocumentoImprimible::ejemplo(TipoDocumento::Albaran)).unwrap();
+        let mut datos = DocumentoImprimible::ejemplo_con(TipoDocumento::Albaran, todas);
+        datos.hay_descuentos = true;
+        let con = MaquetadorTypst.documento(PLANTILLA_DOCUMENTO, &datos).unwrap();
+        assert!(con.starts_with(b"%PDF-") && con.len() > sin.len());
+        for variantes in [VariantesImpresion { tallas: true, ..Default::default() }, VariantesImpresion { lotes: true, ..Default::default() }] {
+            let mut datos = DocumentoImprimible::ejemplo_con(TipoDocumento::Factura, variantes);
+            datos.lineas[0].lote.clear();
+            assert!(MaquetadorTypst.documento(PLANTILLA_DOCUMENTO, &datos).unwrap().starts_with(b"%PDF-"));
+        }
+        if let Some(ruta) = std::env::var_os("FACTORA_MUESTRAS") {
+            std::fs::write(std::path::Path::new(&ruta).join("albaran-tallas-lotes.pdf"), con).unwrap();
+        }
+    }
+
+    #[test]
     fn incluye_el_qr_tributario() {
         let mut datos = DocumentoImprimible::ejemplo(TipoDocumento::Factura);
         let sin_qr = MaquetadorTypst.documento(PLANTILLA_DOCUMENTO, &datos).unwrap();
@@ -208,6 +227,7 @@ mod tests {
         let hoja = HojaImprimible { filas: 8, columnas: 3, margen_superior: 0.5, margen_izquierdo: 0.0, separacion_horizontal: 0.0, separacion_vertical: 0.0, ancho: 70.0, alto: 37.0 };
         let direccion = EtiquetaImprimible {
             lineas: vec!["Ferretería Núñez".into(), "Avenida de Andalucía, 3".into(), "21200 Aracena".into(), "Huelva".into()],
+            variante: None,
             codigo: None,
             precio: None,
             barras_svg: None,
@@ -223,6 +243,7 @@ mod tests {
         let barras = svg(Simbologia::Ean13, "2937", &OpcionesSvg { modulo_mm: 0.33, alto_mm: 11.0, texto: false }).unwrap();
         let articulo = EtiquetaImprimible {
             lineas: vec!["Tornillo hexagonal M8 x 40 cincado".into()],
+            variante: Some("Talla 40 · Granate".into()),
             codigo: Some("0000000029377".into()),
             precio: Some("12,10 €".into()),
             barras_svg: Some(barras),

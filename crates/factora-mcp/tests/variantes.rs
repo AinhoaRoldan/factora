@@ -112,6 +112,12 @@ async fn lotes_caducidades_y_trazar_un_lote() {
     assert_eq!(lotes["elementos"][1]["lote"], "FAB-1");
     assert_eq!(s.ok("articulos_obtener", json!({"id": id})).await["existencias"], "55");
 
+    // Selector de lotes de las ventas: con existencias, primero el que caduca antes y los caducados al final.
+    let disponibles = s.ok("lotes_disponibles", json!({"articulo_id": id})).await;
+    let orden: Vec<_> = disponibles["elementos"].as_array().unwrap().iter().map(|l| l["lote"].as_str().unwrap().to_string()).collect();
+    let fab_caducado = disponibles["elementos"][1]["estado"] == "caducado" || disponibles["elementos"][0]["estado"] == "caducado";
+    assert_eq!(orden, if fab_caducado { ["AA-0000", "FAB-1"] } else { ["FAB-1", "AA-0000"] }, "{disponibles}");
+
     let caducan = s.ok("lotes_caducidades", json!({"hasta": "2026-10-31"})).await;
     assert_eq!(caducan["total"], 1);
     assert_eq!(caducan["elementos"][0]["lote"], "FAB-1");

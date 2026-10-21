@@ -199,6 +199,7 @@ pub fn run() {
             variantes::guardar_lote,
             variantes::borrar_lote,
             variantes::siguiente_lote,
+            variantes::lotes_disponibles,
             variantes::caducidades_lotes,
             variantes::trazar_lote,
         ])

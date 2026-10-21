@@ -264,6 +264,15 @@ impl ConfiguracionVariantes {
     pub fn usa_variantes(&self) -> bool {
         self.usar_tallas || self.usar_colores
     }
+
+    /// Código de barras compuesto de una combinación con el patrón Estándar. Si el patrón no es
+    /// aplicable (el código o las equivalencias no caben), el código del artículo.
+    pub fn codigo_compuesto(&self, codigo_articulo: &str, talla: &str, color: &str) -> String {
+        let equivalencia_talla = self.talla(talla.trim()).map(|t| t.codigo.as_str()).unwrap_or_default();
+        let equivalencia_color = self.color(color.trim()).map(|c| c.codigo.as_str()).unwrap_or_default();
+        let estandar = self.patrones.first().cloned().unwrap_or_default();
+        estandar.componer(codigo_articulo, equivalencia_talla, equivalencia_color).unwrap_or_else(|_| codigo_articulo.to_string())
+    }
 }
 
 fn sin_repetidos<T: std::hash::Hash + Eq>(valores: impl Iterator<Item = T>) -> bool {

@@ -364,6 +364,9 @@ export const lotes = {
   guardar: (lote: T.LoteDefinido) => llamar<T.LoteDefinido>("guardar_lote", { lote }),
   borrar: (articuloId: number, lote: string) => llamar<void>("borrar_lote", { articuloId, lote }),
   siguiente: (articuloId: number) => llamar<string>("siguiente_lote", { articuloId }),
+  /** Lotes con existencias del artículo por orden FEFO (los caducados, al final). */
+  disponibles: (articuloId: number, documentoId: number | null = null) =>
+    llamar<T.ExistenciaLote[]>("lotes_disponibles", { articuloId, documentoId }),
   caducidades: (hasta: T.Fecha | null, familia: string | null) =>
     llamar<T.ExistenciaLote[]>("caducidades_lotes", { hasta, familia }),
   trazar: (codigo: string, lote: string) => llamar<T.TrazaLote>("trazar_lote", { codigo, lote }),

@@ -201,6 +201,18 @@ pub fn caducan_antes(lotes: Vec<ExistenciaLote>, hasta: NaiveDate) -> Vec<Existe
     filas
 }
 
+/// Lotes con existencias para elegir en una venta, por orden FEFO (primero el que caduca antes):
+/// los vigentes por caducidad (los que no caducan, al final) y después los ya caducados, que se
+/// muestran para poder darles salida pero no deberían venderse.
+pub fn disponibles_fefo(lotes: Vec<ExistenciaLote>) -> Vec<ExistenciaLote> {
+    let mut filas: Vec<_> = lotes.into_iter().filter(|l| l.existencias > Decimal::ZERO).collect();
+    filas.sort_by(|a, b| {
+        let clave = |l: &ExistenciaLote| (l.estado == EstadoLote::Caducado, l.caducidad.is_none(), l.caducidad, l.lote.to_uppercase());
+        clave(a).cmp(&clave(b))
+    });
+    filas
+}
+
 /// Un movimiento de un lote: el documento, su titular y la cantidad.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
@@ -467,6 +479,18 @@ mod tests {
         assert!(caducan_antes(lotes.clone(), fecha(31, 10)).iter().all(|l| l.lote != "L2"));
         let pasado = existencias_lotes(&[articulo()], &[], &documentos(), fecha(1, 12));
         assert_eq!(pasado.iter().find(|l| l.lote == "L1").unwrap().estado, EstadoLote::Obsoleto);
+    }
+
+    #[test]
+    fn disponibles_por_orden_fefo() {
+        let definidos = [
+            LoteDefinido { articulo_id: 1, lote: "F-1".into(), caducidad: Some(fecha(1, 1)), existencias_iniciales: dec!(3) },
+            LoteDefinido { articulo_id: 1, lote: "SIN".into(), caducidad: None, existencias_iniciales: dec!(1) },
+            LoteDefinido { articulo_id: 1, lote: "L3".into(), caducidad: Some(fecha(15, 11)), existencias_iniciales: dec!(2) },
+        ];
+        let lotes = existencias_lotes(&[articulo()], &definidos, &documentos(), fecha(20, 10));
+        let orden: Vec<_> = disponibles_fefo(lotes).iter().map(|l| l.lote.clone()).collect();
+        assert_eq!(orden, ["L3", "L2", "SIN", "F-1"], "L1 no tiene existencias; el caducado, al final");
     }
 
     #[test]

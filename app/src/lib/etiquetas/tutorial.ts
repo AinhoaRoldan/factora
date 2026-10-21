@@ -108,6 +108,11 @@ export const tutorialEtiquetas: DefinicionTutorial = {
         texto: "Márcalo para que el precio incluya el IVA, que es lo que paga el cliente en la tienda.",
       },
       {
+        elemento: campo("etq-variantes"),
+        titulo: "Una por talla y color",
+        texto: "Solo aparece si tu empresa trabaja con tallas o colores. Márcalo y cada artículo con tallas o colores sale una vez por cada combinación (por ejemplo, «Talla 40 · Granate»), con la talla y el color impresos y su propio código de barras, el que lleva el artículo, la talla y el color. Así el lector reconoce la combinación exacta al vender.\n\nEn la lista puedes elegir qué combinaciones imprimir y cuántas etiquetas de cada una.",
+      },
+      {
         elemento: marca("etiquetas-lista"),
         titulo: "La lista de artículos",
         texto: "Cada artículo con su precio y su código. Igual que antes: elige cuáles imprimir y cuántas etiquetas de cada uno (por ejemplo, tantas como unidades tengas en la estantería).",

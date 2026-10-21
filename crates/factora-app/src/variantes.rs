@@ -202,10 +202,7 @@ impl ServicioVariantes {
         if !variantes.admite(talla.trim(), color.trim()) {
             return Err(validacion("talla", format!("el artículo {} no tiene la combinación {talla} / {color}", articulo.datos.codigo)));
         }
-        let equivalencia_talla = configuracion.talla(talla.trim()).map(|t| t.codigo.clone()).unwrap_or_default();
-        let equivalencia_color = configuracion.color(color.trim()).map(|c| c.codigo.clone()).unwrap_or_default();
-        let estandar = configuracion.patrones.first().cloned().unwrap_or_default();
-        Ok(estandar.componer(&articulo.datos.codigo, &equivalencia_talla, &equivalencia_color).unwrap_or(articulo.datos.codigo))
+        Ok(configuracion.codigo_compuesto(&articulo.datos.codigo, talla, color))
     }
 
     /// Reconoce un código leído con el lector: prueba los patrones en orden (la combinación debe

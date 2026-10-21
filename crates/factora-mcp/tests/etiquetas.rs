@@ -29,4 +29,17 @@ async fn etiquetas_de_correspondencia_y_de_articulos_en_pdf() {
     let pdf = dir.path().join("articulos.pdf");
     s.ok("etiquetas_articulos_pdf", json!({"solicitud": {"simbologia": "code39", "copias": 5}, "ruta": pdf})).await;
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
+
+    // Por talla y color: una etiqueta por combinación con el código de barras compuesto.
+    let camisa = s.ok("articulos_crear", json!({"datos": {"codigo": "826710", "descripcion": "Camisa"}})).await["id"].as_i64().unwrap();
+    s.ok("variantes_activar", json!({"usar_tallas": true, "usar_colores": true})).await;
+    s.ok("variantes_articulo_guardar", json!({"articulo_id": camisa, "variantes": {"tallas": ["38", "40"], "colores": ["Granate"]}})).await;
+    let solicitud = json!({"seleccion": [{"id": camisa}], "por_variantes": true});
+    let variantes = s.ok("etiquetas_articulos", json!({"solicitud": solicitud})).await;
+    assert_eq!(variantes["total"], 2);
+    assert_eq!((variantes["elementos"][1]["talla"].as_str(), variantes["elementos"][1]["color"].as_str()), (Some("40"), Some("Granate")));
+    let compuesto = s.ok("variantes_codigo_componer", json!({"articulo_id": camisa, "talla": "40", "color": "Granate"})).await["codigo"].clone();
+    assert_eq!(variantes["elementos"][1]["codigo_barras"], compuesto);
+    s.ok("etiquetas_articulos_pdf", json!({"solicitud": solicitud, "ruta": pdf})).await;
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF-"));
 }

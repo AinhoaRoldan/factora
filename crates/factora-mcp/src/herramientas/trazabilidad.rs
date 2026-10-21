@@ -46,6 +46,14 @@ pub struct ArticuloLote {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct LotesDisponibles {
+    pub articulo_id: i64,
+    /// Documento que se está modificando: sus propias líneas no descuentan existencias.
+    #[serde(default)]
+    pub documento_id: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct Caducidades {
     /// Fecha límite (AAAA-MM-DD); por omisión, hoy + 30 días.
     #[serde(default)]
@@ -97,6 +105,13 @@ impl ServidorFactora {
         AA-9999 → AB-0000).")]
     fn lotes_siguiente(&self, Parameters(p): Parameters<ArticuloLote>) -> Resultado<Codigo> {
         self.app()?.trazabilidad.siguiente_lote(p.articulo_id).map(|codigo| Json(Codigo { codigo })).map_err(error)
+    }
+
+    #[tool(description = "Lotes con existencias de un artículo para elegir en una venta, por orden FEFO (primero el \
+        que caduca antes; los caducados, al final), con caducidad, existencias y situación. Vacío si el artículo no \
+        lleva trazabilidad.")]
+    fn lotes_disponibles(&self, Parameters(p): Parameters<LotesDisponibles>) -> Resultado<Listado<ExistenciaLote>> {
+        self.app()?.trazabilidad.disponibles(p.articulo_id, p.documento_id).map(|l| Json(l.into())).map_err(error)
     }
 
     #[tool(description = "Caducidad de lotes: lotes con existencias que caducan hasta una fecha (por omisión, en los \

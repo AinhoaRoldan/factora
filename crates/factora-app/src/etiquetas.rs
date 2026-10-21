@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::ErrorApp;
 use crate::impresion::Maquetador;
-use crate::{RepositorioArticulos, RepositorioClientes, RepositorioProveedores};
+use crate::{RepositorioArticulos, RepositorioClientes, RepositorioProveedores, RepositorioVariantes};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -26,13 +26,28 @@ pub enum OrigenEtiquetas {
 }
 
 /// Elemento elegido (cliente, proveedor o artículo) y cuántas etiquetas sacar de él.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
 pub struct Seleccion {
     pub id: i64,
     /// 0 = las copias generales de la solicitud.
     #[serde(default)]
     pub copias: u32,
+    /// Etiquetas de artículos por talla y color: la combinación elegida. Sin talla ni color, todas
+    /// las del artículo.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub talla: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub color: String,
+}
+
+impl Seleccion {
+    /// Elige la combinación (talla, color) del artículo `id`.
+    fn admite(&self, id: i64, talla: &str, color: &str) -> bool {
+        self.id == id
+            && ((self.talla.is_empty() && self.color.is_empty())
+                || (self.talla.eq_ignore_ascii_case(talla) && self.color.eq_ignore_ascii_case(color)))
+    }
 }
 
 /// Etiquetas de correspondencia.
@@ -102,6 +117,9 @@ pub struct SolicitudEtiquetasArticulos {
     pub con_iva: bool,
     #[serde(default = "ean13")]
     pub simbologia: Simbologia,
+    /// Empresas con tallas o colores: una etiqueta por cada combinación talla × color en uso de
+    /// los artículos que las tienen, con su talla y color y el código de barras compuesto.
+    pub por_variantes: bool,
     pub formato: FormatoHoja,
 }
 
@@ -116,6 +134,7 @@ impl Default for SolicitudEtiquetasArticulos {
             tarifa: 1,
             con_iva: true,
             simbologia: Simbologia::Ean13,
+            por_variantes: false,
             formato: FormatoHoja::default(),
         }
     }
@@ -149,6 +168,8 @@ pub struct HojaImprimible {
 pub struct EtiquetaImprimible {
     /// Dirección (correspondencia) o descripción (artículos).
     pub lineas: Vec<String>,
+    /// Talla y color de la combinación («Talla 40 · Granate»), en las etiquetas por talla y color.
+    pub variante: Option<String>,
     pub codigo: Option<String>,
     pub precio: Option<String>,
     /// Código de barras en SVG y su ancho en mm.
@@ -204,6 +225,7 @@ pub struct ServicioEtiquetas {
     clientes: Arc<dyn RepositorioClientes>,
     proveedores: Arc<dyn RepositorioProveedores>,
     articulos: Arc<dyn RepositorioArticulos>,
+    variantes: Arc<dyn RepositorioVariantes>,
     maquetador: Option<Arc<dyn Maquetador>>,
 }
 
@@ -212,8 +234,9 @@ impl ServicioEtiquetas {
         clientes: Arc<dyn RepositorioClientes>,
         proveedores: Arc<dyn RepositorioProveedores>,
         articulos: Arc<dyn RepositorioArticulos>,
+        variantes: Arc<dyn RepositorioVariantes>,
     ) -> Self {
-        Self { clientes, proveedores, articulos, maquetador: None }
+        Self { clientes, proveedores, articulos, variantes, maquetador: None }
     }
 
     pub fn con_maquetador(self, maquetador: Arc<dyn Maquetador>) -> Self {
@@ -277,14 +300,37 @@ impl ServicioEtiquetas {
             .into_iter()
             .filter(|a| filtro.admite(a) && elegido(&s.seleccion, a.id))
             .collect();
-        let lista = lista
-            .iter()
-            .map(|a| EtiquetaArticuloElegida {
-                etiqueta: etiquetas::etiqueta_articulo(a, s.tarifa, s.con_iva, s.simbologia),
-                copias: copias_de(&s.seleccion, a.id, s.copias),
-            })
-            .collect();
-        Ok(ordenar(lista, &s.seleccion, |e| e.etiqueta.articulo_id))
+        let configuracion = self.variantes.obtener_configuracion_variantes()?.unwrap_or_default();
+        let por_variantes = s.por_variantes && configuracion.usa_variantes();
+        let mut elegidas = Vec::new();
+        for a in &lista {
+            let copias = copias_de(&s.seleccion, a.id, s.copias);
+            let combinaciones = match por_variantes {
+                true => self.variantes.variantes_articulo(a.id)?.filter(|v| v.activas()).map(|v| v.combinaciones).unwrap_or_default(),
+                false => Vec::new(),
+            };
+            if combinaciones.is_empty() {
+                elegidas.push(EtiquetaArticuloElegida { etiqueta: etiquetas::etiqueta_articulo(a, s.tarifa, s.con_iva, s.simbologia), copias });
+            }
+            for c in combinaciones {
+                let elegidas_combinacion: Vec<_> = s.seleccion.iter().filter(|x| x.admite(a.id, &c.talla, &c.color)).collect();
+                if !s.seleccion.is_empty() && elegidas_combinacion.is_empty() {
+                    continue;
+                }
+                let propias = elegidas_combinacion.iter().map(|x| x.copias).sum::<u32>();
+                let compuesto = configuracion.codigo_compuesto(&a.datos.codigo, &c.talla, &c.color);
+                let etiqueta = etiquetas::etiqueta_variante(a, s.tarifa, s.con_iva, s.simbologia, &c.talla, &c.color, &compuesto);
+                elegidas.push(EtiquetaArticuloElegida { etiqueta, copias: if propias > 0 { propias } else { s.copias.max(1) } });
+            }
+        }
+        if !s.seleccion.is_empty() {
+            let posicion = |e: &EtiquetaArticuloElegida| {
+                let x = &e.etiqueta;
+                s.seleccion.iter().position(|sel| sel.admite(x.articulo_id, &x.talla, &x.color)).unwrap_or(usize::MAX)
+            };
+            elegidas.sort_by_key(posicion);
+        }
+        Ok(elegidas)
     }
 
     /// Datos para la plantilla de las etiquetas de correspondencia.
@@ -293,7 +339,7 @@ impl ServicioEtiquetas {
         let lista: Vec<(EtiquetaImprimible, u32)> = self
             .correspondencia(s)?
             .into_iter()
-            .map(|e| (EtiquetaImprimible { lineas: e.lineas, codigo: None, precio: None, barras_svg: None, barras_ancho: 0.0 }, e.copias))
+            .map(|e| (EtiquetaImprimible { lineas: e.lineas, variante: None, codigo: None, precio: None, barras_svg: None, barras_ancho: 0.0 }, e.copias))
             .collect();
         imprimible("correspondencia", lista, &formato)
     }
@@ -307,8 +353,10 @@ impl ServicioEtiquetas {
             .map(|e| {
                 let (svg, ancho) = barras(&e.etiqueta, &formato);
                 let codigo = e.etiqueta.codigo_barras.clone().unwrap_or_else(|| e.etiqueta.codigo.clone());
+                let variante = Some(e.etiqueta.variante()).filter(|v| !v.is_empty());
                 let etiqueta = EtiquetaImprimible {
                     lineas: vec![e.etiqueta.descripcion],
+                    variante,
                     codigo: Some(codigo),
                     precio: Some(e.etiqueta.precio),
                     barras_svg: svg,
@@ -384,7 +432,10 @@ mod tests {
         assert_eq!(app.etiquetas.correspondencia(&huelva).unwrap().iter().map(|e| (e.id, e.copias)).collect::<Vec<_>>(), [(ana.id, 3)]);
         let norte = SolicitudCorrespondencia { ruta: Some("norte".into()), ..Default::default() };
         assert_eq!(app.etiquetas.correspondencia(&norte).unwrap()[0].id, luis.id);
-        let elegidos = SolicitudCorrespondencia { seleccion: vec![Seleccion { id: luis.id, copias: 2 }, Seleccion { id: ana.id, copias: 0 }], ..Default::default() };
+        let elegidos = SolicitudCorrespondencia {
+            seleccion: vec![Seleccion { id: luis.id, copias: 2, ..Default::default() }, Seleccion { id: ana.id, ..Default::default() }],
+            ..Default::default()
+        };
         let e = app.etiquetas.correspondencia(&elegidos).unwrap();
         assert_eq!(e.iter().map(|e| (e.id, e.copias)).collect::<Vec<_>>(), [(luis.id, 2), (ana.id, 1)], "en el orden elegido");
         let proveedores = SolicitudCorrespondencia { origen: OrigenEtiquetas::Proveedores, ..Default::default() };
@@ -419,7 +470,42 @@ mod tests {
         assert!(primera.barras_ancho > 30.0 && primera.barras_ancho <= 66.0);
         assert_eq!((primera.precio.as_deref(), datos.hojas[0].iter().flatten().count()), (Some("12,10 €"), 4));
         assert_eq!(app.etiquetas.articulos_pdf(&familia).unwrap(), b"etiquetas:articulos:1");
-        let elegido = SolicitudEtiquetasArticulos { seleccion: vec![Seleccion { id: tornillo.id, copias: 2 }], tarifa: 4, ..Default::default() };
+        let elegido = SolicitudEtiquetasArticulos { seleccion: vec![Seleccion { id: tornillo.id, copias: 2, ..Default::default() }], tarifa: 4, ..Default::default() };
         assert!(app.etiquetas.articulos(&elegido).is_err());
+    }
+
+    #[test]
+    fn etiquetas_por_talla_y_color_con_codigo_compuesto() {
+        use factora_core::variantes::VariantesArticulo;
+        let app = app_de_prueba().con_maquetador(Arc::new(MaquetadorFalso));
+        let camisa = app.articulos.crear(DatosArticulo { codigo: "826710".into(), descripcion: "Camisa".into(), ..Default::default() }).unwrap();
+        let gorra = app.articulos.crear(DatosArticulo { codigo: "9001".into(), descripcion: "Gorra".into(), ..Default::default() }).unwrap();
+        let solicitud = SolicitudEtiquetasArticulos { por_variantes: true, copias: 2, ..Default::default() };
+        assert_eq!(app.etiquetas.articulos(&solicitud).unwrap().len(), 2, "sin tallas ni colores, una por artículo");
+
+        app.variantes.activar(true, true, false).unwrap();
+        let variantes = VariantesArticulo { tallas: vec!["38".into(), "40".into()], colores: vec!["Granate".into()], ..Default::default() };
+        app.variantes.guardar_variantes_articulo(camisa.id, variantes).unwrap();
+        let lista = app.etiquetas.articulos(&solicitud).unwrap();
+        let resumen: Vec<_> = lista.iter().map(|e| (e.etiqueta.articulo_id, e.etiqueta.variante(), e.copias)).collect();
+        assert_eq!(resumen, [(camisa.id, "Talla 38 · Granate".into(), 2), (camisa.id, "Talla 40 · Granate".into(), 2), (gorra.id, String::new(), 2)]);
+        let compuesto = app.variantes.componer_codigo(camisa.id, "40", "Granate").unwrap();
+        assert_eq!(lista[1].etiqueta.codigo_barras.as_deref(), Some(compuesto.as_str()));
+        assert_eq!(lista[1].etiqueta.simbologia, Simbologia::Ean13);
+
+        let datos = app.etiquetas.articulos_imprimible(&solicitud).unwrap();
+        let primera = datos.hojas[0][0].as_ref().unwrap();
+        assert_eq!((primera.variante.as_deref(), primera.codigo.as_deref()), (Some("Talla 38 · Granate"), lista[0].etiqueta.codigo_barras.as_deref()));
+        assert_eq!(datos.hojas[0].iter().flatten().count(), 6);
+        let sin = SolicitudEtiquetasArticulos { por_variantes: false, ..Default::default() };
+        assert_eq!(app.etiquetas.articulos(&sin).unwrap().len(), 2, "sin la opción, una por artículo");
+
+        // Selección por combinación, en el orden elegido; sin talla ni color, todas las del artículo.
+        let combinacion = |talla: &str, copias| Seleccion { id: camisa.id, copias, talla: talla.into(), color: "granate".into() };
+        let elegidas = SolicitudEtiquetasArticulos { por_variantes: true, seleccion: vec![combinacion("40", 3), Seleccion { id: gorra.id, ..Default::default() }], ..Default::default() };
+        let lista = app.etiquetas.articulos(&elegidas).unwrap();
+        assert_eq!(lista.iter().map(|e| (e.etiqueta.variante(), e.copias)).collect::<Vec<_>>(), [("Talla 40 · Granate".into(), 3), (String::new(), 1)]);
+        let todas = SolicitudEtiquetasArticulos { por_variantes: true, seleccion: vec![Seleccion { id: camisa.id, copias: 1, ..Default::default() }], ..Default::default() };
+        assert_eq!(app.etiquetas.articulos(&todas).unwrap().len(), 2);
     }
 }

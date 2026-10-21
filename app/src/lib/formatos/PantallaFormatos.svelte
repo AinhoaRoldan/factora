@@ -37,7 +37,16 @@
     ...documentos.map((d) => ({ valor: d.id, etiqueta: `${d.numero_visible || "Borrador"} · ${d.tercero || "sin cliente"}` })),
   ]);
 
-  onMount(() => cargar(tipo));
+  // Talla, color y lote solo se explican si la empresa los usa.
+  let usaVariantes = $state(false);
+
+  onMount(() => {
+    api.variantes
+      .configuracion()
+      .then((c) => (usaVariantes = c.usar_tallas || c.usar_colores || c.usar_trazabilidad))
+      .catch(() => {});
+    cargar(tipo);
+  });
 
   async function cargar(t: TipoDocumento) {
     tipo = t;
@@ -170,6 +179,13 @@
           <code class="font-mono text-[11px] text-texto">sys.inputs.datos</code> (titulo, numero, fecha, empresa, tercero, lineas, grupos, total,
           ejemplares, qr_svg…), con los importes ya formateados.
         </p>
+        {#if usaVariantes}
+          <p class="mt-1">
+            Cada línea trae también <code class="font-mono text-[11px] text-texto">talla</code>, <code class="font-mono text-[11px] text-texto">color</code>,
+            <code class="font-mono text-[11px] text-texto">lote</code> y <code class="font-mono text-[11px] text-texto">caducidad</code>; hay_tallas, hay_colores y
+            hay_lotes indican si algún documento los lleva.
+          </p>
+        {/if}
         <p class="mt-1">Restablecer vuelve al formato incorporado.</p>
       </div>
     </nav>

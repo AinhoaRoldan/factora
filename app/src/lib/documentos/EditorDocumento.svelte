@@ -121,6 +121,12 @@
     });
   }
 
+  /** Ventas: lotes con existencias del artículo de la línea, primero los que caducan antes. Al
+   * modificar un documento no se descuentan sus propias líneas. */
+  function lotesDe(linea: Linea) {
+    return linea.articulo_id == null ? Promise.resolve([]) : api.lotes.disponibles(linea.articulo_id, id);
+  }
+
   /** Solo en documentos que restan existencias (no en presupuestos ni compras). */
   const avisos = $derived.by(() => {
     if (config.compra || tipo === "presupuesto" || !configuracion?.aviso_existencias) return [];
@@ -743,6 +749,7 @@
           tiposIva={sesion.tiposIva}
           variantes={columnasVariantes}
           {resolverCodigo}
+          lotesDe={columnasVariantes.lote && !config.compra ? lotesDe : undefined}
           resumir={configuracion?.resumir_articulos ?? false}
           exento={datos.condiciones.exento}
           soloLectura={soloLectura}

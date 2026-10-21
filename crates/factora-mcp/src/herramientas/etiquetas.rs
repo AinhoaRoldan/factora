@@ -27,7 +27,8 @@ pub struct CorrespondenciaPdf {
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct Articulos {
     /// Selección [{id, copias}] o filtros (texto, familia, proveedor_id), copias, tarifa (1-3),
-    /// con_iva, simbología (ean13, ean8, code39, optima) y formato de hoja.
+    /// con_iva, simbología (ean13, ean8, code39, optima), por_variantes (una etiqueta por talla y
+    /// color) y formato de hoja.
     #[serde(default)]
     pub solicitud: SolicitudEtiquetasArticulos,
 }
@@ -67,7 +68,8 @@ impl ServidorFactora {
 
     #[tool(description = "Etiquetas de artículos: precio de la tarifa (con o sin IVA) y el código que se dibuja en \
         barras (el código de barras de la ficha o, si no tiene, el código del artículo). `aviso` explica por qué una \
-        etiqueta saldría sin barras.")]
+        etiqueta saldría sin barras. Con `por_variantes` (empresas con tallas o colores) sale una etiqueta por cada \
+        combinación talla × color en uso, con su talla y color y el código de barras compuesto (patrón Estándar).")]
     fn etiquetas_articulos(&self, Parameters(p): Parameters<Articulos>) -> Resultado<Listado<EtiquetaArticuloElegida>> {
         self.app()?.etiquetas.articulos(&p.solicitud).map(|l| Json(l.into())).map_err(error)
     }

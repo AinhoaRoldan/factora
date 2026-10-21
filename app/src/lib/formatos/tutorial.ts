@@ -23,7 +23,7 @@ export const tutorialFormatos: DefinicionTutorial = {
     {
       elemento: marca("formatos-ayuda"),
       titulo: "Los datos del documento",
-      texto: "La plantilla recibe los datos de cada documento ya preparados: el título, el número, la fecha, tu empresa, el cliente, las líneas, los totales, el QR de Veri*factu… Los importes llegan ya escritos en euros, con coma decimal.",
+      texto: "La plantilla recibe los datos de cada documento ya preparados: el título, el número, la fecha, tu empresa, el cliente, las líneas, los totales, el QR de Veri*factu… Los importes llegan ya escritos en euros, con coma decimal.\n\nSi tu empresa usa tallas, colores o lotes, cada línea trae también su talla, color, lote y caducidad, y el formato incorporado los imprime en sus columnas cuando algún documento los lleva.",
     },
     {
       elemento: "#formato-documento",

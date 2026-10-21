@@ -62,22 +62,33 @@
     #box(width: 100%, inset: 7pt, radius: 4pt, stroke: rgb("#B91C1C") + 0.6pt, text(fill: rgb("#B91C1C"), d.aviso))
   ]
 
-  // Líneas.
+  // Líneas. Talla y color van en columnas propias y el lote (con su caducidad) bajo la
+  // descripción, solo si la empresa los usa y alguna línea los lleva.
   #v(10pt)
   #let con_dto = d.hay_descuentos
-  #let columnas = if con_dto { (auto, 1fr, auto, auto, auto, auto, auto) } else { (auto, 1fr, auto, auto, auto, auto) }
+  #let variantes = (if d.hay_tallas { ("Talla",) } else { () }) + (if d.hay_colores { ("Color",) } else { () })
+  #let titulos = ("Código", "Descripción") + variantes + ("Cant.", "Precio") + if con_dto { ("Dto.",) } else { () } + ("IVA", "Importe")
+  #let columnas = titulos.enumerate().map(((i, _)) => if i == 1 { 1fr } else { auto })
+  #let primera_cifra = 2 + variantes.len()
+  #let descripcion(l) = if d.hay_lotes and (l.lote != "" or l.caducidad != "") [
+    #l.descripcion \
+    #text(size: 7.5pt, fill: suave)[#if l.lote != "" [Lote #l.lote]#if l.lote != "" and l.caducidad != "" [ · ]#if l.caducidad != "" [Cad. #l.caducidad]]
+  ] else { l.descripcion }
   #table(
     columns: columnas,
     stroke: (x, y) => if y == 0 { (bottom: acento + 0.8pt) } else { (bottom: borde + 0.4pt) },
     inset: (x: 5pt, y: 5pt),
-    align: (x, y) => if x >= 2 { right } else { left },
-    table.header(..cabecera_tabla(
-      ..("Código", "Descripción", "Cant.", "Precio") + if con_dto { ("Dto.",) } else { () } + ("IVA", "Importe"),
-    )),
+    align: (x, y) => if x >= primera_cifra { right } else { left },
+    table.header(..cabecera_tabla(..titulos)),
     ..d.lineas.map(l => if l.comentario {
       (table.cell(colspan: columnas.len(), text(style: "italic", fill: suave, l.descripcion)),)
     } else {
-      (l.codigo, l.descripcion, l.cantidad, l.precio) + if con_dto { (l.descuento,) } else { () } + (l.iva, l.importe)
+      ((l.codigo, descripcion(l))
+        + (if d.hay_tallas { (l.talla,) } else { () })
+        + (if d.hay_colores { (l.color,) } else { () })
+        + (l.cantidad, l.precio)
+        + (if con_dto { (l.descuento,) } else { () })
+        + (l.iva, l.importe))
     }).flatten(),
   )
 
