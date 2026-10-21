@@ -7,6 +7,10 @@
   import Icono from "../componentes/Icono.svelte";
   import AsistenteEmpresa from "./AsistenteEmpresa.svelte";
   import AsistenteImportacion from "../importacion/AsistenteImportacion.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialBienvenida } from "./tutorial";
+
+  usarTutorial(tutorialBienvenida);
 
   // Sin empresa abierta: elegir una de las existentes (Intro o doble clic) o crear una nueva.
 
@@ -106,7 +110,7 @@
       {:else if creando}
         <h2 class="mb-4 flex items-center gap-2 text-[15px] font-semibold">
           <Icono nombre="empresa" clase="text-acento" /> Nueva empresa
-          <button type="button" class="boton boton-secundario ml-auto font-normal" onclick={() => (importando = true)}>
+          <button type="button" class="boton boton-secundario ml-auto font-normal" onclick={() => (importando = true)} data-tutorial="asistente-importar">
             <Icono nombre="importar" /> Importar desde FactuCont
           </button>
         </h2>
@@ -122,10 +126,10 @@
       {:else}
         <div class="mb-3 flex items-center">
           <h2 class="text-[15px] font-semibold">Empresas</h2>
-          <button type="button" class="boton boton-secundario ml-auto" onclick={() => (importando = true)}>
+          <button type="button" class="boton boton-secundario ml-auto" onclick={() => (importando = true)} data-tutorial="bienvenida-importar">
             <Icono nombre="importar" /> Importar desde FactuCont
           </button>
-          <button type="button" class="boton boton-secundario ml-2" onclick={() => (creando = true)}>
+          <button type="button" class="boton boton-secundario ml-2" onclick={() => (creando = true)} data-tutorial="bienvenida-nueva">
             <Icono nombre="mas" /> Nueva empresa <kbd>Ins</kbd>
           </button>
         </div>
@@ -140,6 +144,7 @@
           aria-activedescendant={empresas[activa] ? `empresa-${empresas[activa].codigo}` : undefined}
           aria-busy={cargando}
           class="max-h-80 overflow-y-auto rounded-lg border border-borde focus:border-acento focus:outline-none"
+          data-tutorial="bienvenida-lista"
         >
           {#each empresas as empresa, i (empresa.codigo)}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
@@ -161,7 +166,7 @@
           {/each}
         </ul>
         <div class="mt-4 flex justify-end">
-          <button type="button" class="boton boton-primario" disabled={abriendo || empresas.length === 0} onclick={() => abrir()}>
+          <button type="button" class="boton boton-primario" disabled={abriendo || empresas.length === 0} onclick={() => abrir()} data-tutorial="bienvenida-abrir">
             {abriendo ? "Abriendo…" : "Abrir empresa"}
           </button>
         </div>

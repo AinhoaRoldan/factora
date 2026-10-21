@@ -11,6 +11,10 @@
   import Confirmacion from "../componentes/Confirmacion.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialConfiguracion } from "./tutorial";
+
+  usarTutorial(tutorialConfiguracion);
 
   // Otros → Configurar → Funcionamiento (empresa) y Listas → Conceptos bancarios.
   const CAMPOS = ["limite_tique", "dias_aviso_albaranes", "sufijo_recibos", "conceptos_bancarios", "texto_copia", "texto_duplicado"];
@@ -119,9 +123,9 @@
     </div>
     <div class="ml-auto flex items-center gap-2">
       {#if cambiada}<span class="text-[12px] text-estado-pendiente">Cambios sin guardar</span>{/if}
-      <button type="button" class="boton boton-secundario" onclick={() => (restablecer = true)}>Valores por omisión</button>
-      <button type="button" class="boton boton-secundario" disabled={!cambiada} onclick={cargar}>Descartar <kbd>Esc</kbd></button>
-      <button type="button" class="boton boton-primario" disabled={!cambiada || guardando} onclick={guardar}>
+      <button type="button" class="boton boton-secundario" onclick={() => (restablecer = true)} data-tutorial="config-omision">Valores por omisión</button>
+      <button type="button" class="boton boton-secundario" disabled={!cambiada} onclick={cargar} data-tutorial="config-descartar">Descartar <kbd>Esc</kbd></button>
+      <button type="button" class="boton boton-primario" disabled={!cambiada || guardando} onclick={guardar} data-tutorial="config-guardar">
         {guardando ? "Guardando…" : "Guardar"} <kbd>Ctrl+Intro</kbd>
       </button>
     </div>
@@ -137,7 +141,7 @@
 
     {#if config}
       <div class="grid grid-cols-2 gap-4">
-        <section class="tarjeta">
+        <section class="tarjeta" data-tutorial="config-documentos">
           <h2 class="titulo">Documentos</h2>
           <div class="flex flex-col gap-3">
             <Casilla id="config-resumir" etiqueta="Resumir artículos repetidos" bind:checked={config.resumir_articulos}
@@ -154,7 +158,7 @@
           </div>
         </section>
 
-        <section class="tarjeta">
+        <section class="tarjeta" data-tutorial="config-tiques">
           <h2 class="titulo">Ventas en mostrador (tiques)</h2>
           <div class="flex flex-col gap-3">
             <Casilla id="config-limitar" etiqueta="Limitar el importe de los tiques" bind:checked={config.limitar_tiques}
@@ -169,7 +173,7 @@
           </div>
         </section>
 
-        <section class="tarjeta">
+        <section class="tarjeta" data-tutorial="config-cobros">
           <h2 class="titulo">Cobros y albaranes</h2>
           <div class="flex flex-col gap-3">
             <Casilla id="config-borrar-plazos" etiqueta="Borrar los plazos al cobrar el último" bind:checked={config.borrar_plazos_pagados}
@@ -191,7 +195,7 @@
           </div>
         </section>
 
-        <section class="tarjeta">
+        <section class="tarjeta" data-tutorial="config-impresion">
           <h2 class="titulo">Impresión</h2>
           <div class="grid grid-cols-2 gap-3">
             <Campo id="config-texto_copia" etiqueta="Texto de COPIA" error={errores.texto_copia}>

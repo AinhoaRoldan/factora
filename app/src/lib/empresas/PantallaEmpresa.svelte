@@ -12,6 +12,10 @@
   import Casilla from "../componentes/Casilla.svelte";
   import Icono from "../componentes/Icono.svelte";
   import ListaTiposIva from "./ListaTiposIva.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEmpresa } from "./tutorial";
+
+  usarTutorial(tutorialEmpresa);
 
   // Datos de la empresa abierta: identificación, dirección, banco, impuestos, ejercicio y los
   // diez epígrafes de gasto. Ctrl+Intro guarda.
@@ -100,10 +104,10 @@
 <div class="flex min-h-0 flex-1 flex-col">
   <header class="flex items-center gap-3 px-6 pt-5 pb-3">
     <h1 class="text-xl font-semibold tracking-tight">Datos de la empresa</h1>
-    <span class="text-[13px] text-texto-2 tabular-nums">{datos.codigo}</span>
+    <span class="text-[13px] text-texto-2 tabular-nums" data-tutorial="datos-empresa-codigo">{datos.codigo}</span>
     <div class="ml-auto flex items-center gap-2">
-      <button type="button" class="boton boton-secundario" disabled={!cambiado || guardando} onclick={descartar}>Descartar cambios</button>
-      <button type="button" class="boton boton-primario" disabled={guardando} onclick={guardar}>
+      <button type="button" class="boton boton-secundario" disabled={!cambiado || guardando} onclick={descartar} data-tutorial="datos-empresa-descartar">Descartar cambios</button>
+      <button type="button" class="boton boton-primario" disabled={guardando} onclick={guardar} data-tutorial="datos-empresa-guardar">
         <Icono nombre="guardar" /> {guardando ? "Guardando…" : "Guardar"} <kbd>Ctrl+Intro</kbd>
       </button>
     </div>
@@ -197,13 +201,13 @@
           <Campo id="datos-identificador_sepa" etiqueta="Identificador de acreedor SEPA" error={errores.identificador_sepa} ayuda="Para las remesas de adeudos; con el sufijo ZZZ se calcula del NIF." clase="col-span-6">
             <div class="flex gap-2">
               <input id="datos-identificador_sepa" class="entrada uppercase tabular-nums" maxlength="35" autocomplete="off" spellcheck="false" bind:value={datos.identificador_sepa} oninput={() => limpiar("identificador_sepa")} {...aria("identificador_sepa", true)} />
-              <button type="button" class="boton boton-secundario shrink-0" disabled={!datos.nif} onclick={calcularIdentificadorSepa}>Calcular</button>
+              <button type="button" class="boton boton-secundario shrink-0" disabled={!datos.nif} onclick={calcularIdentificadorSepa} data-tutorial="datos-empresa-calcular-sepa">Calcular</button>
             </div>
           </Campo>
         </div>
       </fieldset>
 
-      <fieldset class="tarjeta col-span-2">
+      <fieldset class="tarjeta col-span-2" data-tutorial="datos-empresa-epigrafes">
         <legend>Epígrafes de gasto</legend>
         <p class="mb-3 text-[12px] text-texto-2">
           Los gastos guardan la posición del epígrafe: si cambias un nombre, se reclasifican todos los gastos de esa posición.

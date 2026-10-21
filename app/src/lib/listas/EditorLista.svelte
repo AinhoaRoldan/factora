@@ -85,7 +85,7 @@
   {#if error}
     <p role="alert" class="flex items-center gap-2 text-[13px] text-peligro"><Icono nombre="alerta" /> {error}</p>
   {/if}
-  <div class="min-h-0 max-w-lg flex-1 overflow-y-auto rounded-lg border border-borde bg-superficie p-2">
+  <div class="min-h-0 max-w-lg flex-1 overflow-y-auto rounded-lg border border-borde bg-superficie p-2" data-tutorial="lista-elementos">
     {#if !cargando && valores.length === 0}
       <p class="px-2 py-6 text-center text-[13px] text-texto-2">La lista está vacía.</p>
     {/if}
@@ -116,11 +116,11 @@
     </ol>
   </div>
   <div class="flex items-center gap-2">
-    <button type="button" class="boton boton-secundario" onclick={() => anadir()}><Icono nombre="mas" /> Añadir</button>
-    <button type="button" class="boton boton-primario" disabled={!cambiado || guardando} onclick={guardar}>
+    <button type="button" class="boton boton-secundario" onclick={() => anadir()} data-tutorial="lista-anadir"><Icono nombre="mas" /> Añadir</button>
+    <button type="button" class="boton boton-primario" disabled={!cambiado || guardando} onclick={guardar} data-tutorial="lista-guardar">
       {guardando ? "Guardando…" : "Guardar"} <kbd>Ctrl+Intro</kbd>
     </button>
-    {#if cambiado}<span class="text-[12px] text-texto-2">Hay cambios sin guardar.</span>{/if}
+    {#if cambiado}<span class="text-[12px] text-texto-2" data-tutorial="lista-sin-guardar">Hay cambios sin guardar.</span>{/if}
   </div>
 </section>
 

@@ -8,6 +8,10 @@
   import CampoDecimal from "../componentes/CampoDecimal.svelte";
   import Casilla from "../componentes/Casilla.svelte";
   import PanelEditor from "../componentes/PanelEditor.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialEditorAgente } from "./tutorial";
+
+  usarTutorial(tutorialEditorAgente);
 
   /** `id` nulo = alta de un agente nuevo. */
   let {
@@ -105,7 +109,7 @@
     </div>
   </fieldset>
 
-  <fieldset class="seccion">
+  <fieldset class="seccion" data-tutorial="agente-rutas">
     <legend>Rutas que atiende</legend>
     {#if todasLasRutas.length === 0}
       <p class="text-[13px] text-texto-2">No hay rutas. Créalas en «Listas».</p>

@@ -4,6 +4,11 @@
   import Icono from "../componentes/Icono.svelte";
   import { calculadora } from "./calculadora.svelte";
   import { evaluar, leer, limpiar, mostrar, textoExpresion, type Elemento, type Operador } from "./motor";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialCalculadora, tutorialCalculadoraCampo } from "./tutorial";
+
+  // Abierta desde un campo, el tutorial no hace la cuenta de ejemplo (se perdería el número del campo).
+  usarTutorial(calculadora.destino ? tutorialCalculadoraCampo : tutorialCalculadora);
 
   // Calculadora de escritorio (Otros → Calculadora de FactuCont). Ventana flotante que se puede
   // mover; se maneja entera con el teclado:
@@ -243,12 +248,13 @@
   aria-label="Calculadora"
   tabindex="-1"
   onkeydown={teclado}
+  data-tutorial="calc"
   transition:fly={{ y: -8, duration: 120 }}
   style="left: {posicion.x}px; top: {posicion.y}px"
   class="calculadora fixed z-50 w-[260px] rounded-lg border border-borde bg-superficie shadow-panel outline-none"
 >
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <header class="flex h-9 cursor-move items-center gap-2 border-b border-borde px-3" onpointerdown={arrastrar}>
+  <header class="flex h-9 cursor-move items-center gap-2 border-b border-borde px-3" onpointerdown={arrastrar} data-tutorial="calc-titulo">
     <Icono nombre="calculadora" tamano={14} clase="text-texto-2" />
     <span class="text-[12px] font-semibold">Calculadora</span>
     {#if memoria !== null}
@@ -260,6 +266,7 @@
       class="ml-auto grid size-6 place-items-center rounded text-texto-2 hover:bg-fondo hover:text-texto"
       aria-label="Cerrar"
       title="Cerrar (Esc)"
+      data-tutorial="calc-cerrar"
       onclick={() => calculadora.cerrar()}
     >
       <Icono nombre="cerrar" tamano={14} />
@@ -267,7 +274,7 @@
   </header>
 
   <div class="px-3 pt-2.5">
-    <div class="rounded-md border border-borde bg-fondo px-2.5 py-1.5 text-right">
+    <div class="rounded-md border border-borde bg-fondo px-2.5 py-1.5 text-right" data-tutorial="calc-pantalla">
       <div class="h-4 truncate text-[11px] text-texto-2 tabular-nums" aria-hidden="true">
         {expresion.length ? `${textoExpresion(expresion)}${abiertos > 0 ? " " + ")".repeat(abiertos) : ""}` : ultimaOperacion}
       </div>
@@ -278,12 +285,13 @@
     {/if}
   </div>
 
-  <div class="grid grid-cols-5 gap-1 p-3">
+  <div class="grid grid-cols-5 gap-1 p-3" data-tutorial="calc-teclado">
     {#each teclas as t (t.clave)}
       <button
         type="button"
         tabindex="-1"
         title={t.titulo}
+        data-tecla={t.clave}
         class={["tecla-calc", t.clase, pulsada === t.clave && "pulsada"]}
         onpointerdown={(e) => e.preventDefault()}
         onclick={() => accion(t.clave)}
@@ -294,6 +302,7 @@
     <button
       type="button"
       tabindex="-1"
+      data-tecla="="
       class={["tecla-calc igual", calculadora.destino ? "col-span-3" : "col-span-5", pulsada === "=" && "pulsada"]}
       onpointerdown={(e) => e.preventDefault()}
       onclick={() => accion("=")}
@@ -305,6 +314,7 @@
         type="button"
         tabindex="-1"
         title="Calcular y volcar en el campo (Ctrl+Intro)"
+        data-tecla="Volcar"
         class={["tecla-calc volcar col-span-2", pulsada === "Volcar" && "pulsada"]}
         onpointerdown={(e) => e.preventDefault()}
         onclick={() => accion("Volcar")}
