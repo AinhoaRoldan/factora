@@ -33,6 +33,21 @@
 
   onMount(() => sesion.cargar());
 
+  // Desvanece la intro y pantalla de arranque de index.html en cuanto se sabe qué empresa abrir,
+  // pero sin cortar la intro (dura DURACION_INTRO desde que se abrió la ventana).
+  const DURACION_INTRO = 2400;
+  $effect(() => {
+    if (sesion.empresa === undefined) return;
+    const arranque = document.getElementById("arranque");
+    if (!arranque) return;
+    const sinMovimiento = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const restante = sinMovimiento ? 0 : Math.max(0, DURACION_INTRO - performance.now());
+    setTimeout(() => {
+      arranque.classList.add("saliendo");
+      setTimeout(() => arranque.remove(), 300);
+    }, restante);
+  });
+
   const ruta = $derived(navegacion.ruta);
   const tipoDocumento = $derived(RUTAS_DOCUMENTOS[ruta]);
   const activo = $derived(ruta === "tiques" ? "mostrador" : ruta);
