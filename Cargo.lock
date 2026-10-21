@@ -1364,6 +1364,7 @@ name = "factora-core"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "roxmltree 0.21.1",
  "rust_decimal",
  "rust_decimal_macros",
  "schemars 1.2.3",

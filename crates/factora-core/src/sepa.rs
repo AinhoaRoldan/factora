@@ -4,7 +4,14 @@
 //! FactuCont genera remesas en las normas AEB 19.14/19.15 y AEB 19/58. **Diferencia intencionada**:
 //! las normas AEB están obsoletas y COR1 desapareció en 2017, así que Factora solo genera el XML
 //! `pain.008` del esquema CORE. Todos los adeudos van como recurrentes (`RCUR`): desde noviembre
-//! de 2016 el reglamento del EPC ya no exige marcar el primero como `FRST`.
+//! de 2016 el reglamento del EPC ya no exige marcar el primero como `FRST` (lo recoge la guía de
+//! implantación de la banca española, «Órdenes en formato ISO 20022 para emisión de Adeudos
+//! Directos SEPA — Esquema básico», versión RB 2019, histórico de cambios de noviembre de 2016).
+//!
+//! El XML se valida contra el esquema oficial de ISO 20022 (`esquemas/pain.008.001.02.xsd`) en
+//! una prueba que usa `xmllint` y además sigue las reglas de esa guía: juego de caracteres latino
+//! básico, identificadores sin «/» al principio ni al final ni «//», importes con dos decimales
+//! entre 0,01 y 999.999.999,99 y «NOTPROVIDED» cuando no se indica el BIC.
 
 use std::collections::BTreeMap;
 
@@ -24,6 +31,8 @@ pub const LONGITUD_IDENTIFICADOR: usize = 35;
 pub const LONGITUD_NOMBRE: usize = 70;
 /// Longitud máxima del concepto no estructurado (Ustrd).
 pub const LONGITUD_CONCEPTO: usize = 140;
+/// Importe máximo de un adeudo (11 dígitos, 2 de ellos decimales).
+pub const IMPORTE_MAXIMO: Decimal = Decimal::from_parts(0x4876_E7FF, 0x17, 0, false, 2);
 
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ErrorSepa {
@@ -90,13 +99,17 @@ pub fn validar_identificador_acreedor(entrada: &str) -> Result<String, ErrorSepa
     Ok(id)
 }
 
-/// Normaliza y valida un BIC (ISO 9362): 4 letras de banco, 2 de país, 2 de localidad y 3 opcionales de oficina.
+/// Normaliza y valida un BIC (ISO 9362): 4 letras de banco, 2 de país, 2 de localidad y 3 opcionales
+/// de oficina. Sigue el patrón `BICIdentifier` del esquema ISO 20022:
+/// `[A-Z]{6}[A-Z2-9][A-NP-Z0-9]([A-Z0-9]{3})?`.
 pub fn validar_bic(entrada: &str) -> Result<String, ErrorSepa> {
     let bic = entrada.trim().replace(' ', "").to_uppercase();
     let b = bic.as_bytes();
     let valido = matches!(bic.len(), 8 | 11)
         && b[..6].iter().all(u8::is_ascii_uppercase)
-        && b[6..].iter().all(u8::is_ascii_alphanumeric);
+        && (b[6].is_ascii_uppercase() || (b'2'..=b'9').contains(&b[6]))
+        && ((b[7].is_ascii_uppercase() && b[7] != b'O') || b[7].is_ascii_digit())
+        && b[8..].iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
     if valido { Ok(bic) } else { Err(ErrorSepa::Bic(entrada.trim().into())) }
 }
 
@@ -135,6 +148,18 @@ pub fn texto(entrada: &str, maximo: usize) -> String {
         .collect();
     let compacto = convertido.split_whitespace().collect::<Vec<_>>().join(" ");
     compacto.chars().take(maximo).collect::<String>().trim_end().to_string()
+}
+
+/// Referencia o identificador del XML (MsgId, PmtInfId, EndToEndId, MndtId): texto SEPA de hasta
+/// 35 caracteres que, según la guía española, no empieza ni termina por «/» ni contiene «//».
+/// Si no queda nada, «NOTPROVIDED».
+pub fn identificador(entrada: &str) -> String {
+    let mut id = texto(entrada, LONGITUD_IDENTIFICADOR);
+    while id.contains("//") {
+        id = id.replace("//", "/");
+    }
+    let id = id.trim_matches(|c| c == '/' || c == ' ').to_string();
+    if id.is_empty() { "NOTPROVIDED".into() } else { id }
 }
 
 /// Secuencia del adeudo dentro del mandato.
@@ -205,16 +230,34 @@ fn escapar(texto: &str) -> String {
     texto.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
 }
 
+/// Importe con punto decimal y siempre dos decimales («537.00»).
 fn importe(valor: Decimal) -> String {
-    redondear(valor).to_string()
+    format!("{:.2}", redondear(valor))
 }
 
+/// Nombre (Nm): obligatorio y de 1 a 70 caracteres.
+fn nombre(entrada: &str) -> String {
+    let n = texto(entrada, LONGITUD_NOMBRE);
+    escapar(if n.is_empty() { "NOTPROVIDED" } else { &n })
+}
+
+/// Entidad: el BIC si es válido; si no (o no se sabe), «NOTPROVIDED», como pide la guía.
 fn agente(bic: &str) -> String {
-    if bic.is_empty() {
-        "<FinInstnId><Othr><Id>NOTPROVIDED</Id></Othr></FinInstnId>".into()
-    } else {
-        format!("<FinInstnId><BIC>{}</BIC></FinInstnId>", escapar(bic))
+    match validar_bic(bic) {
+        Ok(bic) => format!("<FinInstnId><BIC>{bic}</BIC></FinInstnId>"),
+        Err(_) => "<FinInstnId><Othr><Id>NOTPROVIDED</Id></Othr></FinInstnId>".into(),
     }
+}
+
+/// Comprueba que el importe de un adeudo está entre 0,01 y 999.999.999,99 €.
+pub fn importe_admitido(valor: Decimal) -> bool {
+    let v = redondear(valor);
+    v >= Decimal::new(1, 2) && v <= IMPORTE_MAXIMO
+}
+
+/// Identificador del bloque de pago `indice` (desde 0) de una remesa: «MsgId-1», «MsgId-2»…
+pub fn id_bloque_pago(identificador_remesa: &str, indice: usize) -> String {
+    format!("{identificador_remesa}-{}", indice + 1)
 }
 
 /// Fichero `pain.008.001.02`. Los adeudos se agrupan en un bloque de pago (PmtInf) por fecha de
@@ -226,13 +269,13 @@ pub fn pain008(remesa: &RemesaSepa) -> String {
     for d in &remesa.adeudos {
         bloques.entry((d.fecha_cobro, d.secuencia)).or_default().push(d);
     }
-    let nombre_acreedor = escapar(&texto(&a.nombre, LONGITUD_NOMBRE));
+    let nombre_acreedor = nombre(&a.nombre);
     let mut x = String::new();
     x.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     x.push_str("<Document xmlns=\"urn:iso:std:iso:20022:tech:xsd:pain.008.001.02\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n");
     x.push_str("  <CstmrDrctDbtInitn>\n");
     x.push_str("    <GrpHdr>\n");
-    x.push_str(&format!("      <MsgId>{}</MsgId>\n", escapar(&texto(&remesa.identificador, LONGITUD_IDENTIFICADOR))));
+    x.push_str(&format!("      <MsgId>{}</MsgId>\n", escapar(&identificador(&remesa.identificador))));
     x.push_str(&format!("      <CreDtTm>{}</CreDtTm>\n", remesa.creacion.format("%Y-%m-%dT%H:%M:%S")));
     x.push_str(&format!("      <NbOfTxs>{}</NbOfTxs>\n", remesa.adeudos.len()));
     x.push_str(&format!("      <CtrlSum>{}</CtrlSum>\n", importe(total)));
@@ -244,8 +287,7 @@ pub fn pain008(remesa: &RemesaSepa) -> String {
     for (i, ((fecha, secuencia), adeudos)) in bloques.iter().enumerate() {
         let suma: Decimal = adeudos.iter().map(|d| redondear(d.importe)).sum();
         x.push_str("    <PmtInf>\n");
-        let id_bloque = format!("{}-{}", remesa.identificador, i + 1);
-        x.push_str(&format!("      <PmtInfId>{}</PmtInfId>\n", escapar(&texto(&id_bloque, LONGITUD_IDENTIFICADOR))));
+        x.push_str(&format!("      <PmtInfId>{}</PmtInfId>\n", escapar(&identificador(&id_bloque_pago(&remesa.identificador, i)))));
         x.push_str("      <PmtMtd>DD</PmtMtd>\n");
         x.push_str("      <BtchBookg>true</BtchBookg>\n");
         x.push_str(&format!("      <NbOfTxs>{}</NbOfTxs>\n", adeudos.len()));
@@ -267,18 +309,21 @@ pub fn pain008(remesa: &RemesaSepa) -> String {
             x.push_str("      <DrctDbtTxInf>\n");
             x.push_str(&format!(
                 "        <PmtId><EndToEndId>{}</EndToEndId></PmtId>\n",
-                escapar(&texto(&d.referencia, LONGITUD_IDENTIFICADOR))
+                escapar(&identificador(&d.referencia))
             ));
             x.push_str(&format!("        <InstdAmt Ccy=\"EUR\">{}</InstdAmt>\n", importe(d.importe)));
             x.push_str(&format!(
                 "        <DrctDbtTx><MndtRltdInf><MndtId>{}</MndtId><DtOfSgntr>{}</DtOfSgntr></MndtRltdInf></DrctDbtTx>\n",
-                escapar(&texto(&d.mandato, LONGITUD_IDENTIFICADOR)),
+                escapar(&identificador(&d.mandato)),
                 d.fecha_firma.format("%Y-%m-%d")
             ));
             x.push_str(&format!("        <DbtrAgt>{}</DbtrAgt>\n", agente(&d.bic)));
-            x.push_str(&format!("        <Dbtr><Nm>{}</Nm></Dbtr>\n", escapar(&texto(&d.deudor, LONGITUD_NOMBRE))));
+            x.push_str(&format!("        <Dbtr><Nm>{}</Nm></Dbtr>\n", nombre(&d.deudor)));
             x.push_str(&format!("        <DbtrAcct><Id><IBAN>{}</IBAN></Id></DbtrAcct>\n", escapar(&d.iban)));
-            x.push_str(&format!("        <RmtInf><Ustrd>{}</Ustrd></RmtInf>\n", escapar(&texto(&d.concepto, LONGITUD_CONCEPTO))));
+            let concepto = texto(&d.concepto, LONGITUD_CONCEPTO);
+            if !concepto.is_empty() {
+                x.push_str(&format!("        <RmtInf><Ustrd>{}</Ustrd></RmtInf>\n", escapar(&concepto)));
+            }
             x.push_str("      </DrctDbtTxInf>\n");
         }
         x.push_str("    </PmtInf>\n");
@@ -318,6 +363,11 @@ mod tests {
         assert_eq!(validar_bic("BSCHESMM"), Ok("BSCHESMM".into()));
         assert!(validar_bic("CAIX12BB").is_err());
         assert!(validar_bic("CAIXESBBX").is_err());
+        // Patrón BICIdentifier del XSD: la 7.ª no puede ser 0 ni 1 y la 8.ª no puede ser «O».
+        assert!(validar_bic("CAIXES1B").is_err());
+        assert!(validar_bic("CAIXESBO").is_err());
+        assert_eq!(validar_bic("CAIXES2A"), Ok("CAIXES2A".into()));
+        assert!(validar_bic("CAIXESBBxx-").is_err());
         assert_eq!(validar_mandato(" M-000001 "), Ok("M-000001".into()));
         assert!(validar_mandato("ÑU").is_err());
         assert!(validar_mandato(&"X".repeat(36)).is_err());
@@ -327,6 +377,73 @@ mod tests {
     fn texto_en_juego_latino() {
         assert_eq!(texto("Ferretería Núñez & Cía. «S.L.»", 70), "Ferreteria Nunez Cia. S.L.");
         assert_eq!(texto("abcdef", 3), "abc");
+    }
+
+    #[test]
+    fn identificadores_segun_la_guia_espanola() {
+        assert_eq!(identificador("/A//B///C/"), "A/B/C");
+        assert_eq!(identificador("Nº 7 «ñ»"), "N 7 n");
+        assert_eq!(identificador("//"), "NOTPROVIDED");
+        assert_eq!(identificador(&"9".repeat(40)).len(), 35);
+        assert!(importe_admitido(dec!(0.01)) && importe_admitido(dec!(999999999.99)));
+        assert!(!importe_admitido(dec!(0.004)) && !importe_admitido(dec!(-5)) && !importe_admitido(dec!(1000000000)));
+    }
+
+    /// Remesa con todo lo que puede salir raro: caracteres no SEPA, nombres vacíos, BIC no
+    /// válidos, conceptos vacíos, varias fechas y secuencias.
+    fn remesa_completa() -> RemesaSepa {
+        let adeudo = |n: u32, secuencia, bic: &str, deudor: &str, concepto: &str| Adeudo {
+            referencia: format!("/26000{n}//{n}/"),
+            importe: Decimal::new(i64::from(n) * 1001, 2),
+            fecha_cobro: fecha(20 + n % 3, 11, 2026),
+            secuencia,
+            mandato: format!("M-{n}"),
+            fecha_firma: fecha(1, 1, 2026),
+            deudor: deudor.into(),
+            iban: "ES9121000418450200051332".into(),
+            bic: bic.into(),
+            concepto: concepto.into(),
+        };
+        RemesaSepa {
+            identificador: "FACTORA-00001-20261020-1".into(),
+            creacion: fecha(20, 10, 2026).and_hms_opt(9, 5, 7).unwrap(),
+            acreedor: Acreedor {
+                nombre: "Peña & Hijos <S.L.> «Ñandú»".into(),
+                iban: "ES3615638328247883653330".into(),
+                bic: "CAIXESBBXXX".into(),
+                identificador: "ES98ZZZ12345671F".into(),
+            },
+            adeudos: vec![
+                adeudo(1, Secuencia::Recurrente, "", "José Muñoz", "Factura 1"),
+                adeudo(2, Secuencia::Primero, "CAIXESBB", "€€€", ""),
+                adeudo(3, Secuencia::Unico, "MAL", &"X".repeat(90), &"á".repeat(200)),
+                adeudo(4, Secuencia::Recurrente, "BSCHESMMXXX", "O'Brien \"Jr\"", "a//b"),
+            ],
+        }
+    }
+
+    #[test]
+    fn xml_pain008_sigue_las_reglas_de_longitud_y_caracteres() {
+        let xml = pain008(&remesa_completa());
+        assert!(xml.contains("<EndToEndId>260001/1</EndToEndId>") && !xml.contains("<EndToEndId>/"));
+        assert!(xml.contains("<Dbtr><Nm>NOTPROVIDED</Nm></Dbtr>"), "un nombre que se queda vacío");
+        assert!(xml.contains(&format!("<Dbtr><Nm>{}</Nm></Dbtr>", "X".repeat(70))));
+        assert!(xml.contains("<Nm>Pena Hijos S.L. Nandu</Nm>"));
+        assert!(xml.contains("<Dbtr><Nm>O&apos;Brien Jr</Nm></Dbtr>"));
+        assert!(xml.contains("<InstdAmt Ccy=\"EUR\">10.01</InstdAmt>") && xml.contains("<InstdAmt Ccy=\"EUR\">40.04</InstdAmt>"));
+        assert!(xml.contains("<CtrlSum>100.10</CtrlSum>"));
+        assert_eq!(xml.matches("<RmtInf>").count(), 3, "sin concepto no va RmtInf (Ustrd no puede ir vacío)");
+        assert_eq!(xml.matches("<Othr><Id>NOTPROVIDED</Id></Othr>").count(), 2, "BIC vacío y BIC no válido");
+        assert!(xml.contains("<SeqTp>FRST</SeqTp>") && xml.contains("<SeqTp>OOFF</SeqTp>"));
+    }
+
+    /// Valida el XML generado contra el XSD oficial de ISO 20022 (`esquemas/pain.008.001.02.xsd`).
+    #[test]
+    #[ignore = "necesita xmllint (libxml2): cargo test -p factora-core -- --ignored xsd"]
+    fn xsd_pain008_valida_contra_el_esquema_oficial() {
+        crate::pruebas_xsd::validar("pain.008.001.02", &pain008(&remesa_completa()));
+        let una = RemesaSepa { adeudos: remesa_completa().adeudos[..1].to_vec(), ..remesa_completa() };
+        crate::pruebas_xsd::validar("pain.008.001.02", &pain008(&una));
     }
 
     #[test]

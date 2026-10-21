@@ -9,6 +9,7 @@ license.workspace = true
 chrono.workspace = true
 rust_decimal.workspace = true
 serde.workspace = true
+roxmltree = "0.21"
 sha2 = "0.11"
 thiserror.workspace = true
 schemars = { version = "1", optional = true, features = ["chrono04", "rust_decimal1"] }

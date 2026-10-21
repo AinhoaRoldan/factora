@@ -1260,6 +1260,9 @@ export interface RefPlazo {
   numero: number;
 }
 
+/** `factora_core::recibos::RefRecibo`: un plazo de un documento o un recibo manual. */
+export type RefRecibo = RefPlazo | { recibo_manual: number };
+
 /** `factora_core::recibos::FiltroRecibos`: cliente y/o vencimiento desde-hasta. */
 export interface FiltroRecibos {
   cliente_id: number | null;
@@ -1269,8 +1272,9 @@ export interface FiltroRecibos {
 
 /** `factora_app::ReciboPendiente`. */
 export interface ReciboPendiente {
-  plazo: RefPlazo;
-  tipo: TipoDocumento;
+  plazo: RefRecibo;
+  /** Nulo en los recibos manuales. */
+  tipo: TipoDocumento | null;
   documento: string;
   fecha_documento: Fecha;
   plazos: number;
@@ -1285,12 +1289,16 @@ export interface ReciboPendiente {
   /** El cliente tiene IBAN y mandato SEPA. */
   domiciliable: boolean;
   motivo: string | null;
+  /** Solo en los recibos manuales. */
+  concepto_manual?: string;
 }
 
 export interface SolicitudRemesa {
-  plazos: RefPlazo[];
+  plazos: RefRecibo[];
   fecha_cobro: Fecha | null;
   omitir_no_domiciliables: boolean;
+  /** Cuenta bancaria donde apuntar el abono de la remesa. */
+  cuenta_id: number | null;
 }
 
 export interface ResumenRemesa {
@@ -1300,6 +1308,109 @@ export interface ResumenRemesa {
   recibos: number;
   total: string;
   deshecha: boolean;
+  cuenta_id: number | null;
+  devueltos: number;
+  importe_devuelto: string;
+}
+
+/** `factora_app::ReciboRemesado`. */
+export interface ReciboRemesado {
+  plazo: RefRecibo;
+  numero: string;
+  cliente_id: number;
+  cliente: string;
+  vencimiento: Fecha;
+  fecha_cobro: Fecha;
+  importe: string;
+}
+
+/** `factora_app::Remesa`. */
+export interface Remesa {
+  id: number;
+  identificador: string;
+  fecha: Fecha;
+  recibos: ReciboRemesado[];
+  total: string;
+  xml: string;
+  cuenta_id: number | null;
+  apunte_id: number | null;
+  deshecha: boolean;
+}
+
+/** `factora_core::recibos::DatosReciboManual`: cuenta y mandato vacíos = los del cliente. */
+export interface DatosReciboManual {
+  cliente_id: number;
+  fecha: Fecha | null;
+  vencimiento: Fecha | null;
+  importe: string;
+  concepto: string;
+  iban: string;
+  bic: string;
+  mandato_referencia: string;
+  mandato_fecha: Fecha | null;
+}
+
+export interface ReciboManual extends DatosReciboManual {
+  id: number;
+  cobrado: boolean;
+}
+
+/** `factora_app::ReciboManualDetallado`. */
+export interface ReciboManualDetallado extends ReciboManual {
+  /** «RM00003». */
+  numero: string;
+  cliente: string;
+}
+
+export type ClaseDevolucion = "rechazo" | "devolucion";
+
+/** `factora_app::Devolucion`. */
+export interface Devolucion {
+  id: number;
+  remesa_id: number;
+  recibo: ReciboRemesado;
+  fecha: Fecha;
+  /** Código SEPA (AT-R3): AM04, MD06… */
+  motivo: string;
+  clase: ClaseDevolucion;
+  fichero: string;
+  apunte_id: number | null;
+}
+
+/** `factora_app::DevolucionDetallada`. */
+export interface DevolucionDetallada extends Devolucion {
+  remesa: string;
+  descripcion: string;
+}
+
+export interface SolicitudDevolucion {
+  remesa_id: number;
+  numero: string;
+  motivo: string;
+  fecha: Fecha | null;
+  clase: ClaseDevolucion | null;
+}
+
+/** `factora_app::LineaDevolucion`. */
+export interface LineaDevolucion {
+  referencia: string;
+  importe: string | null;
+  motivo: string;
+  descripcion: string;
+  clase: ClaseDevolucion;
+  remesa: string | null;
+  cliente: string | null;
+  aplicable: boolean;
+  aviso: string | null;
+}
+
+/** `factora_app::ResultadoFicheroDevoluciones`. */
+export interface ResultadoFicheroDevoluciones {
+  formato: string;
+  identificador: string;
+  fecha: Fecha;
+  lineas: LineaDevolucion[];
+  registradas: Devolucion[];
 }
 
 export interface ReciboOmitido {

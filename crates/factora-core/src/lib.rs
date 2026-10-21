@@ -32,7 +32,11 @@ pub mod verifactu;
 pub mod letras;
 pub mod sepa;
 pub mod recibos;
+pub mod devoluciones;
 pub mod etiquetas;
 pub mod listados_maestros;
 pub mod variantes;
 pub mod trazabilidad;
+
+#[cfg(test)]
+mod pruebas_xsd;

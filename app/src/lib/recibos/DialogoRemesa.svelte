@@ -1,13 +1,15 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import * as api from "../api";
   import { elegirDestinoRemesa } from "../dialogos";
   import { mensajeError } from "../errores";
   import { euros, hoy } from "../formato";
-  import type { ReciboPendiente } from "../tipos";
+  import type { CuentaConSaldo, ReciboPendiente } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import CampoFecha from "../componentes/CampoFecha.svelte";
   import Casilla from "../componentes/Casilla.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
+  import Selector from "../componentes/Selector.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialDialogoRemesa } from "./tutorial";
 
@@ -32,6 +34,21 @@
 
   let fechaCobro = $state<string | null>(null);
   let omitir = $state(true);
+  let cuentas = $state<CuentaConSaldo[]>([]);
+  let cuentaId = $state<number | null>(null);
+
+  const opcionesCuenta = $derived([
+    { valor: null as number | null, etiqueta: "(no apuntar en el banco)" },
+    ...cuentas.filter((c) => c.activa).map((c) => ({ valor: c.id as number | null, etiqueta: c.nombre })),
+  ]);
+
+  onMount(async () => {
+    try {
+      cuentas = await api.bancos.listarCuentas();
+    } catch {
+      cuentas = [];
+    }
+  });
   let error = $state<string | null>(null);
   let ocupado = $state(false);
 
@@ -43,12 +60,13 @@
     ocupado = true;
     try {
       const r = await api.remesas.generar(
-        { plazos: recibos.map((x) => x.plazo), fecha_cobro: fechaCobro, omitir_no_domiciliables: omitir },
+        { plazos: recibos.map((x) => x.plazo), fecha_cobro: fechaCobro, omitir_no_domiciliables: omitir, cuenta_id: cuentaId },
         ruta,
       );
       const omitidos = new Set(r.omitidos.map((o) => o.numero));
       const incluidos = new Set(recibos.map((x) => x.numero).filter((n) => !omitidos.has(n)));
       let texto = `Remesa ${r.remesa.identificador}: ${r.remesa.recibos} recibos por ${euros(r.remesa.total)}, guardada en ${ruta}. Los recibos quedan cobrados.`;
+      if (r.remesa.cuenta_id) texto += " El abono queda apuntado en el banco.";
       if (r.omitidos.length > 0) {
         texto += `\nNo incluidos: ${r.omitidos.map((o) => `${o.numero} (${o.cliente}: ${o.motivo})`).join("; ")}.`;
       }
@@ -77,6 +95,11 @@
     <Campo id="remesa-fecha" etiqueta="Fecha de cobro" ayuda="Vacía: el vencimiento de cada recibo (como pronto, mañana).">
       <div class="w-40"><CampoFecha id="remesa-fecha" bind:valor={fechaCobro} describedby="remesa-fecha-mensaje" /></div>
     </Campo>
+    {#if cuentas.length > 0}
+      <Campo id="remesa-cuenta" etiqueta="Apuntar el abono en" ayuda="Opcional: apunta el total en esa cuenta (Bancos). Las devoluciones apuntarán allí su cargo.">
+        <Selector id="remesa-cuenta" opciones={opcionesCuenta} bind:valor={cuentaId} describedby="remesa-cuenta-mensaje" />
+      </Campo>
+    {/if}
     {#if noDomiciliables.length > 0}
       <Casilla
         id="remesa-omitir"

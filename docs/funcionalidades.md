@@ -159,8 +159,18 @@ Filas 45-47, 50 y 52: informes `tarifa_precios`, `existencias`, `inventario` (ta
 liquidación de agentes muestra ya el código y el nombre del agente y solo cuenta facturas (los tiques van a
 vendedores). Filas 23 y 53: pantalla «Recibos y remesas» (recibos en PDF con importe en letra, remesa SEPA
 CORE pain.008.001.02 con deshacer; IBAN, BIC y mandato en la ficha del cliente, identificador de acreedor en la
-empresa; MCP `remesas_*`). Filas 63-64: pantalla «Etiquetas» (hojas A4 en rejilla configurable, EAN-13/EAN-8/
-Code39 dibujados en vectorial; MCP `etiquetas_*`). Falta el recibo manual (pestaña «Nuevos» de FactuCont) y
-registrar devoluciones (pain.002/camt).
+empresa; MCP `remesas_*`). Recibos manuales (la pestaña «Nuevos» de FactuCont: cliente, importe, vencimiento,
+concepto y, si hace falta, cuenta y mandato propios; número «RM00001»; se imprimen y remesan como los demás y se
+cambian o borran mientras no estén remesados). La remesa puede apuntar su abono en una cuenta de Bancos.
+Devoluciones y rechazos: a mano (recibo, motivo SEPA AT-R3, fecha) o leyendo el fichero del banco —pain.002.001.03
+de rechazos y de devoluciones según la guía de implantación de la banca española (AEB/CECA/UNACC, RB 2019), y
+camt.054.001.02—, primero analizando y después registrando, sin duplicar si se lee dos veces; el recibo vuelve a
+pendiente y, si la remesa se apuntó en Bancos, se apunta el cargo; se pueden anular. El XML pain.008 se valida
+contra el XSD oficial de ISO 20022 (`crates/factora-core/esquemas`, prueba `xsd_*` con `xmllint`, marcada
+`#[ignore]`) y sigue las reglas de esa guía (caracteres, longitudes, identificadores sin «/» inicial o final ni
+«//», importes con dos decimales, NOTPROVIDED sin BIC, patrón de BIC del XSD). Filas 63-64: pantalla «Etiquetas»
+(hojas A4 en rejilla configurable, EAN-13/EAN-8/Code39 dibujados en vectorial; MCP `etiquetas_*`). Pendiente en
+remesas: la versión de octubre de 2025 de la guía española describe ya la presentación en pain.008.001.08 (no se
+ha podido descargar para contrastarla); Factora genera pain.008.001.02, la versión de la guía RB 2019.
 
 **Progreso**: se calcula como (✅ + 0,5 × 🟡) / filas no excluidas.

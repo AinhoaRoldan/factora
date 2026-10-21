@@ -35,6 +35,7 @@ mod reloj;
 mod verifactu;
 mod importacion;
 mod recibos;
+mod devoluciones;
 mod etiquetas;
 mod variantes;
 mod trazabilidad;
@@ -84,8 +85,13 @@ pub use importacion::{
     ServicioImportacion, TablaFactuCont,
 };
 pub use recibos::{
-    DatosRemesa, ReciboImprimible, ReciboOmitido, ReciboPendiente, ReciboRemesado, RecibosImprimibles, Remesa,
-    RepositorioRemesas, ResultadoRemesa, ResumenRemesa, ServicioRecibos, SolicitudRemesa,
+    DatosRemesa, ReciboImprimible, ReciboManualDetallado, ReciboOmitido, ReciboPendiente, ReciboRemesado,
+    RecibosImprimibles, Remesa, RepositorioRecibosManuales, RepositorioRemesas, RepositorioSepa, ResultadoRemesa,
+    ResumenRemesa, ServicioRecibos, SolicitudRemesa,
+};
+pub use devoluciones::{
+    DatosDevolucion, Devolucion, DevolucionDetallada, LineaDevolucion, RepositorioDevoluciones,
+    ResultadoFicheroDevoluciones, ServicioDevoluciones, SolicitudDevolucion,
 };
 pub use etiquetas::{
     EtiquetaArticuloElegida, EtiquetaCorrespondencia, EtiquetaImprimible, EtiquetasImprimibles, HojaImprimible,
@@ -115,6 +121,8 @@ pub trait Repositorios:
     + RepositorioEjercicios
     + MantenimientoBase
     + RepositorioRemesas
+    + RepositorioRecibosManuales
+    + RepositorioDevoluciones
     + RepositorioVariantes
     + RepositorioLotes
     + 'static
@@ -140,6 +148,8 @@ impl<T> Repositorios for T where
         + RepositorioEjercicios
         + MantenimientoBase
         + RepositorioRemesas
+        + RepositorioRecibosManuales
+        + RepositorioDevoluciones
         + RepositorioVariantes
         + RepositorioLotes
         + 'static
@@ -172,6 +182,7 @@ pub struct Aplicacion {
     pub mantenimiento: ServicioMantenimiento,
     pub borrado: ServicioBorradoRango,
     pub recibos: ServicioRecibos,
+    pub devoluciones: ServicioDevoluciones,
     pub etiquetas: ServicioEtiquetas,
     pub variantes: ServicioVariantes,
     pub trazabilidad: ServicioTrazabilidad,
@@ -231,6 +242,16 @@ impl Aplicacion {
         .con_efecto(Arc::new(ActualizarPrecioCompra::new(repositorios.clone(), repositorios.clone())));
         let mantenimiento = ServicioMantenimiento::new(repositorios.clone(), repositorios.clone(), reloj.clone());
         let bancos = ServicioBancos::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone());
+        let recibos = ServicioRecibos::new(
+            documentos.clone(),
+            repositorios.clone(),
+            repositorios.clone(),
+            repositorios.clone(),
+            repositorios.clone(),
+            repositorios.clone(),
+            reloj.clone(),
+        )
+        .con_bancos(bancos.clone());
         Self {
             empresa: ServicioEmpresa::new(repositorios.clone()),
             clientes: ServicioClientes::new(repositorios.clone()).con_agentes(repositorios.clone()),
@@ -267,15 +288,8 @@ impl Aplicacion {
             ejercicios: ServicioEjercicios::new(repositorios.clone(), repositorios.clone(), mantenimiento.clone(), reloj.clone()),
             mantenimiento,
             borrado: ServicioBorradoRango::new(documentos.clone(), ejercicio_cerrado),
-            recibos: ServicioRecibos::new(
-                documentos,
-                repositorios.clone(),
-                repositorios.clone(),
-                repositorios.clone(),
-                repositorios.clone(),
-                repositorios.clone(),
-                reloj.clone(),
-            ),
+            devoluciones: ServicioDevoluciones::new(recibos.clone(), repositorios.clone()),
+            recibos,
             avisos: ServicioAvisos::new(repositorios.clone(), repositorios.clone(), reloj),
             etiquetas: ServicioEtiquetas::new(repositorios.clone(), repositorios.clone(), repositorios),
             variantes,

@@ -13,6 +13,7 @@ use factora_core::cliente::{Cliente, DatosCliente};
 use factora_core::correo::{ConfiguracionCorreo, EstadoMensaje, Mensaje, PlantillaCorreo};
 use factora_core::documento::{Documento, Estado, FiltroDocumentos, ResumenDocumento, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
+use factora_core::recibos::{DatosReciboManual, ReciboManual};
 use factora_core::verifactu::{RegistroFacturacion, TipoRegistro};
 
 use factora_core::fiscal::bienes::{Bien, DatosBien};
@@ -47,6 +48,8 @@ pub struct RepositoriosEnMemoria {
     /// Copias pedidas a `MantenimientoBase` (destino y datos).
     pub copias: Mutex<Vec<(Option<PathBuf>, DatosCopia)>>,
     remesas: Mutex<Vec<crate::Remesa>>,
+    recibos_manuales: Mutex<Vec<ReciboManual>>,
+    devoluciones: Mutex<Vec<crate::Devolucion>>,
     variantes: variantes::VariantesEnMemoria,
 }
 
@@ -661,6 +664,51 @@ impl crate::RepositorioRemesas for RepositoriosEnMemoria {
     fn marcar_remesa_deshecha(&self, id: i64) -> Result<(), ErrorRepositorio> {
         self.remesas.lock().unwrap().iter_mut().filter(|r| r.id == id).for_each(|r| r.deshecha = true);
         Ok(())
+    }
+}
+
+impl crate::RepositorioRecibosManuales for RepositoriosEnMemoria {
+    fn listar_recibos_manuales(&self) -> Result<Vec<ReciboManual>, ErrorRepositorio> {
+        Ok(self.recibos_manuales.lock().unwrap().clone())
+    }
+    fn obtener_recibo_manual(&self, id: i64) -> Result<Option<ReciboManual>, ErrorRepositorio> {
+        Ok(self.recibos_manuales.lock().unwrap().iter().find(|r| r.id == id).cloned())
+    }
+    fn insertar_recibo_manual(&self, datos: &DatosReciboManual) -> Result<ReciboManual, ErrorRepositorio> {
+        let mut lista = self.recibos_manuales.lock().unwrap();
+        let id = lista.iter().map(|r| r.id).max().unwrap_or(0) + 1;
+        let recibo = ReciboManual { id, datos: datos.clone(), cobrado: false };
+        lista.push(recibo.clone());
+        Ok(recibo)
+    }
+    fn actualizar_recibo_manual(&self, recibo: &ReciboManual) -> Result<(), ErrorRepositorio> {
+        self.recibos_manuales.lock().unwrap().iter_mut().filter(|r| r.id == recibo.id).for_each(|r| *r = recibo.clone());
+        Ok(())
+    }
+    fn borrar_recibo_manual(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+        let mut lista = self.recibos_manuales.lock().unwrap();
+        let antes = lista.len();
+        lista.retain(|r| r.id != id);
+        Ok(lista.len() < antes)
+    }
+}
+
+impl crate::RepositorioDevoluciones for RepositoriosEnMemoria {
+    fn listar_devoluciones(&self) -> Result<Vec<crate::Devolucion>, ErrorRepositorio> {
+        Ok(self.devoluciones.lock().unwrap().iter().rev().cloned().collect())
+    }
+    fn insertar_devolucion(&self, datos: &crate::DatosDevolucion) -> Result<crate::Devolucion, ErrorRepositorio> {
+        let mut lista = self.devoluciones.lock().unwrap();
+        let id = lista.iter().map(|d| d.id).max().unwrap_or(0) + 1;
+        let devolucion = crate::Devolucion { id, datos: datos.clone() };
+        lista.push(devolucion.clone());
+        Ok(devolucion)
+    }
+    fn borrar_devolucion(&self, id: i64) -> Result<bool, ErrorRepositorio> {
+        let mut lista = self.devoluciones.lock().unwrap();
+        let antes = lista.len();
+        lista.retain(|d| d.id != id);
+        Ok(lista.len() < antes)
     }
 }
 
