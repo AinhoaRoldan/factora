@@ -534,6 +534,7 @@ pub fn documento(
             recargo_equivalencia: recargo,
             retencion: fila.decimal("RETENCION"),
             exento,
+            ..Default::default()
         },
         lineas,
         forma_pago: (!forma.is_empty()).then(|| FormaPago { vencimientos: interpretar(&forma), nombre: forma }),

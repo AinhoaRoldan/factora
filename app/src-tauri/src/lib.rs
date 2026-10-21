@@ -165,6 +165,7 @@ pub fn run() {
             configuracion::obtener_configuracion,
             configuracion::actualizar_configuracion,
             configuracion::restablecer_configuracion,
+            configuracion::aviso_albaranes,
             configuracion::normalizar_codigo_barras,
             configuracion::svg_codigo_barras,
             documentos::siguiente_numero_documento,

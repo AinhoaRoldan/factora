@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import BarraLateral from "./lib/componentes/BarraLateral.svelte";
   import Aviso from "./lib/componentes/Aviso.svelte";
   import PantallaClientes from "./lib/clientes/PantallaClientes.svelte";
@@ -29,6 +29,8 @@
   import PantallaVerifactu from "./lib/verifactu/PantallaVerifactu.svelte";
   import PantallaFormatos from "./lib/formatos/PantallaFormatos.svelte";
   import Tutorial from "./lib/tutorial/Tutorial.svelte";
+  import DialogoAvisoAlbaranes from "./lib/albaranes/DialogoAvisoAlbaranes.svelte";
+  import { avisoAlbaranes } from "./lib/albaranes/aviso.svelte";
   import { tutorial } from "./lib/tutorial/tutorial.svelte";
 
   onMount(() => sesion.cargar());
@@ -46,6 +48,16 @@
       arranque.classList.add("saliendo");
       setTimeout(() => arranque.remove(), 300);
     }, restante);
+  });
+
+  // Al abrir una empresa (también la que se reabre al arrancar), aviso de albaranes por facturar.
+  const empresaAbierta = $derived(sesion.empresa?.codigo ?? null);
+  $effect(() => {
+    if (empresaAbierta === null) return;
+    untrack(() => {
+      avisoAlbaranes.cerrar();
+      avisoAlbaranes.comprobar();
+    });
   });
 
   const ruta = $derived(navegacion.ruta);
@@ -122,6 +134,10 @@
       {/key}
     </main>
   </div>
+{/if}
+
+{#if sesion.empresa && avisoAlbaranes.aviso}
+  <DialogoAvisoAlbaranes aviso={avisoAlbaranes.aviso} ejemplo={avisoAlbaranes.ejemplo} oncerrar={() => avisoAlbaranes.cerrar()} />
 {/if}
 
 {#if calculadora.abierta}

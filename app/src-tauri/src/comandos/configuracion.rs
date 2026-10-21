@@ -1,4 +1,4 @@
-use factora_app::{CodigoBarras, ServicioCodigosBarras};
+use factora_app::{AvisoAlbaranes, CodigoBarras, ServicioCodigosBarras};
 use factora_core::codigo_barras::{OpcionesSvg, Simbologia};
 use factora_core::configuracion::Configuracion;
 use tauri::State;
@@ -19,6 +19,13 @@ pub fn actualizar_configuracion(estado: State<'_, Estado>, configuracion: Config
 #[tauri::command]
 pub fn restablecer_configuracion(estado: State<'_, Estado>) -> Resultado<Configuracion> {
     estado.app()?.configuracion.restablecer()
+}
+
+/// Aviso al abrir la empresa: albaranes sin facturar próximos al plazo legal (vacío si la opción
+/// está desactivada).
+#[tauri::command]
+pub fn aviso_albaranes(estado: State<'_, Estado>) -> Resultado<AvisoAlbaranes> {
+    estado.app()?.avisos.albaranes_al_abrir()
 }
 
 #[tauri::command]

@@ -259,6 +259,8 @@
   $effect(() => {
     const lineas = $state.snapshot(datos.lineas);
     const condiciones = $state.snapshot(datos.condiciones);
+    // Como al guardar: sin «ajustar el IVA de los tiques», la cuota de un tique con IVA incluido es base × tipo.
+    condiciones.cuota_sobre_base = tipo === "tique" && condiciones.iva_incluido && configuracion?.ajustar_iva_tiques === false;
     if (cargando) return;
     clearTimeout(temporizadorTotales);
     temporizadorTotales = setTimeout(async () => {

@@ -6,6 +6,7 @@
 //! esos casos están marcados como **diferencia intencionada** en la documentación.
 
 pub mod agente;
+pub mod albaranes;
 pub mod articulo;
 pub mod banco;
 pub mod calculo;

@@ -66,8 +66,12 @@ pub fn deshacer_remesa(estado: State<'_, Estado>, id: i64) -> Resultado<ResumenR
     estado.app()?.recibos.deshacer_remesa(id)
 }
 
-/// Identificador de acreedor SEPA que corresponde a un NIF y un sufijo.
+/// Identificador de acreedor SEPA que corresponde a un NIF y un sufijo (vacío = el sufijo de
+/// recibos de la configuración de la empresa abierta, el que llevan las remesas).
 #[tauri::command]
-pub fn identificador_acreedor(nif: String, sufijo: String) -> String {
-    factora_core::sepa::identificador_acreedor(&nif, &sufijo)
+pub fn identificador_acreedor(estado: State<'_, Estado>, nif: String, sufijo: String) -> Resultado<String> {
+    match estado.app() {
+        Ok(app) => app.recibos.identificador_acreedor(&nif, &sufijo),
+        Err(_) => Ok(factora_core::sepa::identificador_acreedor(&nif, &sufijo)),
+    }
 }

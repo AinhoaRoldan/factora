@@ -82,11 +82,13 @@ impl ServicioCobros {
         };
         // El apunte se valida (concepto, importe) antes de tocar el documento.
         let datos = datos.validar()?;
-        let documento = self.documentos.marcar_plazo(doc.id, cobro.numero, true)?;
+        // Los plazos no se borran (opción `borrar_plazos_pagados`) hasta que el apunte está hecho:
+        // si falla, el plazo vuelve a quedar pendiente.
+        let documento = self.documentos.marcar_plazo_conservando(doc.id, cobro.numero, true)?;
         match self.bancos.crear_apunte(cuenta.id, datos) {
-            Ok(apunte) => Ok(ResultadoCobro { documento, apunte }),
+            Ok(apunte) => Ok(ResultadoCobro { documento: self.documentos.borrar_plazos_pagados(documento)?, apunte }),
             Err(e) => {
-                self.documentos.marcar_plazo(doc.id, cobro.numero, false)?;
+                self.documentos.marcar_plazo_conservando(doc.id, cobro.numero, false)?;
                 Err(e)
             }
         }

@@ -55,6 +55,17 @@ pub fn identificador_acreedor(nif: &str, sufijo: &str) -> String {
     format!("ES{:02}{sufijo}{nif}", control_acreedor("ES", &nif))
 }
 
+/// Cambia el sufijo (código de actividad, posiciones 5 a 7) de un identificador de acreedor ya
+/// válido. Los dígitos de control no dependen del sufijo, así que el resultado sigue siendo válido.
+/// Un sufijo vacío deja el identificador como estaba.
+pub fn con_sufijo(identificador: &str, sufijo: &str) -> String {
+    let sufijo = sufijo.trim().to_uppercase();
+    if sufijo.is_empty() || identificador.len() < 7 || !identificador.is_char_boundary(7) {
+        return identificador.to_string();
+    }
+    format!("{}{sufijo}{}", &identificador[..4], &identificador[7..])
+}
+
 /// Normaliza (sin espacios, en mayúsculas) y valida un identificador de acreedor SEPA.
 /// En España el identificador nacional es el NIF, que también se comprueba.
 pub fn validar_identificador_acreedor(entrada: &str) -> Result<String, ErrorSepa> {
@@ -295,6 +306,9 @@ mod tests {
         assert_eq!(validar_identificador_acreedor("ES70000B12345678").unwrap_err(), ErrorSepa::Formato("ES70000B12345678".into()), "NIF incorrecto");
         assert_eq!(validar_identificador_acreedor("ES71ZZZ12345671F"), Err(ErrorSepa::Control("ES71ZZZ12345671F".into(), 98)));
         assert!(matches!(validar_identificador_acreedor("ES7"), Err(ErrorSepa::Formato(_))));
+        assert_eq!(con_sufijo("ES98ZZZ12345671F", "a01"), "ES98A0112345671F");
+        assert_eq!(validar_identificador_acreedor(&con_sufijo("ES98ZZZ12345671F", "000")), Ok("ES9800012345671F".into()));
+        assert_eq!(con_sufijo("ES98ZZZ12345671F", " "), "ES98ZZZ12345671F");
         assert_eq!(control_acreedor("ES", "75546719E"), 41);
     }
 

@@ -149,9 +149,9 @@
             <Casilla id="config-existencias" etiqueta="Avisar de existencias insuficientes" bind:checked={config.aviso_existencias}
               descripcion="Aviso (sin impedirlo) al vender más unidades de las disponibles." />
             <Casilla id="config-precio-compra" etiqueta="Actualizar el precio de compra" bind:checked={config.actualizar_precio_compra}
-              descripcion="Los gastos y pedidos recibidos actualizan el precio de compra del artículo." />
+              descripcion="Al guardar un gasto o recibir un pedido, sus líneas fijan el precio de compra del artículo (con su descuento, sin IVA) y las tarifas con margen lo siguen." />
             <Casilla id="config-concatenar" etiqueta="Concatenar comentarios al imprimir" bind:checked={config.concatenar_comentarios}
-              descripcion="Una línea de comentario se une con la siguiente formando un párrafo." />
+              descripcion="Al imprimir, el texto de cada línea de comentario se une a la línea siguiente en un solo renglón." />
             <Campo id="config-descuento" etiqueta="Descuento habitual del cliente">
               <Selector id="config-descuento" opciones={DESTINOS_DESCUENTO} bind:valor={config.descuento_cliente} />
             </Campo>
@@ -169,7 +169,7 @@
                 bind:valor={config.limite_tique} invalido={Boolean(errores.limite_tique)} describedby={ayuda("limite_tique")} />
             </Campo>
             <Casilla id="config-ajustar" etiqueta="Ajustar el IVA de los tiques con IVA incluido" bind:checked={config.ajustar_iva_tiques}
-              descripcion="La cuota se calcula como total − base para que cuadre el total tecleado." />
+              descripcion="La cuota se calcula como total − base para que cuadre el total tecleado; sin marcar, base × tipo (puede variar un céntimo)." />
           </div>
         </section>
 
@@ -177,10 +177,10 @@
           <h2 class="titulo">Cobros y albaranes</h2>
           <div class="flex flex-col gap-3">
             <Casilla id="config-borrar-plazos" etiqueta="Borrar los plazos al cobrar el último" bind:checked={config.borrar_plazos_pagados}
-              descripcion="Se pierde el historial de plazos pagados; no se recomienda." />
+              descripcion="También al cobrar desde Bancos o en una remesa. Se pierde el historial de plazos pagados; no se recomienda." />
             <div class="flex items-end gap-3">
               <Casilla id="config-aviso-albaranes" etiqueta="Avisar de albaranes sin facturar" bind:checked={config.aviso_albaranes}
-                descripcion="Al abrir la empresa, con estos días de antelación." />
+                descripcion="Al abrir la empresa, los que tengan que facturarse (antes del día 16 del mes siguiente) en estos días o menos." />
               <Campo id="config-dias_aviso_albaranes" etiqueta="Días" error={errores.dias_aviso_albaranes} clase="w-20 shrink-0">
                 <input id="config-dias_aviso_albaranes" class="entrada text-right tabular-nums" inputmode="numeric" maxlength="2"
                   bind:value={dias} disabled={!config.aviso_albaranes}
@@ -188,7 +188,7 @@
               </Campo>
             </div>
             <Campo id="config-sufijo_recibos" etiqueta="Sufijo de recibos bancarios" error={errores.sufijo_recibos}
-              ayuda="Tres caracteres para los ficheros de remesas; cámbialo solo si lo pide el banco." clase="w-64">
+              ayuda="Va en el identificador de acreedor de las remesas SEPA; cámbialo solo si lo pide el banco." clase="w-64">
               <input id="config-sufijo_recibos" class="entrada uppercase tabular-nums" maxlength="3" bind:value={config.sufijo_recibos}
                 aria-invalid={errores.sufijo_recibos ? "true" : undefined} aria-describedby="config-sufijo_recibos-mensaje" />
             </Campo>
@@ -204,7 +204,7 @@
             <Campo id="config-texto_duplicado" etiqueta="Texto de DUPLICADO" error={errores.texto_duplicado}>
               <input id="config-texto_duplicado" class="entrada" bind:value={config.texto_duplicado} />
             </Campo>
-            <p class="col-span-2 text-[12px] text-texto-2">En los originales y en los envíos por correo el campo queda vacío.</p>
+            <p class="col-span-2 text-[12px] text-texto-2">El primer ejemplar sale como ORIGINAL; los demás, con el texto de copia. Al volver a imprimir o enviar por correo un documento ya impreso sale el de duplicado.</p>
           </div>
         </section>
 

@@ -3,6 +3,7 @@
 
 mod agentes;
 mod articulos;
+mod avisos;
 mod bancos;
 mod calculo;
 mod catalogos;

@@ -40,6 +40,7 @@ impl ServidorFactora {
             + Self::r_informes()
             + Self::r_correo()
             + Self::r_articulos()
+            + Self::r_avisos()
             + Self::r_proveedores()
             + Self::r_agentes()
             + Self::r_catalogos()

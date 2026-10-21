@@ -12,6 +12,7 @@
 use rust_decimal::{Decimal, RoundingStrategy};
 use serde::{Deserialize, Serialize};
 
+use crate::dinero::con_descuento;
 use crate::documento::Linea;
 use crate::validacion::{ErroresValidacion, Validador, porcentaje, recortar};
 
@@ -176,6 +177,19 @@ pub fn convertir_precio(precio: Decimal, iva: Decimal, de_incluido: bool, a_incl
     };
     let redondeado = convertido.round_dp_with_strategy(DECIMALES_PRECIO_MAX, RoundingStrategy::MidpointAwayFromZero).normalize();
     if redondeado.scale() < 2 { redondear_precio(redondeado, 2) } else { redondeado }
+}
+
+/// Coste unitario que una línea de compra (gasto o pedido recibido) fija como precio de compra
+/// del artículo: el precio con el descuento de la línea (con los decimales del precio, entre 2 y
+/// 5), pasado a «con IVA» o «sin IVA» según cómo guarde el artículo sus precios (normalmente sin
+/// IVA). `None` si la línea no da un coste: comentarios, devoluciones (cantidad no positiva) y
+/// líneas sin importe (regalos, descuento del 100 %).
+pub fn coste_de_linea(linea: &Linea, iva_incluido_documento: bool, iva_incluido_articulo: bool) -> Option<Decimal> {
+    if linea.comentario || linea.cantidad <= Decimal::ZERO || linea.precio <= Decimal::ZERO {
+        return None;
+    }
+    let neto = redondear_precio(con_descuento(linea.precio, linea.descuento), decimales_precio(linea.precio));
+    (neto > Decimal::ZERO).then(|| convertir_precio(neto, linea.iva, iva_incluido_documento, iva_incluido_articulo))
 }
 
 impl DatosArticulo {
@@ -404,6 +418,18 @@ mod tests {
         assert_eq!(con_iva.linea(1, false).unwrap().precio, dec!(8.26446));
         assert_eq!(con_iva.linea(1, true).unwrap().precio, dec!(10.00));
         assert_eq!(convertir_precio(dec!(12.10), dec!(21), true, false).to_string(), "10.00");
+    }
+
+    #[test]
+    fn coste_de_una_linea_de_compra() {
+        let linea = |precio, descuento, iva| Linea { precio, descuento, iva, cantidad: dec!(2), ..Default::default() };
+        assert_eq!(coste_de_linea(&linea(dec!(10.00), dec!(0), dec!(21)), false, false), Some(dec!(10.00)));
+        assert_eq!(coste_de_linea(&linea(dec!(10.333), dec!(7.5), dec!(21)), false, false), Some(dec!(9.558)), "con el descuento de la línea");
+        assert_eq!(coste_de_linea(&linea(dec!(12.10), dec!(0), dec!(21)), true, false), Some(dec!(10.00)), "el coste del artículo va sin IVA");
+        assert_eq!(coste_de_linea(&linea(dec!(10.00), dec!(0), dec!(21)), false, true), Some(dec!(12.10)), "salvo que el artículo lo incluya");
+        assert_eq!(coste_de_linea(&linea(dec!(5), dec!(100), dec!(21)), false, false), None, "regalo");
+        assert_eq!(coste_de_linea(&Linea { cantidad: dec!(-1), ..linea(dec!(5), dec!(0), dec!(21)) }, false, false), None, "devolución");
+        assert_eq!(coste_de_linea(&Linea::comentario("Portes"), false, false), None);
     }
 
     #[test]

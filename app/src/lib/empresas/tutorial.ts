@@ -328,12 +328,12 @@ export const tutorialEmpresa: DefinicionTutorial = {
       elemento: campo("datos-identificador_sepa"),
       titulo: "Identificador de acreedor SEPA",
       texto:
-        "Solo hace falta si cobras con recibos domiciliados: es el código que te identifica ante los bancos de tus clientes, por ejemplo «ES98ZZZ12345671F». Si tu banco te ha dado uno, escribe ese.",
+        "Solo hace falta si cobras con recibos domiciliados: es el código que te identifica ante los bancos de tus clientes, por ejemplo «ES9800012345671F». Si tu banco te ha dado uno, escribe ese. Las tres letras o números que van tras los dos dígitos de control (el sufijo) salen en las remesas de Configuración → «Sufijo de recibos bancarios».",
     },
     {
       elemento: marca("datos-empresa-calcular-sepa"),
       titulo: "Calcular",
-      texto: "Si no te han dado ninguno, este botón lo calcula a partir de tu NIF con el sufijo habitual ZZZ. Necesita que el NIF esté relleno, y no se guarda hasta que pulses Guardar.",
+      texto: "Si no te han dado ninguno, este botón lo calcula a partir de tu NIF con el sufijo de recibos de la configuración («000» si no lo has cambiado). Necesita que el NIF esté relleno, y no se guarda hasta que pulses Guardar.",
     },
     {
       elemento: marca("datos-empresa-epigrafes"),
