@@ -27,6 +27,7 @@ mod documentos;
 mod ejercicios;
 mod empresa;
 mod envio_aeat;
+mod envio_empresas;
 mod error;
 mod fiscal;
 mod impresion;
@@ -95,7 +96,10 @@ pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioE
 pub use declaracion::{SISTEMA_CODIGO, SISTEMA_NOMBRE, declaracion_responsable};
 pub use envio_aeat::{
     ClienteAeat, CorreccionRegistro, EstadoEnvioAutomatico, FabricanteSif, RegistroConProblema, PRODUCCION_HABILITADA, RegistroParaEnviar, RepositorioEnviosAeat, ResultadoEnvioAeat, ServicioEnvioAeat,
-    VistaPreviaEnvio,
+    SituacionCertificado, SituacionEnvio, VistaPreviaEnvio,
+};
+pub use envio_empresas::{
+    EnvioDeEmpresa, EnvioMultiempresa, FalloDeEmpresa, InformePaso, MAX_REVISIONES_POR_PASO, ResumenEnvioEmpresa, VIGENCIA_LISTA,
 };
 pub use error::{ErrorApp, ErrorRepositorio};
 pub use impresion::{

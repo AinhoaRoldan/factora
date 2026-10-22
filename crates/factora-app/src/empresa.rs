@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use factora_core::empresa::{self, DatosEmpresa, ResumenEmpresa};
 
@@ -66,11 +67,14 @@ pub struct GestorEmpresas {
     maquetador: Option<Arc<dyn Maquetador>>,
     enviador: Option<Arc<dyn EnviadorCorreo>>,
     envio_aeat: Option<(GestorCertificados, Arc<dyn ClienteAeat>)>,
+    /// Sube cada vez que aparece una empresa nueva (alta, importación, restauración): quien guarda
+    /// la lista de empresas sabe así cuándo ya no vale.
+    generacion: Arc<AtomicU64>,
 }
 
 impl GestorEmpresas {
     pub fn new(almacen: Arc<dyn AlmacenEmpresas>) -> Self {
-        Self { almacen, maquetador: None, enviador: None, envio_aeat: None }
+        Self { almacen, maquetador: None, enviador: None, envio_aeat: None, generacion: Arc::default() }
     }
 
     /// Maquetador de PDF que se inyecta en cada empresa que se abre o crea.
@@ -99,6 +103,15 @@ impl GestorEmpresas {
             app = app.con_enviador_correo(e.clone());
         }
         app
+    }
+
+    /// Número que cambia cuando se crea o restaura una empresa (los clones del gestor lo comparten).
+    pub fn generacion(&self) -> u64 {
+        self.generacion.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn empresa_nueva(&self) {
+        self.generacion.fetch_add(1, Ordering::SeqCst);
     }
 
     pub fn listar(&self) -> Result<Vec<ResumenEmpresa>, ErrorApp> {
@@ -150,7 +163,9 @@ impl GestorEmpresas {
         if self.almacen.existe(&datos.codigo)? {
             return Err(ErrorApp::Duplicado { entidad: "empresa", campo: "codigo", valor: datos.codigo });
         }
-        Ok(self.preparar(self.almacen.crear(&datos)?))
+        let app = self.almacen.crear(&datos)?;
+        self.empresa_nueva();
+        Ok(self.preparar(app))
     }
 
     pub fn abrir(&self, codigo: &str) -> Result<Aplicacion, ErrorApp> {

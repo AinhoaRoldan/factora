@@ -45,7 +45,7 @@ describe("envio", () => {
   });
 
   it("avisa del envío automático solo cuando hay registros sin remitir y algo va mal", () => {
-    const base: EstadoEnvioAutomatico = { entorno: "pruebas", activado: true, pendientes: 3, decision: { tipo: "enviar" }, incidencia: false, ultimo_error: null, por_subsanar: 0 };
+    const base: EstadoEnvioAutomatico = { entorno: "pruebas", activado: true, pendientes: 3, decision: { tipo: "enviar" }, incidencia: false, ultimo_error: null, por_subsanar: 0, representante: null };
     expect(avisoAutomatico({ ...base, activado: false })).toBeNull();
     expect(avisoAutomatico({ ...base, pendientes: 0 })).toBeNull();
     expect(avisoAutomatico({ ...base, decision: { tipo: "esperar", segundos: 30 } })).toBeNull();

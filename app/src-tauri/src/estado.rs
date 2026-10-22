@@ -3,12 +3,14 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 
-use factora_app::{Aplicacion, ErrorApp, GestorCertificados, GestorEmpresas};
+use factora_app::{Aplicacion, EnvioMultiempresa, ErrorApp, GestorCertificados, GestorEmpresas};
 
 pub struct Estado {
     pub empresas: GestorEmpresas,
     /// Almacén de certificados, común a todas las empresas.
     pub certificados: GestorCertificados,
+    /// Envío a la AEAT de todas las empresas (hilo de segundo plano y pantalla «Todas las empresas»).
+    pub envio_empresas: EnvioMultiempresa,
     abierta: RwLock<Option<Aplicacion>>,
     /// Fichero donde se recuerda la última empresa abierta.
     ultima: PathBuf,
@@ -18,8 +20,8 @@ pub struct Estado {
 }
 
 impl Estado {
-    pub fn new(empresas: GestorEmpresas, certificados: GestorCertificados, ultima: PathBuf) -> Self {
-        let estado = Self { empresas, certificados, abierta: RwLock::new(None), ultima, masiva: Arc::new(Mutex::new(())) };
+    pub fn new(empresas: GestorEmpresas, certificados: GestorCertificados, envio_empresas: EnvioMultiempresa, ultima: PathBuf) -> Self {
+        let estado = Self { empresas, certificados, envio_empresas, abierta: RwLock::new(None), ultima, masiva: Arc::new(Mutex::new(())) };
         estado.abrir_inicial();
         estado
     }

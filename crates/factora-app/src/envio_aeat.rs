@@ -4,7 +4,8 @@
 //! - el entorno por omisión es **pruebas**; el envío a producción está bloqueado
 //!   ([`PRODUCCION_HABILITADA`]) hasta que se habilite de forma expresa;
 //! - solo se usa el certificado elegido por la empresa y solo si es de su titular (persona o
-//!   entidad representada) y está vigente;
+//!   entidad representada) y está vigente; si la empresa tiene un **representante** (gestoría), el
+//!   certificado debe ser el del representante y el mensaje lo declara en la cabecera;
 //! - se respeta el tiempo de espera entre envíos que indica la AEAT;
 //! - nunca se reenvía lo que la AEAT ya tiene (aceptado, aunque sea con errores).
 
@@ -22,6 +23,7 @@ use factora_core::verifactu_xml::{
 use serde::{Deserialize, Serialize};
 
 use factora_core::certificado::EstadoCertificado;
+use factora_core::configuracion::{Configuracion, RepresentanteAeat};
 use factora_core::validacion::ErrorCampo;
 
 use crate::certificados::{GestorCertificados, Identidad};
@@ -137,6 +139,65 @@ pub struct EstadoEnvioAutomatico {
     pub ultimo_error: Option<String>,
     /// Registros que la AEAT rechazó o aceptó con errores y están por subsanar.
     pub por_subsanar: u32,
+    /// Quien envía en nombre de la empresa, si tiene representante (el certificado es el suyo).
+    pub representante: Option<RepresentanteAeat>,
+}
+
+/// Quién debe ser el titular del certificado con el que se envía.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Firmante {
+    nombre: String,
+    nif: String,
+    /// Es el representante de la empresa, no la empresa.
+    representante: bool,
+}
+
+impl Firmante {
+    /// «de la empresa» o «del representante», para los mensajes.
+    fn de_quien(&self) -> &'static str {
+        if self.representante { "del representante" } else { "de la empresa" }
+    }
+}
+
+/// Cómo está el certificado con el que enviaría una empresa (el suyo o el de su representante).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum SituacionCertificado {
+    /// Este programa no puede enviar a la AEAT (sin almacén de certificados).
+    NoDisponible,
+    /// No hay certificado elegido.
+    SinCertificado,
+    /// El elegido ya no está en el almacén.
+    NoEncontrado,
+    Caducado,
+    Futuro,
+    /// No es del titular que hace falta (la empresa o su representante).
+    Ajeno,
+    /// Sirve, pero la contraseña no está en el llavero: no puede enviar solo.
+    SinContrasena,
+    /// Sirve y caduca pronto.
+    CaducaPronto { dias: i64 },
+    Vigente,
+}
+
+impl SituacionCertificado {
+    /// El certificado, tal como está, impediría un envío o lo hará pronto.
+    pub fn es_problema(self) -> bool {
+        matches!(self, Self::NoEncontrado | Self::Caducado | Self::Futuro | Self::Ajeno | Self::CaducaPronto { .. })
+    }
+}
+
+/// Todo lo que se sabe del envío de una empresa, sin enviar nada.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct SituacionEnvio {
+    pub estado: EstadoEnvioAutomatico,
+    pub certificado: SituacionCertificado,
+    /// Titular del certificado elegido, si lo hay.
+    pub titular_certificado: Option<String>,
+    /// El envío más reciente en el entorno.
+    pub ultimo_envio: Option<EnvioAeat>,
 }
 
 #[derive(Clone)]
@@ -190,33 +251,71 @@ impl ServicioEnvioAeat {
         Ok(fallos_seguidos(&self.repositorio.envios(entorno, 24)?))
     }
 
-    /// Por qué no se puede enviar solo con el certificado de la empresa (`None` = se puede).
-    fn bloqueo_automatico(&self) -> Result<Option<String>, ErrorApp> {
-        let (Some(certificados), Some(_)) = (&self.certificados, &self.cliente) else {
-            return Ok(Some("el envío a la AEAT no está disponible en este programa".into()));
-        };
+    /// Quién debe firmar: el representante de la empresa, si lo tiene, o la propia empresa.
+    fn firmante(&self) -> Result<(Firmante, Configuracion), ErrorApp> {
         let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
-        let Some(huella) = self.configuracion.obtener_configuracion()?.unwrap_or_default().certificado else {
-            return Ok(Some("la empresa no tiene certificado: elígelo en Utilidades → Certificados".into()));
+        let configuracion = self.configuracion.obtener_configuracion()?.unwrap_or_default();
+        let firmante = match &configuracion.representante_aeat {
+            Some(r) => Firmante { nombre: r.nombre.clone(), nif: r.nif.clone(), representante: true },
+            None => Firmante { nombre: empresa.nombre, nif: empresa.nif, representante: false },
         };
-        let Ok(certificado) = certificados.obtener(&huella) else {
-            return Ok(Some("el certificado de la empresa ya no está en el almacén".into()));
+        Ok((firmante, configuracion))
+    }
+
+    /// Cómo está el certificado de la empresa (o de su representante) para enviar.
+    pub fn situacion_certificado(&self) -> Result<SituacionCertificado, ErrorApp> {
+        Ok(self.certificado_y_titular()?.0)
+    }
+
+    fn certificado_y_titular(&self) -> Result<(SituacionCertificado, Option<String>), ErrorApp> {
+        let (firmante, configuracion) = self.firmante()?;
+        let (Some(certificados), Some(_)) = (&self.certificados, &self.cliente) else { return Ok((SituacionCertificado::NoDisponible, None)) };
+        let Some(huella) = configuracion.certificado else { return Ok((SituacionCertificado::SinCertificado, None)) };
+        let Ok(certificado) = certificados.obtener(&huella) else { return Ok((SituacionCertificado::NoEncontrado, None)) };
+        let titular = Some(certificado.datos.titular.clone());
+        let situacion = match certificado.estado {
+            EstadoCertificado::Caducado => SituacionCertificado::Caducado,
+            EstadoCertificado::Futuro => SituacionCertificado::Futuro,
+            _ if !certificado.datos.sirve_para(&firmante.nif) => SituacionCertificado::Ajeno,
+            _ if !certificado.clave_guardada => SituacionCertificado::SinContrasena,
+            EstadoCertificado::CaducaPronto { dias } => SituacionCertificado::CaducaPronto { dias },
+            EstadoCertificado::Vigente => SituacionCertificado::Vigente,
         };
-        let motivo = match certificado.estado {
-            EstadoCertificado::Caducado => Some("el certificado de la empresa está caducado".to_string()),
-            EstadoCertificado::Futuro => Some("el certificado de la empresa todavía no es válido".to_string()),
-            _ if !certificado.datos.sirve_para(&empresa.nif) => Some(format!("el certificado no es de {} ({})", empresa.nombre, empresa.nif)),
-            _ if !certificado.clave_guardada => {
+        Ok((situacion, titular))
+    }
+
+    /// Por qué no se puede enviar solo con el certificado (`None` = se puede).
+    fn bloqueo_automatico(&self) -> Result<Option<String>, ErrorApp> {
+        let (firmante, _) = self.firmante()?;
+        let quien = firmante.de_quien();
+        Ok(match self.situacion_certificado()? {
+            SituacionCertificado::NoDisponible => Some("el envío a la AEAT no está disponible en este programa".into()),
+            SituacionCertificado::SinCertificado => Some("la empresa no tiene certificado: elígelo en Utilidades → Certificados".into()),
+            SituacionCertificado::NoEncontrado => Some(format!("el certificado {quien} ya no está en el almacén")),
+            SituacionCertificado::Caducado => Some(format!("el certificado {quien} está caducado")),
+            SituacionCertificado::Futuro => Some(format!("el certificado {quien} todavía no es válido")),
+            SituacionCertificado::Ajeno if firmante.representante => {
+                Some(format!("el certificado no es del representante {} ({}): elige el suyo", firmante.nombre, firmante.nif))
+            }
+            SituacionCertificado::Ajeno => Some(format!("el certificado no es de {} ({})", firmante.nombre, firmante.nif)),
+            SituacionCertificado::SinContrasena => {
                 Some("la contraseña del certificado no está recordada en el llavero: sin ella no se puede enviar solo".to_string())
             }
-            _ => None,
-        };
-        Ok(motivo)
+            SituacionCertificado::CaducaPronto { .. } | SituacionCertificado::Vigente => None,
+        })
+    }
+
+    /// Todo lo que se sabe del envío de la empresa (estado, certificado, último envío) sin enviar nada.
+    pub fn situacion(&self, entorno: EntornoAeat) -> Result<SituacionEnvio, ErrorApp> {
+        let estado = self.estado_automatico(entorno)?;
+        let (certificado, titular_certificado) = self.certificado_y_titular()?;
+        Ok(SituacionEnvio { estado, certificado, titular_certificado, ultimo_envio: self.repositorio.ultimo_envio(entorno)? })
     }
 
     /// Estado del envío automático sin enviar nada.
     pub fn estado_automatico(&self, entorno: EntornoAeat) -> Result<EstadoEnvioAutomatico, ErrorApp> {
-        let activado = self.configuracion.obtener_configuracion()?.unwrap_or_default().envio_automatico_aeat;
+        let configuracion = self.configuracion.obtener_configuracion()?.unwrap_or_default();
+        let activado = configuracion.envio_automatico_aeat;
         let (listos, _) = self.preparar(entorno, MAXIMO_REGISTROS_POR_ENVIO)?;
         let envios = self.repositorio.envios(entorno, 24)?;
         let fallos = fallos_seguidos(&envios);
@@ -236,6 +335,7 @@ impl ServicioEnvioAeat {
             incidencia: fallos > 0,
             ultimo_error: envios.first().and_then(|e| e.error.clone()),
             por_subsanar: self.registros_con_problemas(entorno)?.iter().filter(|p| p.subsanable).count() as u32,
+            representante: configuracion.representante_aeat,
         })
     }
 
@@ -243,13 +343,18 @@ impl ServicioEnvioAeat {
     /// envía los pendientes con la contraseña recordada. Lo llama un temporizador del adaptador
     /// cada pocos segundos; es barato cuando no hay nada que hacer.
     pub fn automatico(&self, entorno: EntornoAeat) -> Result<EstadoEnvioAutomatico, ErrorApp> {
+        Ok(self.automatico_con_envio(entorno)?.0)
+    }
+
+    /// Como [`Self::automatico`], pero devuelve también el envío que se haya hecho en este paso.
+    pub fn automatico_con_envio(&self, entorno: EntornoAeat) -> Result<(EstadoEnvioAutomatico, Option<ResultadoEnvioAeat>), ErrorApp> {
         let estado = self.estado_automatico(entorno)?;
         if estado.decision == DecisionEnvio::Enviar {
             // Un fallo (sin red, rechazo…) queda anotado en el envío y se reflejará en el estado.
-            let _ = self.enviar_pendientes(entorno, MAXIMO_REGISTROS_POR_ENVIO, None);
-            return self.estado_automatico(entorno);
+            let enviado = self.enviar_pendientes(entorno, MAXIMO_REGISTROS_POR_ENVIO, None).ok();
+            return Ok((self.estado_automatico(entorno)?, enviado));
         }
-        Ok(estado)
+        Ok((estado, None))
     }
 
     fn sistema(&self, codigo_empresa: &str) -> SistemaInformatico {
@@ -396,7 +501,13 @@ impl ServicioEnvioAeat {
 
     fn sobre(&self, listos: &[(RegistroFacturacion, DatosEnvio)], incidencia: bool) -> Result<String, ErrorApp> {
         let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
-        let cabecera = Cabecera { nombre: empresa.nombre.clone(), nif: empresa.nif.clone(), incidencia };
+        let representante = self
+            .configuracion
+            .obtener_configuracion()?
+            .unwrap_or_default()
+            .representante_aeat
+            .map(|r| Persona { nombre: r.nombre, id: IdPersona::Nif(r.nif) });
+        let cabecera = Cabecera { nombre: empresa.nombre.clone(), nif: empresa.nif.clone(), incidencia, representante };
         let xml = envio_xml(&cabecera, listos, &self.sistema(&empresa.codigo)).map_err(|e| no_permitido(e.to_string()))?;
         Ok(sobre_soap(&xml))
     }
@@ -419,11 +530,8 @@ impl ServicioEnvioAeat {
         }
         let certificados = self.certificados.as_ref().ok_or_else(|| no_permitido("no hay almacén de certificados disponible"))?;
         let cliente = self.cliente.as_ref().ok_or_else(|| no_permitido("el envío a la AEAT no está disponible en este programa"))?;
-        let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
-        let huella = self
-            .configuracion
-            .obtener_configuracion()?
-            .unwrap_or_default()
+        let (firmante, configuracion) = self.firmante()?;
+        let huella = configuracion
             .certificado
             .ok_or_else(|| no_permitido("la empresa no tiene certificado: elige uno en Utilidades → Certificados"))?;
         let espera = segundos_de_espera(self.repositorio.ultimo_envio(entorno)?.as_ref(), self.reloj.ahora());
@@ -435,10 +543,11 @@ impl ServicioEnvioAeat {
             return Err(no_permitido("no hay registros pendientes de enviar"));
         }
         let identidad = certificados.identidad(&huella, clave)?;
-        if !identidad.datos.sirve_para(&empresa.nif) {
+        if !identidad.datos.sirve_para(&firmante.nif) {
+            let quien = if firmante.representante { "del representante " } else { "de " };
             return Err(no_permitido(format!(
-                "el certificado de {} no es de {} ({}): la AEAT no aceptaría el envío",
-                identidad.datos.titular, empresa.nombre, empresa.nif
+                "el certificado de {} no es {quien}{} ({}): la AEAT no aceptaría el envío",
+                identidad.datos.titular, firmante.nombre, firmante.nif
             )));
         }
         // Si el envío anterior falló, estos registros llegan retrasados por una incidencia técnica.

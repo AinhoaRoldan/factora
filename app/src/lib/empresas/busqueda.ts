@@ -24,7 +24,7 @@ export function contieneTodas(paja: string, texto: string): boolean {
 }
 
 /** 0: coincide exactamente con el código o el NIF; 1: el nombre empieza por lo escrito; 2: el resto. */
-function puntuar(e: ResumenEmpresa, palabras: string[], texto: string): number {
+function puntuar(e: Pick<ResumenEmpresa, "codigo" | "nombre" | "nif">, palabras: string[], texto: string): number {
   const codigo = normalizar(e.codigo);
   const nif = normalizar(e.nif);
   const nombre = normalizar(e.nombre);
@@ -36,7 +36,7 @@ function puntuar(e: ResumenEmpresa, palabras: string[], texto: string): number {
  * Empresas que contienen todas las palabras escritas (en cualquier orden) en su nombre, código o NIF.
  * Sin texto devuelve todas. Las mejores coincidencias van primero y, a igualdad, se conserva el orden.
  */
-export function filtrarEmpresas(empresas: ResumenEmpresa[], texto: string): ResumenEmpresa[] {
+export function filtrarEmpresas<T extends Pick<ResumenEmpresa, "codigo" | "nombre" | "nif">>(empresas: T[], texto: string): T[] {
   const buscado = normalizar(texto);
   if (buscado === "") return empresas;
   const palabras = buscado.split(" ");

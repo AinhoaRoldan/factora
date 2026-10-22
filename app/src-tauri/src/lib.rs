@@ -9,7 +9,7 @@ mod estado;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use factora_app::GestorEmpresas;
+use factora_app::{EnvioMultiempresa, GestorEmpresas, RelojSistema};
 use factora_db::AlmacenSqlite;
 use tauri::{Emitter, Manager};
 
@@ -26,17 +26,18 @@ const VARIABLE_DATOS: &str = "FACTORA_DATOS";
 /// Segundos entre cada paso del envío automático a la AEAT (barato si no hay nada pendiente).
 const PERIODO_ENVIO_AUTOMATICO: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// Hilo de segundo plano: cada pocos segundos da un paso del envío automático de la empresa abierta
-/// (solo hace algo si está activado en su configuración; hoy, solo al entorno de pruebas de la AEAT).
+/// Hilo de segundo plano: cada pocos segundos da un paso del envío automático de **todas** las
+/// empresas (solo trabaja en las que lo tienen activado y les toca; hoy, solo al entorno de pruebas
+/// de la AEAT). La empresa abierta se revisa siempre; las demás según su planificación, así que no
+/// se abren cientos de bases en cada vuelta.
 fn envio_automatico(app: tauri::AppHandle) {
     let _ = std::thread::Builder::new().name("envio-aeat".into()).spawn(move || {
         loop {
             std::thread::sleep(PERIODO_ENVIO_AUTOMATICO);
             let estado = app.state::<Estado>();
-            if let Ok(empresa) = estado.app() {
-                // Los fallos quedan anotados en el propio envío y los muestra el aviso de la interfaz.
-                let _ = empresa.envio_aeat.automatico(factora_core::envio_aeat::EntornoAeat::Pruebas);
-            }
+            let abierta = estado.app().ok().and_then(|a| a.empresa.obtener().ok()).map(|e| e.codigo);
+            // Los fallos quedan anotados en el propio envío y los muestra el aviso de la interfaz.
+            let _ = estado.envio_empresas.paso(abierta.as_deref());
         }
     });
 }
@@ -81,7 +82,8 @@ pub fn run() {
                 .con_maquetador(Arc::new(factora_print::MaquetadorTypst))
                 .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre))
                 .con_envio_aeat(certificados.clone(), Arc::new(factora_aeat::ClienteHttpsAeat::new()));
-            app.manage(Estado::new(empresas, certificados, ultima));
+            let envio_empresas = EnvioMultiempresa::new(empresas.clone(), Arc::new(RelojSistema));
+            app.manage(Estado::new(empresas, certificados, envio_empresas, ultima));
             envio_automatico(app.handle().clone());
             copia_programada(app.handle().clone());
             Ok(())
@@ -244,6 +246,7 @@ pub fn run() {
             verifactu::envios_aeat,
             verifactu::situaciones_aeat,
             verifactu::estado_envio_automatico,
+            verifactu::envio_todas_empresas,
             verifactu::registros_con_problemas_aeat,
             verifactu::subsanar_registro_aeat,
             verifactu::declaracion_responsable,

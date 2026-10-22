@@ -114,4 +114,48 @@ mod tests {
         assert_eq!(gestor.abrir("00002").unwrap().empresa.obtener().unwrap().nombre, "Beta");
         std::fs::remove_dir_all(&dir).unwrap();
     }
+
+    /// Con 200 empresas en disco: el resumen de «Todas las empresas» y el envío en segundo plano
+    /// (que reparte las aperturas y deja descansar a las empresas apagadas). Imprime los tiempos
+    /// (`cargo test -p factora-db 200_empresas -- --nocapture`).
+    #[test]
+    fn con_200_empresas_el_resumen_y_el_envio_en_segundo_plano_son_rapidos() {
+        use std::time::Instant;
+
+        use factora_app::{EnvioMultiempresa, MAX_REVISIONES_POR_PASO, RelojSistema};
+
+        let dir = std::env::temp_dir().join(format!("factora-200-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let gestor = GestorEmpresas::new(Arc::new(AlmacenSqlite::new(&dir).unwrap()));
+        for n in 1..=200 {
+            let datos = DatosEmpresa { codigo: format!("{n:05}"), nombre: format!("EMPRESA {n}"), nif: "12345671F".into(), ejercicio: 2026, ..Default::default() };
+            gestor.crear(datos).unwrap();
+        }
+        let envio = EnvioMultiempresa::new(gestor, Arc::new(RelojSistema));
+
+        let t = Instant::now();
+        let filas = envio.resumen().unwrap();
+        println!("resumen de 200 empresas (con la lista): {:?}", t.elapsed());
+        assert_eq!(filas.len(), 200);
+        let t = Instant::now();
+        envio.resumen().unwrap();
+        println!("resumen de 200 empresas (lista guardada): {:?}", t.elapsed());
+
+        let t = Instant::now();
+        let primero = envio.paso(Some("00001")).unwrap();
+        println!("primer paso (arranque): {:?}", t.elapsed());
+        assert_eq!(primero.revisadas as usize, MAX_REVISIONES_POR_PASO);
+        // 200 empresas a 25 por paso (la abierta ocupa un sitio en cada uno): ocho pasos y todas revisadas.
+        let mut pasos = 1;
+        while envio.paso(Some("00001")).unwrap().revisadas > 1 {
+            pasos += 1;
+            assert!(pasos <= 10, "debería haber terminado");
+        }
+        println!("pasos de arranque hasta tenerlas todas revisadas: {pasos}");
+        let t = Instant::now();
+        let reposo = envio.paso(Some("00001")).unwrap();
+        println!("paso en reposo (solo la abierta): {:?}", t.elapsed());
+        assert_eq!(reposo.revisadas, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

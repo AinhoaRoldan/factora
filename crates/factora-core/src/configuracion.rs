@@ -26,6 +26,19 @@ pub enum DestinoDescuento {
     Lineas,
 }
 
+/// Quien presenta los registros Veri*factu en nombre de la empresa (una gestoría o un asesor).
+/// Con representante, el envío usa **su** certificado (no el de la empresa) y el mensaje lo declara
+/// en la cabecera (`Representante`). Hace falta que la empresa le haya dado apoderamiento o
+/// representación ante la AEAT: sin ella, la AEAT rechaza el envío.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct RepresentanteAeat {
+    /// Nombre o razón social del representante (hasta 120 caracteres).
+    pub nombre: String,
+    /// NIF del representante: el del titular del certificado con el que se envía.
+    pub nif: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
@@ -65,6 +78,9 @@ pub struct Configuracion {
     /// Enviar solos a la AEAT los registros de facturación (VERI*FACTU), en cuanto se pueda. Hoy
     /// solo al entorno de pruebas; necesita el certificado con la contraseña recordada.
     pub envio_automatico_aeat: bool,
+    /// Modo «represento a esta empresa»: quién envía en su nombre. `None` = la empresa envía con su
+    /// propio certificado.
+    pub representante_aeat: Option<RepresentanteAeat>,
 }
 
 impl Default for Configuracion {
@@ -87,6 +103,7 @@ impl Default for Configuracion {
             conceptos_bancarios: CONCEPTOS_POR_DEFECTO.iter().map(ToString::to_string).collect(),
             certificado: None,
             envio_automatico_aeat: false,
+            representante_aeat: None,
         }
     }
 }
@@ -107,6 +124,15 @@ impl Configuracion {
         self.conceptos_bancarios = conceptos;
 
         let mut v = Validador::default();
+        if let Some(r) = self.representante_aeat.take() {
+            let nombre = r.nombre.trim().to_string();
+            v.exigir(!nombre.is_empty(), "representante_nombre", "es obligatorio");
+            v.exigir(nombre.chars().count() <= 120, "representante_nombre", "admite como máximo 120 caracteres");
+            match crate::nif::validar(&r.nif) {
+                Ok((nif, _)) => self.representante_aeat = Some(RepresentanteAeat { nombre, nif }),
+                Err(e) => v.error("representante_nif", e.to_string()),
+            }
+        }
         v.exigir(self.limite_tique > Decimal::ZERO, "limite_tique", "debe ser mayor que cero");
         v.exigir(self.dias_aviso_albaranes <= 31, "dias_aviso_albaranes", "entre 0 y 31 días");
         v.exigir(
@@ -163,6 +189,24 @@ mod tests {
         assert_eq!(c.conceptos_bancarios, ["Recibo", "Bizum"]);
         let mal = Configuracion { limite_tique: dec!(0), sufijo_recibos: "1".into(), dias_aviso_albaranes: 40, ..Default::default() };
         assert_eq!(mal.validar().unwrap_err().0.len(), 3);
+    }
+
+    #[test]
+    fn el_representante_se_normaliza_y_se_valida() {
+        let con = |nombre: &str, nif: &str| Configuracion {
+            representante_aeat: Some(RepresentanteAeat { nombre: nombre.into(), nif: nif.into() }),
+            ..Default::default()
+        };
+        assert_eq!(Configuracion::default().representante_aeat, None);
+        let c = con("  Gestoría Pérez SL ", "b-12345674").validar().unwrap();
+        assert_eq!(c.representante_aeat, Some(RepresentanteAeat { nombre: "Gestoría Pérez SL".into(), nif: "B12345674".into() }));
+        let campos = |c: Configuracion| c.validar().unwrap_err().0.iter().map(|e| e.campo).collect::<Vec<_>>();
+        assert_eq!(campos(con("", "B12345674")), ["representante_nombre"]);
+        assert_eq!(campos(con("X", "123")), ["representante_nif"]);
+        assert_eq!(campos(con(&"x".repeat(121), "B12345674")), ["representante_nombre"]);
+        // Un JSON sin el campo (configuraciones anteriores) no tiene representante.
+        let antigua: Configuracion = serde_json::from_str(r#"{"envio_automatico_aeat": true}"#).unwrap();
+        assert!(antigua.envio_automatico_aeat && antigua.representante_aeat.is_none());
     }
 
     #[test]

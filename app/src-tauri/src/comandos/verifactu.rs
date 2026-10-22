@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use factora_app::{CorreccionRegistro, EstadoEnvioAutomatico, RegistroConProblema, ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_app::{CorreccionRegistro, EstadoEnvioAutomatico, ResumenEnvioEmpresa, RegistroConProblema, ResultadoEnvioAeat, VistaPreviaEnvio};
 use factora_core::declaracion::Declaracion;
 use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
 use factora_core::verifactu::RegistroFacturacion;
@@ -103,4 +103,14 @@ pub fn subsanar_registro_aeat(
     correccion: CorreccionRegistro,
 ) -> Resultado<RegistroFacturacion> {
     estado.app()?.envio_aeat.subsanar(entorno, registro_id, correccion)
+}
+
+/// Cómo va el envío a la AEAT de cada empresa (pantalla «Todas las empresas»). No envía nada ni
+/// cambia la empresa abierta. Abre la base de cada empresa, así que va en un hilo aparte.
+#[tauri::command]
+pub async fn envio_todas_empresas(estado: State<'_, Estado>) -> Resultado<Vec<ResumenEnvioEmpresa>> {
+    let envio = estado.envio_empresas.clone();
+    tauri::async_runtime::spawn_blocking(move || envio.resumen())
+        .await
+        .map_err(|e| factora_app::ErrorApp::Almacenamiento { mensaje: e.to_string() })?
 }

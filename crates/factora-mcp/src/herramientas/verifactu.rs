@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use factora_app::{CorreccionRegistro, EstadoEnvioAutomatico, RegistroConProblema, ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_app::{CorreccionRegistro, EstadoEnvioAutomatico, InformePaso, ResumenEnvioEmpresa, RegistroConProblema, ResultadoEnvioAeat, VistaPreviaEnvio};
 use factora_core::verifactu_xml::{IdPersona, Persona};
 use factora_core::declaracion::Declaracion;
 use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
@@ -155,5 +155,21 @@ impl ServidorFactora {
         };
         let correccion = CorreccionRegistro { descripcion: p.descripcion, destinatario };
         self.app()?.envio_aeat.subsanar(EntornoAeat::Pruebas, p.registro_id, correccion).map(Json).map_err(error)
+    }
+
+    #[tool(description = "TODAS las empresas: una fila por empresa con cómo va su envío a la AEAT (pruebas): registros pendientes, rechazados \
+        por subsanar, incidencia, qué toca hacer, estado del certificado (el suyo o el de su representante), representante, última respuesta \
+        de la AEAT y si necesita atención (`con_problemas`). No envía nada; abre la base de cada empresa. No cambia la empresa abierta.")]
+    fn verifactu_todas_empresas(&self) -> Resultado<Listado<ResumenEnvioEmpresa>> {
+        self.envio_empresas.resumen().map(|r| Json(r.into())).map_err(error)
+    }
+
+    #[tool(description = "Da UN paso del envío en segundo plano de TODAS las empresas: recorre las que tienen el envío automático encendido y \
+        les toca (espera de la AEAT por empresa, reintentos), ENVÍA sus pendientes al entorno de pruebas con el certificado de cada una \
+        (o el de su representante) y la contraseña recordada. Atiende como mucho 25 empresas por paso; el resto queda para el siguiente. \
+        En la aplicación de escritorio lo hace solo un temporizador; esto es para probarlo.")]
+    fn verifactu_envio_todas_paso(&self) -> Resultado<InformePaso> {
+        let abierta = self.app().ok().and_then(|a| a.empresa.obtener().ok()).map(|e| e.codigo);
+        self.envio_empresas.paso(abierta.as_deref()).map(Json).map_err(error)
     }
 }

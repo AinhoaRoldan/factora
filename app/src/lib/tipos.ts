@@ -869,6 +869,14 @@ export interface Configuracion {
   certificado: string | null;
   /** Enviar solos a la AEAT (pruebas) los registros de facturación. */
   envio_automatico_aeat: boolean;
+  /** Modo «represento a esta empresa»: quien envía en su nombre, con su propio certificado. */
+  representante_aeat: RepresentanteAeat | null;
+}
+
+/** `factora_core::configuracion::RepresentanteAeat`: gestoría o asesor que envía en nombre de la empresa. */
+export interface RepresentanteAeat {
+  nombre: string;
+  nif: string;
 }
 
 /** `factora_core::albaranes::AlbaranPorFacturar`. */
@@ -1859,6 +1867,42 @@ export interface EstadoEnvioAutomatico {
   ultimo_error: string | null;
   /** Registros que la AEAT rechazó o aceptó con errores y están por subsanar. */
   por_subsanar: number;
+  /** Quien envía en nombre de la empresa, si tiene representante. */
+  representante: RepresentanteAeat | null;
+}
+
+/** `factora_app::SituacionCertificado`: cómo está el certificado con el que enviaría una empresa. */
+export type SituacionCertificado =
+  | { tipo: "no_disponible" }
+  | { tipo: "sin_certificado" }
+  | { tipo: "no_encontrado" }
+  | { tipo: "caducado" }
+  | { tipo: "futuro" }
+  | { tipo: "ajeno" }
+  | { tipo: "sin_contrasena" }
+  | { tipo: "caduca_pronto"; dias: number }
+  | { tipo: "vigente" };
+
+/** `factora_app::ResumenEnvioEmpresa`: una fila de «Todas las empresas». */
+export interface ResumenEnvioEmpresa {
+  codigo: string;
+  nombre: string;
+  nif: string;
+  activado: boolean;
+  pendientes: number;
+  por_subsanar: number;
+  incidencia: boolean;
+  ultimo_error: string | null;
+  /** `null` si no se pudo leer la empresa. */
+  decision: DecisionEnvio | null;
+  certificado: SituacionCertificado | null;
+  titular_certificado: string | null;
+  representante: RepresentanteAeat | null;
+  ultima_respuesta: EnvioAeat | null;
+  /** Algo requiere atención. */
+  con_problemas: boolean;
+  /** No se pudo leer la empresa. */
+  error: string | null;
 }
 
 /** `factora_core::verifactu_xml::IdPersona` (enumeración con etiqueta externa). */

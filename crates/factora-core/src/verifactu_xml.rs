@@ -274,6 +274,9 @@ pub struct Cabecera {
     /// Una incidencia técnica ha impedido o retrasado la remisión de estos registros (art. 16.4 de
     /// la Orden): se marca en el mensaje con `RemisionVoluntaria/Incidencia = S`.
     pub incidencia: bool,
+    /// Quien presenta los registros en nombre del obligado (gestoría o asesor), si no es él mismo.
+    /// Va en `Cabecera/Representante`.
+    pub representante: Option<Persona>,
 }
 
 /// Recorta a `max` caracteres (el esquema limita la longitud en caracteres).
@@ -502,6 +505,9 @@ pub fn envio_xml(cabecera: &Cabecera, registros: &[(RegistroFacturacion, DatosEn
     }
     let mut x = Xml::default();
     x.persona("ObligadoEmision", &Persona { nombre: cabecera.nombre.clone(), id: IdPersona::Nif(cabecera.nif.clone()) });
+    if let Some(representante) = &cabecera.representante {
+        x.persona("Representante", representante);
+    }
     if cabecera.incidencia {
         x.abrir("RemisionVoluntaria");
         x.texto("Incidencia", "S");
@@ -678,7 +684,7 @@ mod tests {
         assert!(xml.starts_with("<sum1:RegistroAnulacion><sum1:IDVersion>1.0</sum1:IDVersion><sum1:IDFactura><sum1:IDEmisorFacturaAnulada>12345671F"), "{xml}");
         assert!(!xml.contains("Desglose"));
 
-        let cabecera = Cabecera { nombre: "EMPRESA".into(), nif: "12345671F".into(), incidencia: false };
+        let cabecera = Cabecera { nombre: "EMPRESA".into(), nif: "12345671F".into(), incidencia: false, representante: None };
         let envio = envio_xml(&cabecera, &[(r1.clone(), d1.clone()), (r2, d2)], &sistema_prueba()).unwrap();
         assert!(envio.starts_with("<sum:RegFactuSistemaFacturacion ") && envio.matches("<sum:RegistroFactura>").count() == 2);
         assert!(sobre_soap(&envio).contains("<soapenv:Body><sum:RegFactuSistemaFacturacion"));
@@ -694,7 +700,7 @@ mod tests {
     #[ignore = "necesita xmllint (libxml2)"]
     fn los_mensajes_validan_contra_los_esquemas_de_la_aeat() {
         use crate::pruebas_xsd::validar_aeat;
-        let cabecera = Cabecera { nombre: "EMPRESA DE PRUEBAS".into(), nif: "12345671F".into(), incidencia: false };
+        let cabecera = Cabecera { nombre: "EMPRESA DE PRUEBAS".into(), nif: "12345671F".into(), incidencia: false, representante: None };
         let mut registros: Vec<(RegistroFacturacion, DatosEnvio)> = Vec::new();
         let mut sube = |doc: &Documento, contexto: Contexto<'_>, relacionadas: Relacionadas<'_>| {
             let anterior = registros.last().map(|(r, _)| r.clone());
@@ -728,9 +734,32 @@ mod tests {
         let xml = envio_xml(&con_incidencia, &registros[..1], &sistema_prueba()).unwrap();
         assert!(xml.contains("</sum1:ObligadoEmision><sum1:RemisionVoluntaria><sum1:Incidencia>S</sum1:Incidencia></sum1:RemisionVoluntaria></sum:Cabecera>"), "{xml}");
         validar_aeat("SuministroLR.xsd", &xml);
+        // Con representante (gestoría), solo y junto a la incidencia técnica.
+        let gestoria = Persona { nombre: "GESTORÍA PÉREZ Y ASOCIADOS, S.L.".into(), id: IdPersona::Nif("B12345674".into()) };
+        let con_representante = Cabecera { representante: Some(gestoria), ..cabecera.clone() };
+        let xml = envio_xml(&con_representante, &registros[..2], &sistema_prueba()).unwrap();
+        validar_aeat("SuministroLR.xsd", &xml);
+        let ambos = Cabecera { incidencia: true, ..con_representante };
+        validar_aeat("SuministroLR.xsd", &envio_xml(&ambos, &registros[..1], &sistema_prueba()).unwrap());
         for (r, d) in &registros {
             validar_aeat("SuministroLR.xsd", &envio_xml(&cabecera, &[(r.clone(), d.clone())], &sistema_prueba()).unwrap());
         }
+    }
+
+    #[test]
+    fn el_representante_va_en_la_cabecera_justo_despues_del_obligado() {
+        let f = factura(1, 1, vec![linea("Servicio", dec!(1), dec!(10), dec!(21))], Condiciones::default(), cliente());
+        let (r, d) = registrar(&f, None);
+        let gestoria = Persona { nombre: "GESTORÍA & CIA".into(), id: IdPersona::Nif("B12345674".into()) };
+        let cabecera = Cabecera { nombre: "EMPRESA".into(), nif: "12345671F".into(), incidencia: true, representante: Some(gestoria) };
+        let xml = envio_xml(&cabecera, &[(r.clone(), d.clone())], &sistema_prueba()).unwrap();
+        assert!(
+            xml.contains("</sum1:ObligadoEmision><sum1:Representante><sum1:NombreRazon>GESTORÍA &amp; CIA</sum1:NombreRazon><sum1:NIF>B12345674</sum1:NIF></sum1:Representante><sum1:RemisionVoluntaria>"),
+            "{xml}"
+        );
+        // Sin representante no hay elemento.
+        let solo = Cabecera { representante: None, ..cabecera };
+        assert!(!envio_xml(&solo, &[(r, d)], &sistema_prueba()).unwrap().contains("Representante"));
     }
 
     #[test]
@@ -767,7 +796,7 @@ mod tests {
     #[ignore = "necesita xmllint (libxml2)"]
     fn las_subsanaciones_validan_contra_los_esquemas_de_la_aeat() {
         use crate::pruebas_xsd::validar_aeat;
-        let cabecera = Cabecera { nombre: "EMPRESA".into(), nif: "12345671F".into(), incidencia: false };
+        let cabecera = Cabecera { nombre: "EMPRESA".into(), nif: "12345671F".into(), incidencia: false, representante: None };
         let f = factura(1, 1, vec![linea("Servicio", dec!(1), dec!(10), dec!(21))], Condiciones::default(), cliente());
         let (r, d) = registrar(&f, None);
         let mut anulada = f.clone();
