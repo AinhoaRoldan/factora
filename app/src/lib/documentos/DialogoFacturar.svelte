@@ -5,7 +5,7 @@
   import { esCero, formatearFecha, formatearImporte, hoyIso, sumarImportes } from "../numeros";
   import { terceroVacio, type Cliente, type Documento, type ResumenDocumento, type Tercero, type TipoDocumento } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
-  import CampoFecha from "../componentes/CampoFechaCalendario.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import Casilla from "../componentes/Casilla.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";

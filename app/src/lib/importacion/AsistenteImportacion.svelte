@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { formatearNumero } from "../numeros";
   import { tick } from "svelte";
   import * as api from "../api";
   import { elegirCarpetaFactuCont } from "../dialogos";
   import { mensajeError } from "../errores";
-  import { importe } from "../formato";
-  import type { AnalisisFactuCont, InformeImportacion } from "../tipos";
+    import type { AnalisisFactuCont, InformeImportacion } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import Icono from "../componentes/Icono.svelte";
 
@@ -258,7 +258,7 @@
             <thead><tr><th>Documento</th><th>Concepto</th><th class="num">FactuCont</th><th class="num">Factora</th></tr></thead>
             <tbody>
               {#each informe.descuadres as d, i (i)}
-                <tr><td>{d.documento}</td><td>{d.concepto}</td><td class="num">{importe(d.factucont)}</td><td class="num">{importe(d.factora)}</td></tr>
+                <tr><td>{d.documento}</td><td>{d.concepto}</td><td class="num">{formatearNumero(d.factucont, 2)}</td><td class="num">{formatearNumero(d.factora, 2)}</td></tr>
               {/each}
             </tbody>
           </table>

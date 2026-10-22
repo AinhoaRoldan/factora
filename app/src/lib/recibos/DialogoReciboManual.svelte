@@ -1,15 +1,15 @@
 <script lang="ts">
+  import { hoyIso } from "../numeros";
   import { onMount } from "svelte";
   import * as api from "../api";
-  import { hoy } from "../formato";
-  import { erroresFormulario } from "../formularios";
+    import { erroresFormulario } from "../formularios";
   import type { Cliente, DatosReciboManual, ReciboManual, ReciboManualDetallado } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import CampoImporte from "../componentes/CampoImporte.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
-  import SelectorFecha from "../componentes/SelectorFecha.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialReciboManual } from "./tutorial";
 
@@ -55,7 +55,7 @@
   const cliente = $derived(clientes.find((c) => c.id === clienteId));
 
   onMount(() => {
-    fecha = recibo?.fecha ?? hoy();
+    fecha = recibo?.fecha ?? hoyIso();
     if (recibo) {
       clienteId = recibo.cliente_id;
       vencimiento = recibo.vencimiento;
@@ -119,10 +119,10 @@
         describedby={describir("cliente_id")} />
     </Campo>
     <Campo id="manual-fecha" etiqueta="Fecha" error={errores.fecha} clase="col-span-2">
-      <SelectorFecha id="manual-fecha" bind:valor={fecha} invalido={Boolean(errores.fecha)} describedby={describir("fecha")} />
+      <CampoFecha id="manual-fecha" bind:valor={fecha} invalido={Boolean(errores.fecha)} describedby={describir("fecha")} />
     </Campo>
     <Campo id="manual-vencimiento" etiqueta="Vencimiento" error={errores.vencimiento} clase="col-span-2">
-      <SelectorFecha id="manual-vencimiento" bind:valor={vencimiento} invalido={Boolean(errores.vencimiento)} describedby={describir("vencimiento")} />
+      <CampoFecha id="manual-vencimiento" bind:valor={vencimiento} invalido={Boolean(errores.vencimiento)} describedby={describir("vencimiento")} />
     </Campo>
     <Campo id="manual-importe" etiqueta="Importe" error={errores.importe} clase="col-span-2">
       <CampoImporte id="manual-importe" etiqueta="Importe" negativos={false} bind:valor={importe} invalido={Boolean(errores.importe)}
@@ -170,7 +170,7 @@
         <input id="manual-mandato" class="entrada" autocomplete="off" maxlength={35} bind:value={mandato} aria-describedby={describir("mandato_referencia")} />
       </Campo>
       <Campo id="manual-mandato-fecha" etiqueta="Firmado el" error={errores.mandato_fecha} clase="col-span-2">
-        <SelectorFecha id="manual-mandato-fecha" bind:valor={mandatoFecha} invalido={Boolean(errores.mandato_fecha)} describedby={describir("mandato_fecha")} />
+        <CampoFecha id="manual-mandato-fecha" bind:valor={mandatoFecha} invalido={Boolean(errores.mandato_fecha)} describedby={describir("mandato_fecha")} />
       </Campo>
     {/if}
   </div>

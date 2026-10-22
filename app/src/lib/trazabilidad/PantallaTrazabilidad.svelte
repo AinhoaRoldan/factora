@@ -6,7 +6,7 @@
   import { TIPOS } from "../documentos/configuracion";
   import { formatearFecha } from "../numeros";
   import type { Articulo, ExistenciaLote, TrazaLote } from "../tipos";
-  import CampoFechaCalendario from "../componentes/CampoFechaCalendario.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import Campo from "../componentes/Campo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Segmentado from "../componentes/Segmentado.svelte";
@@ -154,7 +154,7 @@
     {#if pestana === "caducidades"}
       <form class="mb-4 flex items-start gap-3" onsubmit={(e) => { e.preventDefault(); buscarCaducidades(); }}>
         <Campo id="caducan-hasta" etiqueta="Caducan hasta" ayuda="En blanco: en los próximos 30 días." clase="w-56">
-          <CampoFechaCalendario id="caducan-hasta" opcional bind:valor={hasta} oncambio={() => buscarCaducidades()} />
+          <CampoFecha id="caducan-hasta" opcional bind:valor={hasta} oncambio={() => buscarCaducidades()} />
         </Campo>
         <Campo id="caducan-familia" etiqueta="Familia" clase="w-56">
           <Selector id="caducan-familia" opciones={opcionesFamilia} bind:valor={familia} oncambio={() => buscarCaducidades()} />

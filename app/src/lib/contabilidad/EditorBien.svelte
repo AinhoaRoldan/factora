@@ -194,7 +194,7 @@
             <input id="bien-descripcion" class="entrada" autocomplete="off" bind:value={datos.descripcion} oninput={() => limpiar("descripcion")} {...aria("descripcion")} />
           </Campo>
           <Campo id="bien-fecha_adquisicion" etiqueta="Fecha de adquisición" error={errores.fecha_adquisicion} clase="col-span-3">
-            <CampoFecha id="bien-fecha_adquisicion" bind:valor={adquisicion} invalido={Boolean(errores.fecha_adquisicion)} />
+            <CampoFecha id="bien-fecha_adquisicion" opcional bind:valor={adquisicion} invalido={Boolean(errores.fecha_adquisicion)} />
           </Campo>
           <Campo
             id="bien-fecha_inicio_uso"
@@ -203,7 +203,7 @@
             ayuda="Si se deja vacío, la de adquisición."
             clase="col-span-3"
           >
-            <CampoFecha id="bien-fecha_inicio_uso" bind:valor={datos.fecha_inicio_uso} invalido={Boolean(errores.fecha_inicio_uso)} describedby="bien-fecha_inicio_uso-mensaje" />
+            <CampoFecha id="bien-fecha_inicio_uso" opcional bind:valor={datos.fecha_inicio_uso} invalido={Boolean(errores.fecha_inicio_uso)} describedby="bien-fecha_inicio_uso-mensaje" />
           </Campo>
           <Campo
             id="bien-valor_adquisicion"
@@ -270,7 +270,7 @@
         <legend>Baja</legend>
         <div class="grid grid-cols-6 gap-3">
           <Campo id="bien-fecha_baja" etiqueta="Fecha de baja" error={errores.fecha_baja} clase="col-span-2">
-            <CampoFecha id="bien-fecha_baja" bind:valor={datos.fecha_baja} invalido={Boolean(errores.fecha_baja)} />
+            <CampoFecha id="bien-fecha_baja" opcional bind:valor={datos.fecha_baja} invalido={Boolean(errores.fecha_baja)} />
           </Campo>
           <Campo id="bien-importe_venta" etiqueta="Importe de venta (€)" error={errores.importe_venta} clase="col-span-2">
             <input id="bien-importe_venta" class="entrada text-right tabular-nums" inputmode="decimal" autocomplete="off" bind:value={datos.importe_venta} oninput={() => limpiar("importe_venta")} {...aria("importe_venta")} />

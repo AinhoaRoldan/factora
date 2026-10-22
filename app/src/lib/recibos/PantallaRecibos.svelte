@@ -1,12 +1,12 @@
 <script lang="ts">
+  import { formatearFecha, formatearImporte, sumarImportes } from "../numeros";
   import { onMount } from "svelte";
   import "../utilidades/utilidades.css";
   import * as api from "../api";
   import { avisos } from "../avisos.svelte";
   import { elegirDestinoRemesa, elegirFicheroDevoluciones } from "../dialogos";
   import { mensajeError } from "../errores";
-  import { euros, fecha } from "../formato";
-  import type { Cliente, DevolucionDetallada, ReciboManualDetallado, ReciboPendiente, RefRecibo, ResumenRemesa } from "../tipos";
+    import type { Cliente, DevolucionDetallada, ReciboManualDetallado, ReciboPendiente, RefRecibo, ResumenRemesa } from "../tipos";
   import BarraAtajos from "../componentes/BarraAtajos.svelte";
   import Campo from "../componentes/Campo.svelte";
   import CampoFecha from "../componentes/CampoFecha.svelte";
@@ -52,7 +52,7 @@
   const clave = (p: RefRecibo) => ("recibo_manual" in p ? `m${p.recibo_manual}` : `${p.documento_id}-${p.numero}`);
   const elegidos = $derived(new Set(seleccionados.map((r) => clave(r.plazo))));
   const visibles = $derived(disponibles.filter((r) => !elegidos.has(clave(r.plazo))));
-  const total = $derived(seleccionados.reduce((suma, r) => suma + Number(r.importe), 0));
+  const total = $derived(sumarImportes(seleccionados.map((r) => r.importe)));
   const opcionesCliente = $derived([
     { valor: null as number | null, etiqueta: "(todos los clientes)" },
     ...clientes.map((c) => ({ valor: c.id as number | null, etiqueta: `${c.codigo} · ${c.nombre}` })),
@@ -269,10 +269,10 @@
             <Selector id="recibos-cliente" opciones={opcionesCliente} bind:valor={clienteId} />
           </Campo>
           <Campo id="recibos-desde" etiqueta="Vencen desde" clase="col-span-2">
-            <CampoFecha id="recibos-desde" bind:valor={desde} />
+            <CampoFecha id="recibos-desde" opcional bind:valor={desde} />
           </Campo>
           <Campo id="recibos-hasta" etiqueta="Hasta" clase="col-span-2">
-            <CampoFecha id="recibos-hasta" bind:valor={hasta} />
+            <CampoFecha id="recibos-hasta" opcional bind:valor={hasta} />
           </Campo>
           <div class="col-span-3 flex justify-end gap-2">
             <button type="button" class="boton boton-secundario" onclick={() => { clienteId = null; desde = null; hasta = null; buscar(); }} data-tutorial="recibos-todos">Todos</button>
@@ -318,7 +318,7 @@
       <section class="u-tarjeta flex items-center gap-3" data-tutorial="recibos-resumen">
         <div class="text-[13px]">
           <span class="font-semibold tabular-nums">{seleccionados.length}</span> recibos seleccionados ·
-          <span class="font-semibold tabular-nums">{euros(total)}</span>
+          <span class="font-semibold tabular-nums">{formatearImporte(total)}</span>
           {#if seleccionados.some((r) => !r.domiciliable)}
             <span class="ml-2 text-texto-2">({seleccionados.filter((r) => !r.domiciliable).length} sin IBAN o mandato)</span>
           {/if}
@@ -347,15 +347,15 @@
             <tbody>
               {#each remesas as r (r.id)}
                 <tr>
-                  <td class="tabular-nums">{fecha(r.fecha)}</td>
+                  <td class="tabular-nums">{formatearFecha(r.fecha)}</td>
                   <td class="seleccionable font-mono text-[12px]">{r.identificador}</td>
                   <td class="text-right tabular-nums">{r.recibos}</td>
-                  <td class="text-right tabular-nums">{euros(r.total)}</td>
+                  <td class="text-right tabular-nums">{formatearImporte(r.total)}</td>
                   <td>
                     {#if r.deshecha}
                       <span class="text-texto-2">Deshecha</span>
                     {:else if r.devueltos > 0}
-                      <span class="text-estado-cobrada" title="Devuelto: {euros(r.importe_devuelto)}">Cobrada</span>
+                      <span class="text-estado-cobrada" title="Devuelto: {formatearImporte(r.importe_devuelto)}">Cobrada</span>
                       <span class="text-texto-2">· {r.devueltos} dev.</span>
                     {:else}
                       <span class="text-estado-cobrada">Cobrada</span>
@@ -399,10 +399,10 @@
               {#each manuales as m (m.id)}
                 <tr ondblclick={() => !m.cobrado && (editando = m)}>
                   <td class="font-mono text-[12px]">{m.numero}</td>
-                  <td class="tabular-nums">{fecha(m.vencimiento)}</td>
+                  <td class="tabular-nums">{formatearFecha(m.vencimiento)}</td>
                   <td title={m.cliente}>{m.cliente || "—"}</td>
                   <td title={m.concepto}>{m.concepto}</td>
-                  <td class="text-right tabular-nums">{euros(m.importe)}</td>
+                  <td class="text-right tabular-nums">{formatearImporte(m.importe)}</td>
                   <td>
                     {#if m.cobrado}<span class="text-estado-cobrada">Cobrado</span>{:else}<span class="text-texto-2">Pendiente</span>{/if}
                   </td>
@@ -440,13 +440,13 @@
             <tbody>
               {#each devoluciones as d (d.id)}
                 <tr>
-                  <td class="tabular-nums">{fecha(d.fecha)}</td>
+                  <td class="tabular-nums">{formatearFecha(d.fecha)}</td>
                   <td class="font-mono text-[12px]" title={`Remesa ${d.remesa}`}>{d.recibo.numero}</td>
                   <td title={d.recibo.cliente}>{d.recibo.cliente}</td>
                   <td title={d.fichero ? `Fichero ${d.fichero}` : "Registrada a mano"}>
                     <span class="font-mono text-[12px]">{d.motivo}</span> · {d.descripcion}{d.clase === "rechazo" ? " (rechazo)" : ""}
                   </td>
-                  <td class="text-right tabular-nums">{euros(d.recibo.importe)}</td>
+                  <td class="text-right tabular-nums">{formatearImporte(d.recibo.importe)}</td>
                   <td>
                     <div class="flex justify-end">
                       <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" disabled={ocupado} onclick={() => (aAnular = d)}>
@@ -486,7 +486,7 @@
 {#if aDeshacer}
   <Confirmacion
     titulo="Deshacer la remesa"
-    mensaje={`Los ${aDeshacer.recibos} recibos de la remesa ${aDeshacer.identificador} (${euros(aDeshacer.total)}) volverán a quedar pendientes de cobro${aDeshacer.cuenta_id ? " y se borrará el apunte del abono en el banco" : ""}. Hazlo solo si el banco no la ha cargado; si devolvió algunos recibos, registra sus devoluciones.`}
+    mensaje={`Los ${aDeshacer.recibos} recibos de la remesa ${aDeshacer.identificador} (${formatearImporte(aDeshacer.total)}) volverán a quedar pendientes de cobro${aDeshacer.cuenta_id ? " y se borrará el apunte del abono en el banco" : ""}. Hazlo solo si el banco no la ha cargado; si devolvió algunos recibos, registra sus devoluciones.`}
     textoConfirmar="Deshacer remesa"
     {ocupado}
     onconfirmar={deshacer}
@@ -501,7 +501,7 @@
 {#if aBorrar}
   <Confirmacion
     titulo="Borrar el recibo"
-    mensaje={`Se borrará el recibo ${aBorrar.numero} de ${aBorrar.cliente} (${euros(aBorrar.importe)}).`}
+    mensaje={`Se borrará el recibo ${aBorrar.numero} de ${aBorrar.cliente} (${formatearImporte(aBorrar.importe)}).`}
     textoConfirmar="Borrar recibo"
     {ocupado}
     onconfirmar={borrarManual}
@@ -520,7 +520,7 @@
 {#if aAnular}
   <Confirmacion
     titulo="Anular la devolución"
-    mensaje={`El recibo ${aAnular.recibo.numero} (${euros(aAnular.recibo.importe)}) volverá a estar cobrado por la remesa ${aAnular.remesa}${aAnular.apunte_id ? " y se borrará el apunte del cargo en el banco" : ""}.`}
+    mensaje={`El recibo ${aAnular.recibo.numero} (${formatearImporte(aAnular.recibo.importe)}) volverá a estar cobrado por la remesa ${aAnular.remesa}${aAnular.apunte_id ? " y se borrará el apunte del cargo en el banco" : ""}.`}
     textoConfirmar="Anular devolución"
     {ocupado}
     onconfirmar={anular}

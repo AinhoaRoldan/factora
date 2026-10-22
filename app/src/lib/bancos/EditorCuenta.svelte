@@ -8,7 +8,7 @@
   import Casilla from "../componentes/Casilla.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
-  import SelectorFecha from "../componentes/SelectorFecha.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialEditorCuenta } from "./tutorial";
 
@@ -86,7 +86,7 @@
     </Campo>
     <Campo id="cuenta-fecha_saldo_inicial" etiqueta="Fecha del saldo inicial" error={errores.fecha_saldo_inicial}
       ayuda="Los apuntes no pueden ser anteriores." clase="col-span-3">
-      <SelectorFecha id="cuenta-fecha_saldo_inicial" vacio bind:valor={datos.fecha_saldo_inicial} {...aria("fecha_saldo_inicial")} />
+      <CampoFecha id="cuenta-fecha_saldo_inicial" opcional bind:valor={datos.fecha_saldo_inicial} {...aria("fecha_saldo_inicial")} />
     </Campo>
     <div class="col-span-6 pt-1">
       <Casilla id="cuenta-activa" etiqueta="Cuenta activa" descripcion="Las inactivas conservan sus apuntes pero no se ofrecen para cobrar."

@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { formatearFecha } from "../numeros";
   import { onMount } from "svelte";
   import * as api from "../api";
   import { elegirDestinoCopia } from "../dialogos";
   import { mensajeError } from "../errores";
-  import { fecha as formatoFecha } from "../formato";
-  import type { EstadoEjercicios } from "../tipos";
+    import type { EstadoEjercicios } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
@@ -118,7 +118,7 @@
               <td class="font-medium tabular-nums">{anio}</td>
               <td>
                 {#if cierre}
-                  <span class="inline-flex items-center gap-1.5 text-texto-2"><Icono nombre="candado" tamano={14} /> Archivado el {formatoFecha(cierre.fecha)}</span>
+                  <span class="inline-flex items-center gap-1.5 text-texto-2"><Icono nombre="candado" tamano={14} /> Archivado el {formatearFecha(cierre.fecha)}</span>
                 {:else if anio === estado.en_curso}
                   <span class="text-acento">En curso</span>
                 {:else}

@@ -271,7 +271,7 @@
         <input id="cliente-mandato_referencia" class="entrada" maxlength="35" autocomplete="off" spellcheck="false" bind:value={datos.mandato_referencia} oninput={() => limpiar("mandato_referencia")} {...aria("mandato_referencia")} />
       </Campo>
       <Campo id="cliente-mandato_fecha" etiqueta="Fecha de firma" error={errores.mandato_fecha} clase="col-span-2">
-        <CampoFecha id="cliente-mandato_fecha" bind:valor={datos.mandato_fecha} invalido={Boolean(errores.mandato_fecha)} describedby={aria("mandato_fecha")["aria-describedby"]} oncambio={() => limpiar("mandato_fecha")} />
+        <CampoFecha id="cliente-mandato_fecha" opcional bind:valor={datos.mandato_fecha} invalido={Boolean(errores.mandato_fecha)} describedby={aria("mandato_fecha")["aria-describedby"]} oncambio={() => limpiar("mandato_fecha")} />
       </Campo>
     </div>
   </fieldset>

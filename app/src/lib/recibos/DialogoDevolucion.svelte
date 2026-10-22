@@ -1,14 +1,14 @@
 <script lang="ts">
+  import { formatearFecha, formatearImporte, hoyIso } from "../numeros";
   import { onMount } from "svelte";
   import * as api from "../api";
-  import { euros, fecha as verFecha, hoy } from "../formato";
-  import { erroresFormulario } from "../formularios";
+    import { erroresFormulario } from "../formularios";
   import type { ClaseDevolucion, Devolucion, DevolucionDetallada, ReciboRemesado, ResumenRemesa } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
-  import SelectorFecha from "../componentes/SelectorFecha.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialDevolucion } from "./tutorial";
 
@@ -38,7 +38,7 @@
   let numero = $state<string | null>(null);
   let motivo = $state<string | null>("AM04");
   let clase = $state<ClaseDevolucion>("devolucion");
-  let fecha = $state<string | null>(hoy());
+  let fecha = $state<string | null>(hoyIso());
   let errores = $state<Record<string, string>>({});
   let general = $state<string | null>(null);
   let guardando = $state(false);
@@ -48,7 +48,7 @@
     { valor: null as string | null, etiqueta: "(elige el recibo)" },
     ...recibos
       .filter((r) => !devueltos.has(r.numero))
-      .map((r) => ({ valor: r.numero as string | null, etiqueta: `${r.numero} · ${r.cliente} · ${euros(r.importe)} · cobro ${verFecha(r.fecha_cobro)}` })),
+      .map((r) => ({ valor: r.numero as string | null, etiqueta: `${r.numero} · ${r.cliente} · ${formatearImporte(r.importe)} · cobro ${formatearFecha(r.fecha_cobro)}` })),
   ]);
   const opcionesMotivo = $derived(motivos.map(([c, d]) => ({ valor: c as string | null, etiqueta: `${c} · ${d}` })));
 
@@ -106,7 +106,7 @@
       <Selector id="devolucion-motivo" opciones={opcionesMotivo} bind:valor={motivo} invalido={Boolean(errores.motivo)} describedby="devolucion-motivo-mensaje" />
     </Campo>
     <Campo id="devolucion-fecha" etiqueta="Fecha del cargo" error={errores.fecha} clase="col-span-2">
-      <SelectorFecha id="devolucion-fecha" bind:valor={fecha} invalido={Boolean(errores.fecha)} describedby={errores.fecha ? "devolucion-fecha-mensaje" : undefined} />
+      <CampoFecha id="devolucion-fecha" bind:valor={fecha} invalido={Boolean(errores.fecha)} describedby={errores.fecha ? "devolucion-fecha-mensaje" : undefined} />
     </Campo>
     <div class="col-span-4 flex flex-col gap-1" data-tutorial="recibos-devolucion-clase">
       <span id="devolucion-clase" class="text-[12px] font-medium text-texto-2">Tipo</span>

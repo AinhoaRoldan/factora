@@ -3,11 +3,10 @@
   import * as api from "../api";
   import { avisos } from "../avisos.svelte";
   import { mensajeError } from "../errores";
-  import { fechaHora } from "../formato";
-  import { formatearFecha, formatearImporte } from "../numeros";
+    import { formatearFecha, formatearFechaHora, formatearImporte } from "../numeros";
   import type { QrVerifactu, RegistroFacturacion } from "../tipos";
   import BarraAtajos from "../componentes/BarraAtajos.svelte";
-  import CampoFecha from "../componentes/CampoFechaCalendario.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import Icono from "../componentes/Icono.svelte";
   import DialogoQr from "../salida/DialogoQr.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
@@ -188,7 +187,7 @@
               <td class="tabular-nums">{formatearFecha(r.fecha_expedicion)}</td>
               <td class="derecha tabular-nums">{r.tipo === "alta" ? formatearImporte(r.importe_total) : ""}</td>
               <td class="font-mono text-[12px]" title={r.huella}>{abreviar(r.huella)}</td>
-              <td class="tabular-nums text-texto-2">{fechaHora(r.fecha_hora)}</td>
+              <td class="tabular-nums text-texto-2">{formatearFechaHora(r.fecha_hora)}</td>
             </tr>
           {/each}
         </tbody>

@@ -8,7 +8,7 @@
   import { sesion } from "../sesion.svelte";
   import type { Acciones, Documento, FiltroDocumentos, ResumenDocumento, TipoDocumento } from "../tipos";
   import BarraAtajos, { type Atajo } from "../componentes/BarraAtajos.svelte";
-  import CampoFecha from "../componentes/CampoFechaCalendario.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import ChipEstado from "../componentes/ChipEstado.svelte";
   import Confirmacion from "../componentes/Confirmacion.svelte";
   import Icono from "../componentes/Icono.svelte";

@@ -1,15 +1,15 @@
 <script lang="ts">
+  import { hoyIso } from "../numeros";
   import { onMount } from "svelte";
   import * as api from "../api";
-  import { hoy } from "../formato";
-  import { erroresFormulario } from "../formularios";
+    import { erroresFormulario } from "../formularios";
   import type { Apunte, Cuenta, DatosApunte } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import CampoImporte from "../componentes/CampoImporte.svelte";
   import CampoSugerencias from "../componentes/CampoSugerencias.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
-  import SelectorFecha from "../componentes/SelectorFecha.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialEditorApunte } from "./tutorial";
 
@@ -44,7 +44,7 @@
   let guardando = $state(false);
 
   onMount(async () => {
-    fecha = apunte?.fecha ?? fechaPropuesta ?? hoy();
+    fecha = apunte?.fecha ?? fechaPropuesta ?? hoyIso();
     if (apunte) {
       concepto = apunte.concepto;
       cargo = apunte.importe.startsWith("-");
@@ -101,7 +101,7 @@
   {/if}
   <div class="grid grid-cols-6 gap-x-3 gap-y-3">
     <Campo id="apunte-fecha" etiqueta="Fecha" error={errores.fecha} clase="col-span-3">
-      <SelectorFecha id="apunte-fecha" bind:valor={fecha} invalido={Boolean(errores.fecha)}
+      <CampoFecha id="apunte-fecha" bind:valor={fecha} invalido={Boolean(errores.fecha)}
         describedby={errores.fecha ? "apunte-fecha-mensaje" : undefined} />
     </Campo>
     <div class="col-span-3 flex flex-col gap-1">

@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { formatearFecha, formatearImporte } from "../numeros";
   import { onMount } from "svelte";
   import * as api from "../api";
   import { mensajeError } from "../errores";
-  import { euros, fecha } from "../formato";
-  import type { ResultadoFicheroDevoluciones } from "../tipos";
+    import type { ResultadoFicheroDevoluciones } from "../tipos";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
@@ -64,7 +64,7 @@
     <p class="py-6 text-center text-[13px] text-texto-2">{ocupado ? "Leyendo el fichero…" : "No se ha podido leer el fichero."}</p>
   {:else}
     <p class="mb-3 text-[13px]">
-      Fichero <strong>{analisis.formato}</strong> · {analisis.identificador} · {fecha(analisis.fecha)} ·
+      Fichero <strong>{analisis.formato}</strong> · {analisis.identificador} · {formatearFecha(analisis.fecha)} ·
       <span class="tabular-nums">{analisis.lineas.length}</span> adeudos, <span class="tabular-nums">{aplicables}</span> se pueden registrar.
     </p>
     <div class="max-h-80 overflow-y-auto rounded-md border border-borde" data-tutorial="recibos-fichero-lineas">
@@ -84,7 +84,7 @@
                   {l.cliente} <span class="text-texto-2">· {l.remesa}</span>
                 {/if}
               </td>
-              <td class="text-right tabular-nums">{l.importe ? euros(l.importe) : "—"}</td>
+              <td class="text-right tabular-nums">{l.importe ? formatearImporte(l.importe) : "—"}</td>
               <td title={l.descripcion}>{l.motivo} · {l.descripcion}{l.clase === "rechazo" ? " (rechazo)" : ""}</td>
               <td>
                 {#if l.aplicable}

@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { formatearTamano } from "../numeros";
   import * as api from "../api";
   import { mensajeError } from "../errores";
-  import { tamano } from "../formato";
-  import type { InformeOptimizacion } from "../tipos";
+    import type { InformeOptimizacion } from "../tipos";
   import Icono from "../componentes/Icono.svelte";
 
   let informe = $state<InformeOptimizacion | null>(null);
@@ -52,11 +52,11 @@
       <dl class="mt-3 grid grid-cols-3 gap-3">
         <div class="rounded-md bg-fondo px-3 py-2">
           <dt class="text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Tamaño antes</dt>
-          <dd class="text-lg font-semibold tabular-nums">{tamano(informe.tamano_antes)}</dd>
+          <dd class="text-lg font-semibold tabular-nums">{formatearTamano(informe.tamano_antes)}</dd>
         </div>
         <div class="rounded-md bg-fondo px-3 py-2">
           <dt class="text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Tamaño después</dt>
-          <dd class="text-lg font-semibold tabular-nums">{tamano(informe.tamano_despues)}</dd>
+          <dd class="text-lg font-semibold tabular-nums">{formatearTamano(informe.tamano_despues)}</dd>
         </div>
         <div class="rounded-md bg-fondo px-3 py-2">
           <dt class="text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Páginas recuperadas</dt>

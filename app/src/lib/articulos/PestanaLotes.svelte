@@ -6,7 +6,7 @@
   import { formatearFecha } from "../numeros";
   import type { ExistenciaLote } from "../tipos";
   import CampoDecimal from "../componentes/CampoDecimal.svelte";
-  import CampoFechaCalendario from "../componentes/CampoFechaCalendario.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import Campo from "../componentes/Campo.svelte";
   import Casilla from "../componentes/Casilla.svelte";
   import Icono from "../componentes/Icono.svelte";
@@ -125,7 +125,7 @@
         <input id="lote-nuevo" class="entrada uppercase tabular-nums" maxlength="10" autocomplete="off" bind:value={nuevo.lote} />
       </Campo>
       <Campo id="lote-caducidad" etiqueta="Caducidad" clase="col-span-2">
-        <CampoFechaCalendario id="lote-caducidad" opcional bind:valor={nuevo.caducidad} />
+        <CampoFecha id="lote-caducidad" opcional bind:valor={nuevo.caducidad} />
       </Campo>
       <Campo id="lote-iniciales" etiqueta="Existencias" clase="col-span-1">
         <CampoDecimal id="lote-iniciales" bind:valor={nuevo.existencias_iniciales} />

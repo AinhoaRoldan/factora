@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { formatearFechaHora, formatearTamano, hoyIso } from "../numeros";
   import { onMount } from "svelte";
   import * as api from "../api";
   import { elegirCopia, elegirDestinoCopia } from "../dialogos";
   import { mensajeError } from "../errores";
-  import { fechaHora, hoy, tamano } from "../formato";
-  import type { InfoCopia } from "../tipos";
+    import type { InfoCopia } from "../tipos";
   import Icono from "../componentes/Icono.svelte";
   import DialogoRestaurar from "./DialogoRestaurar.svelte";
 
@@ -29,13 +29,13 @@
     if (ocupado) return;
     let destino: string | null = null;
     if (elegir) {
-      destino = await elegirDestinoCopia(`copia-${hoy()}.factora`);
+      destino = await elegirDestinoCopia(`copia-${hoyIso()}.factora`);
       if (!destino) return;
     }
     ocupado = true;
     try {
       const copia = await api.utilidades.hacerCopia(destino);
-      resultado = { ok: true, texto: `Copia guardada en ${copia.ruta} (${tamano(copia.tamano)}).` };
+      resultado = { ok: true, texto: `Copia guardada en ${copia.ruta} (${formatearTamano(copia.tamano)}).` };
       await cargar();
       seleccionada = copia.ruta;
     } catch (e) {
@@ -129,10 +129,10 @@
           {#each copias as c, i (c.ruta)}
             <tr id="copia-{i}" aria-selected={c.ruta === seleccionada} onclick={() => (seleccionada = c.ruta)}
               ondblclick={() => (aRestaurar = c)}>
-              <td class="tabular-nums">{fechaHora(c.manifiesto.creada)}</td>
+              <td class="tabular-nums">{formatearFechaHora(c.manifiesto.creada)}</td>
               <td><span class="text-texto-2 tabular-nums">{c.manifiesto.empresa.codigo}</span> · {c.manifiesto.empresa.nombre}</td>
               <td>{c.manifiesto.ejercicio ? `Ejercicio ${c.manifiesto.ejercicio}` : "Completa"}</td>
-              <td class="text-right tabular-nums">{tamano(c.tamano)}</td>
+              <td class="text-right tabular-nums">{formatearTamano(c.tamano)}</td>
               <td class="text-texto-2" title={c.ruta}>{nombreFichero(c.ruta)}</td>
             </tr>
           {/each}

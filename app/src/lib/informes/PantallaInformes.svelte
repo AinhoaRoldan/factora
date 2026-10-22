@@ -6,7 +6,7 @@
   import { mensajeError } from "../errores";
   import type { DescripcionInforme, Informe, MenuInforme, ParametroInforme, SolicitudInforme, TipoDocumento } from "../tipos";
   import BarraAtajos from "../componentes/BarraAtajos.svelte";
-  import CampoFecha from "../componentes/CampoFechaCalendario.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Segmentado from "../componentes/Segmentado.svelte";
   import Selector from "../componentes/Selector.svelte";

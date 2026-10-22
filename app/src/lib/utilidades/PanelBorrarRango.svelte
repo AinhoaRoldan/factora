@@ -1,12 +1,12 @@
 <script lang="ts">
+  import { formatearFecha, formatearImporte } from "../numeros";
   import * as api from "../api";
-  import { euros, fecha as formatoFecha } from "../formato";
-  import { erroresFormulario } from "../formularios";
+    import { erroresFormulario } from "../formularios";
   import type { InformeBorrado, RangoDocumentos, TipoDocumento } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import Confirmacion from "../componentes/Confirmacion.svelte";
   import Icono from "../componentes/Icono.svelte";
-  import SelectorFecha from "../componentes/SelectorFecha.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import Selector from "../componentes/Selector.svelte";
 
   // Editar → Borrar un rango de documentos. Primero se previsualiza; luego se borra.
@@ -109,10 +109,10 @@
           aria-invalid={errores.hasta_numero ? "true" : undefined} aria-describedby="rango-hasta-numero-mensaje" />
       </Campo>
       <Campo id="rango-desde" etiqueta="Desde la fecha" clase="col-span-3">
-        <SelectorFecha id="rango-desde" vacio placeholder="Cualquiera" bind:valor={desde} oncambio={invalidar} />
+        <CampoFecha id="rango-desde" opcional placeholder="Cualquiera" bind:valor={desde} oncambio={invalidar} />
       </Campo>
       <Campo id="rango-hasta" etiqueta="Hasta la fecha" error={errores.hasta} clase="col-span-3">
-        <SelectorFecha id="rango-hasta" vacio placeholder="Cualquiera" bind:valor={hasta} oncambio={invalidar} invalido={Boolean(errores.hasta)} />
+        <CampoFecha id="rango-hasta" opcional placeholder="Cualquiera" bind:valor={hasta} oncambio={invalidar} invalido={Boolean(errores.hasta)} />
       </Campo>
       <div class="col-span-6 flex items-end justify-end gap-2">
         <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={() => ejecutar(true)} data-tutorial="utilidades-previsualizar">
@@ -150,18 +150,18 @@
             {#each informe.borrados as d (d.id)}
               <tr>
                 <td class="tabular-nums">{d.numero_visible}</td>
-                <td class="tabular-nums">{formatoFecha(d.fecha)}</td>
+                <td class="tabular-nums">{formatearFecha(d.fecha)}</td>
                 <td>{d.tercero}</td>
-                <td class="text-right tabular-nums">{euros(d.total)}</td>
+                <td class="text-right tabular-nums">{formatearImporte(d.total)}</td>
                 <td class="text-peligro">{informe.simulado ? "Se borrará" : "Borrado"}</td>
               </tr>
             {/each}
             {#each informe.omitidos as d (d.id)}
               <tr>
                 <td class="tabular-nums">{d.numero_visible}</td>
-                <td class="tabular-nums">{formatoFecha(d.fecha)}</td>
+                <td class="tabular-nums">{formatearFecha(d.fecha)}</td>
                 <td>{d.tercero}</td>
-                <td class="text-right tabular-nums">{euros(d.total)}</td>
+                <td class="text-right tabular-nums">{formatearImporte(d.total)}</td>
                 <td class="text-texto-2" title={d.motivo}>Se conserva: {d.motivo}</td>
               </tr>
             {/each}

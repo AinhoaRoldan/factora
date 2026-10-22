@@ -126,12 +126,14 @@ export function formatearFecha(iso: string | null | undefined): string {
 
 /**
  * Interpreta una fecha tecleada como en FactuCont: `d/m/aaaa`, `d/m/aa`, `d/m` (año de
- * `referencia`) o `d` (mes y año de `referencia`). Separadores `/`, `.` o `-`. `null` si no es válida.
+ * `referencia`) o `d` (mes y año de `referencia`). Separadores `/`, `.` o `-`; también seguida
+ * (`0103`, `010326`, `01032026`). `null` si no es válida.
  */
 export function leerFecha(texto: string, referencia: string = hoyIso()): string | null {
   const t = texto.trim();
   if (t === "") return null;
-  const partes = t.split(/[/.-]/);
+  const seguida = /^\d{4}$|^\d{6}$|^\d{8}$/.test(t);
+  const partes = seguida ? [t.slice(0, 2), t.slice(2, 4), t.slice(4)].filter(Boolean) : t.split(/[/.-]/);
   if (partes.length > 3 || partes.some((p) => !/^\d{1,4}$/.test(p))) return null;
   const ref = deIso(referencia);
   const dia = Number(partes[0]);
@@ -158,4 +160,28 @@ export function sumarMeses(iso: string, meses: number): string {
   const ultimo = new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate();
   f.setDate(Math.min(dia, ultimo));
   return fechaIso(f);
+}
+
+/** "2026-03-01T10:05:00" → "01/03/2026 10:05". */
+export function formatearFechaHora(iso: string): string {
+  return `${formatearFecha(iso.slice(0, 10))} ${iso.slice(11, 16)}`.trim();
+}
+
+// ---------------------------------------------------------------- campos de importe y tamaños
+
+/** Importe tecleado ("1.234,5", "-3,50", "12.5 €") → decimal canónico para el backend, o `null`. */
+export function leerImporte(texto: string): string | null {
+  return leerDecimal(texto.replace(/€/g, ""));
+}
+
+/** Decimal → como se escribe en un campo de importe, sin miles ("1234.5" → "1234,50"). */
+export function importeEditable(valor: string): string {
+  return formatearNumero(valor, 2).replace(/\./g, "");
+}
+
+/** Tamaño de un fichero: "512 B", "1,5 KB", "2,3 MB". */
+export function formatearTamano(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace(".", ",")} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
 }

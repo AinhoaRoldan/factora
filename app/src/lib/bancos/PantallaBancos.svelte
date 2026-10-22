@@ -1,17 +1,17 @@
 <script lang="ts">
+  import { formatearFecha, formatearImporte, formatearNumero, hoyIso } from "../numeros";
   import { onMount, tick } from "svelte";
   import { fly } from "svelte/transition";
   import * as api from "../api";
   import { esEditable } from "../acciones";
   import { mensajeError } from "../errores";
-  import { euros, fecha as formatoFecha, hoy, importe as formatoImporte } from "../formato";
-  import type { Apunte, CuentaConSaldo, Extracto, LineaExtracto } from "../tipos";
+    import type { Apunte, CuentaConSaldo, Extracto, LineaExtracto } from "../tipos";
   import BarraAtajos, { type Atajo } from "../componentes/BarraAtajos.svelte";
   import Campo from "../componentes/Campo.svelte";
   import Confirmacion from "../componentes/Confirmacion.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
-  import SelectorFecha from "../componentes/SelectorFecha.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import EditorApunte from "./EditorApunte.svelte";
   import EditorCuenta from "./EditorCuenta.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
@@ -36,7 +36,7 @@
   let errorBorrado = $state<string | null>(null);
   let borrando = $state(false);
   let saldoAbierto = $state(false);
-  let fechaSaldo = $state<string | null>(hoy());
+  let fechaSaldo = $state<string | null>(hoyIso());
   let saldoCalculado = $state<string | null>(null);
   let errorSaldo = $state<string | null>(null);
 
@@ -115,7 +115,7 @@
   async function apunteGuardado(a: Apunte) {
     const alta = editandoApunte === null;
     editandoApunte = undefined;
-    avisar(`${alta ? "Apunte añadido" : "Apunte guardado"}: ${a.concepto} ${euros(a.importe)}`);
+    avisar(`${alta ? "Apunte añadido" : "Apunte guardado"}: ${a.concepto} ${formatearImporte(a.importe)}`);
     await cargarCuentas();
     await cargarExtracto(a.id);
     tabla?.focus();
@@ -245,7 +245,7 @@
               <span class="truncate text-[13px] font-medium">{c.nombre}</span>
               {#if !c.activa}<span class="text-[10px] tracking-wide text-texto-2 uppercase">Inactiva</span>{/if}
               <span class={["ml-auto text-[13px] font-semibold tabular-nums", c.saldo.startsWith("-") && "text-peligro"]}>
-                {formatoImporte(c.saldo)}
+                {formatearNumero(c.saldo, 2)}
               </span>
             </span>
             <span class="truncate text-[11px] text-texto-2 tabular-nums">
@@ -272,22 +272,22 @@
           <p class="mt-0.5 text-[12px] text-texto-2 tabular-nums">
             {cuenta.iban ? ibanAgrupado(cuenta.iban) : "Cuenta sin IBAN"}{cuenta.bic ? ` · ${cuenta.bic}` : ""}
             {#if cuenta.fecha_saldo_inicial}
-              · saldo inicial {euros(cuenta.saldo_inicial)} el {formatoFecha(cuenta.fecha_saldo_inicial)}
+              · saldo inicial {formatearImporte(cuenta.saldo_inicial)} el {formatearFecha(cuenta.fecha_saldo_inicial)}
             {/if}
           </p>
         </div>
         <div class="ml-auto text-right">
           <p class="text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Saldo actual</p>
-          <p class={["text-2xl font-semibold tabular-nums", cuenta.saldo.startsWith("-") && "text-peligro"]}>{euros(cuenta.saldo)}</p>
+          <p class={["text-2xl font-semibold tabular-nums", cuenta.saldo.startsWith("-") && "text-peligro"]}>{formatearImporte(cuenta.saldo)}</p>
         </div>
       </header>
 
       <div class="flex flex-wrap items-end gap-3">
         <Campo id="extracto-desde" etiqueta="Desde" clase="w-36">
-          <SelectorFecha id="extracto-desde" vacio placeholder="Principio" bind:valor={desde} oncambio={() => cargarExtracto()} />
+          <CampoFecha id="extracto-desde" opcional placeholder="Principio" bind:valor={desde} oncambio={() => cargarExtracto()} />
         </Campo>
         <Campo id="extracto-hasta" etiqueta="Hasta" clase="w-36">
-          <SelectorFecha id="extracto-hasta" vacio placeholder="Sin límite" bind:valor={hasta} oncambio={() => cargarExtracto()} />
+          <CampoFecha id="extracto-hasta" opcional placeholder="Sin límite" bind:valor={hasta} oncambio={() => cargarExtracto()} />
         </Campo>
         <div class="ml-auto flex items-center gap-2">
           <button type="button" class="boton boton-secundario" onclick={abrirSaldo} title="Saldo a una fecha (F5)" data-tutorial="bancos-saldo-fecha">Saldo a fecha…</button>
@@ -328,11 +328,11 @@
             </thead>
             <tbody>
               <tr class="fila-saldo">
-                <td class="text-texto-2 tabular-nums">{desde ? formatoFecha(desde) : ""}</td>
+                <td class="text-texto-2 tabular-nums">{desde ? formatearFecha(desde) : ""}</td>
                 <td class="text-texto-2 italic">{desde ? "Saldo anterior" : "Saldo inicial"}</td>
                 <td></td>
                 <td></td>
-                <td class="text-right font-medium tabular-nums">{formatoImporte(extracto.saldo_anterior)}</td>
+                <td class="text-right font-medium tabular-nums">{formatearNumero(extracto.saldo_anterior, 2)}</td>
               </tr>
               {#each lineas as l (l.id)}
                 <tr
@@ -341,14 +341,14 @@
                   onclick={() => (seleccionado = l.id)}
                   ondblclick={() => (editandoApunte = l)}
                 >
-                  <td class="tabular-nums">{formatoFecha(l.fecha)}</td>
+                  <td class="tabular-nums">{formatearFecha(l.fecha)}</td>
                   <td>
                     <span>{l.concepto}</span>
                     {#if l.notas}<span class="ml-1.5 text-texto-2">{l.notas}</span>{/if}
                   </td>
-                  <td class="text-right tabular-nums text-estado-cobrada">{l.importe.startsWith("-") ? "" : formatoImporte(l.importe)}</td>
-                  <td class="text-right tabular-nums text-peligro">{l.importe.startsWith("-") ? formatoImporte(l.importe.slice(1)) : ""}</td>
-                  <td class={["text-right font-medium tabular-nums", l.saldo.startsWith("-") && "text-peligro"]}>{formatoImporte(l.saldo)}</td>
+                  <td class="text-right tabular-nums text-estado-cobrada">{l.importe.startsWith("-") ? "" : formatearNumero(l.importe, 2)}</td>
+                  <td class="text-right tabular-nums text-peligro">{l.importe.startsWith("-") ? formatearNumero(l.importe.slice(1), 2) : ""}</td>
+                  <td class={["text-right font-medium tabular-nums", l.saldo.startsWith("-") && "text-peligro"]}>{formatearNumero(l.saldo, 2)}</td>
                 </tr>
               {/each}
             </tbody>
@@ -362,9 +362,9 @@
         </div>
         <footer class="flex h-10 shrink-0 items-center gap-6 border-t border-borde px-4 text-[12px]" data-tutorial="bancos-totales">
           <span class="text-texto-2">{lineas.length} {lineas.length === 1 ? "apunte" : "apuntes"}</span>
-          <span class="ml-auto">Ingresos <strong class="tabular-nums text-estado-cobrada">{formatoImporte(extracto.ingresos)}</strong></span>
-          <span>Cargos <strong class="tabular-nums text-peligro">{formatoImporte(extracto.cargos)}</strong></span>
-          <span>Saldo final <strong class="tabular-nums">{euros(extracto.saldo_final)}</strong></span>
+          <span class="ml-auto">Ingresos <strong class="tabular-nums text-estado-cobrada">{formatearNumero(extracto.ingresos, 2)}</strong></span>
+          <span>Cargos <strong class="tabular-nums text-peligro">{formatearNumero(extracto.cargos, 2)}</strong></span>
+          <span>Saldo final <strong class="tabular-nums">{formatearImporte(extracto.saldo_final)}</strong></span>
         </footer>
       </div>
     {:else if !cargando}
@@ -403,7 +403,7 @@
   <Confirmacion
     titulo={aBorrar.tipo === "apunte" ? "¿Borrar este apunte?" : "¿Borrar esta cuenta?"}
     mensaje={aBorrar.tipo === "apunte"
-      ? `${formatoFecha(aBorrar.apunte.fecha)} · ${aBorrar.apunte.concepto} · ${euros(aBorrar.apunte.importe)}. El saldo se recalcula.`
+      ? `${formatearFecha(aBorrar.apunte.fecha)} · ${aBorrar.apunte.concepto} · ${formatearImporte(aBorrar.apunte.importe)}. El saldo se recalcula.`
       : `Se borrará la cuenta ${aBorrar.cuenta.nombre}. Solo se pueden borrar cuentas sin apuntes.`}
     textoConfirmar={borrando ? "Borrando…" : "Borrar"}
     ocupado={borrando}
@@ -418,16 +418,16 @@
     onteclado={(e) => { if (e.key === "Enter") { e.preventDefault(); calcularSaldo(); } }}>
     <div class="flex items-end gap-3">
       <Campo id="saldo-fecha" etiqueta="Fecha" clase="flex-1">
-        <SelectorFecha id="saldo-fecha" bind:valor={fechaSaldo} oncambio={calcularSaldo} />
+        <CampoFecha id="saldo-fecha" bind:valor={fechaSaldo} oncambio={calcularSaldo} />
       </Campo>
     </div>
     <div class="mt-4 rounded-md bg-fondo px-4 py-3 text-center">
       {#if errorSaldo}
         <p class="text-[13px] text-peligro">{errorSaldo}</p>
       {:else}
-        <p class="text-[12px] text-texto-2">Saldo al final del {formatoFecha(fechaSaldo)}</p>
+        <p class="text-[12px] text-texto-2">Saldo al final del {formatearFecha(fechaSaldo)}</p>
         <p class={["text-2xl font-semibold tabular-nums", saldoCalculado?.startsWith("-") && "text-peligro"]}>
-          {saldoCalculado === null ? "…" : euros(saldoCalculado)}
+          {saldoCalculado === null ? "…" : formatearImporte(saldoCalculado)}
         </p>
       {/if}
     </div>

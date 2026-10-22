@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { importeEditable, leerImporte } from "../numeros";
   import { calculadora } from "../calculadora/calculadora.svelte";
-  import { importeEditable, leerImporte } from "../formato";
-  import Icono from "./Icono.svelte";
+    import Icono from "./Icono.svelte";
 
   // Campo de importe: se escribe con coma decimal («1.234,5», «-3,50») y guarda el texto decimal
   // que espera el backend («1234.5»). F9 o el botón abren la calculadora, que vuelca aquí el

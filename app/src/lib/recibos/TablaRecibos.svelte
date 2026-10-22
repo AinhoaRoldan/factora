@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { euros, fecha } from "../formato";
+    import { formatearFecha, formatearImporte, sumarImportes } from "../numeros";
   import type { ReciboPendiente } from "../tipos";
   import Icono, { type NombreIcono } from "../componentes/Icono.svelte";
 
@@ -30,7 +30,7 @@
   let activo = $state(0);
 
   const marcadosVisibles = $derived(recibos.filter((r) => marcados.has(r.numero)));
-  const total = $derived(recibos.reduce((suma, r) => suma + Number(r.importe), 0));
+  const total = $derived(sumarImportes(recibos.map((r) => r.importe)));
 
   function alternar(r: ReciboPendiente) {
     const nuevos = new Set(marcados);
@@ -65,7 +65,7 @@
 <section class="u-tarjeta flex min-h-0 flex-col p-0!">
   <header class="flex items-center gap-2 px-4 py-2.5">
     <h2 class="u-titulo">{titulo}</h2>
-    <span class="text-[12px] text-texto-2 tabular-nums">{recibos.length} · {euros(total)}</span>
+    <span class="text-[12px] text-texto-2 tabular-nums">{recibos.length} · {formatearImporte(total)}</span>
     <div class="ml-auto flex gap-1.5">
       <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" disabled={recibos.length === 0} onclick={() => aplicar(true)}>
         {accion} todos
@@ -94,10 +94,10 @@
                 {#if marcados.has(r.numero)}<Icono nombre="hecho" tamano={12} />{/if}
               </span>
             </td>
-            <td class="tabular-nums">{fecha(r.vencimiento)}</td>
+            <td class="tabular-nums">{formatearFecha(r.vencimiento)}</td>
             <td class="tabular-nums" title={r.concepto}>{r.numero}</td>
             <td title={r.cliente}>{r.cliente || "—"}</td>
-            <td class="text-right tabular-nums">{euros(r.importe)}</td>
+            <td class="text-right tabular-nums">{formatearImporte(r.importe)}</td>
             <td title={r.motivo ?? "Domiciliable: tiene IBAN y mandato SEPA"}>
               {#if r.domiciliable}
                 <Icono nombre="bancos" tamano={14} clase="text-estado-cobrada" />

@@ -24,7 +24,7 @@
     type Totales,
   } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
-  import CampoFecha from "../componentes/CampoFechaCalendario.svelte";
+  import CampoFecha from "../componentes/CampoFecha.svelte";
   import CampoNumero from "../componentes/CampoNumero.svelte";
   import Casilla from "../componentes/Casilla.svelte";
   import ChipEstado from "../componentes/ChipEstado.svelte";

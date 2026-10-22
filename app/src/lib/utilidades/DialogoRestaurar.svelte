@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { formatearFechaHora, formatearTamano } from "../numeros";
   import { onMount } from "svelte";
   import * as api from "../api";
   import { mensajeError } from "../errores";
-  import { fechaHora, tamano } from "../formato";
-  import type { InfoCopia, ResumenEmpresa } from "../tipos";
+    import type { InfoCopia, ResumenEmpresa } from "../tipos";
   import Casilla from "../componentes/Casilla.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
@@ -56,8 +56,8 @@
   onteclado={(e) => { if (e.key === "Enter" && e.ctrlKey) { e.preventDefault(); restaurar(); } }}>
   <dl class="grid grid-cols-[8rem_1fr] gap-y-1 rounded-md bg-fondo px-3 py-2.5 text-[13px]" data-tutorial="utilidades-restaurar-datos">
     <dt class="text-texto-2">Empresa</dt><dd>{m.empresa.codigo} · {m.empresa.nombre} <span class="text-texto-2">({m.empresa.nif})</span></dd>
-    <dt class="text-texto-2">Hecha el</dt><dd class="tabular-nums">{fechaHora(m.creada)}</dd>
-    <dt class="text-texto-2">Contenido</dt><dd>{m.ejercicio ? `Archivo del ejercicio ${m.ejercicio}` : "Copia completa"} · {tamano(copia.tamano)}</dd>
+    <dt class="text-texto-2">Hecha el</dt><dd class="tabular-nums">{formatearFechaHora(m.creada)}</dd>
+    <dt class="text-texto-2">Contenido</dt><dd>{m.ejercicio ? `Archivo del ejercicio ${m.ejercicio}` : "Copia completa"} · {formatearTamano(copia.tamano)}</dd>
     <dt class="text-texto-2">Fichero</dt><dd class="seleccionable truncate" title={copia.ruta}>{copia.ruta}</dd>
   </dl>
 

@@ -1,11 +1,11 @@
 <script lang="ts">
+  import { formatearFechaHora, formatearTamano } from "../numeros";
   import { onMount, tick } from "svelte";
   import * as api from "../api";
   import { esEditable } from "../acciones";
   import { avisos } from "../avisos.svelte";
   import { errorDe, mensajeError } from "../errores";
-  import { fechaHora, tamano } from "../formato";
-  import type { EstadoMensaje, MensajeCorreo } from "../tipos";
+    import type { EstadoMensaje, MensajeCorreo } from "../tipos";
   import BarraAtajos from "../componentes/BarraAtajos.svelte";
   import Confirmacion from "../componentes/Confirmacion.svelte";
   import Icono from "../componentes/Icono.svelte";
@@ -198,7 +198,7 @@
                 <td>{m.para.join(", ")}</td>
                 <td class="font-medium">{m.asunto}</td>
                 <td class="text-center text-texto-2">{m.adjuntos.length || ""}</td>
-                <td class="tabular-nums text-texto-2">{fechaHora(m.enviado ?? m.creado)}</td>
+                <td class="tabular-nums text-texto-2">{formatearFechaHora(m.enviado ?? m.creado)}</td>
               </tr>
             {/each}
           </tbody>
@@ -220,7 +220,7 @@
           <p><span class="text-texto-2">Para:</span> {actual.para.join(", ")}</p>
           {#if actual.cc.length}<p><span class="text-texto-2">CC:</span> {actual.cc.join(", ")}</p>{/if}
           <p class="text-texto-2">
-            Creado {fechaHora(actual.creado)}{#if actual.enviado}{` · enviado ${fechaHora(actual.enviado)}`}{/if}
+            Creado {formatearFechaHora(actual.creado)}{#if actual.enviado}{` · enviado ${formatearFechaHora(actual.enviado)}`}{/if}
           </p>
         </div>
         {#if actual.estado === "error" && actual.error}
@@ -233,7 +233,7 @@
           <ul class="flex flex-wrap gap-2 border-t border-borde px-4 py-2.5" aria-label="Adjuntos">
             {#each actual.adjuntos as a (a.nombre)}
               <li class="flex items-center gap-1.5 rounded-md border border-borde bg-fondo px-2 py-1 text-[12px]">
-                <Icono nombre="adjunto" tamano={14} clase="text-texto-2" /> {a.nombre} <span class="text-texto-2">{tamano(a.tamano)}</span>
+                <Icono nombre="adjunto" tamano={14} clase="text-texto-2" /> {a.nombre} <span class="text-texto-2">{formatearTamano(a.tamano)}</span>
               </li>
             {/each}
           </ul>
