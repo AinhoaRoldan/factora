@@ -181,10 +181,16 @@ export const tutorialBienvenida: DefinicionTutorial = {
         "Factora guarda los datos de cada negocio por separado: a cada uno lo llamamos «empresa». Si llevas las cuentas de dos negocios, tendrás dos empresas, cada una con sus clientes, artículos y facturas.\n\nTe enseño esta pantalla. Usa → para avanzar, ← para volver y Esc para salir.",
     },
     {
-      elemento: marca("bienvenida-lista"),
+      elemento: marca("selector-empresa-buscar"),
+      antes: cerrarAsistente,
+      titulo: "Buscar una empresa",
+      texto: "Escribe parte del nombre, del código o del NIF y la lista se reduce al momento. Da igual las mayúsculas, las tildes o los puntos del NIF, y puedes escribir varias palabras en cualquier orden («ribera duero»). Si llevas muchas empresas, es la forma rápida de llegar a la tuya. Esc borra lo escrito.",
+    },
+    {
+      elemento: marca("selector-empresa-lista"),
       antes: cerrarAsistente,
       titulo: "Tus empresas",
-      texto: "Cada fila es una empresa con su nombre, su código de 5 cifras y su NIF. Elige una con un clic o con ↑ y ↓ (Inicio y Fin van a la primera y a la última).",
+      texto: "Cada fila es una empresa con su nombre, su código de 5 cifras y su NIF. Elige una con un clic o con ↑ y ↓ (Re Pág y Av Pág saltan de ocho en ocho) y ábrela con Intro o doble clic.\n\nSi tienes muchas, las últimas que has abierto salen arriba, en «Recientes».",
     },
     {
       elemento: marca("bienvenida-abrir"),
@@ -359,6 +365,35 @@ export const tutorialEmpresa: DefinicionTutorial = {
     {
       titulo: "¡Listo!",
       texto: "Ya conoces los datos de tu empresa. Cada pantalla tiene su propio tutorial: pulsa F1 en cualquiera de ellas.",
+    },
+  ],
+};
+
+/** Ventana «Cambiar de empresa» (Ctrl+K). Solo explica: no abre ninguna empresa. */
+const CAMBIAR = '[role="dialog"][aria-labelledby="cambiar-empresa-titulo"]';
+
+export const tutorialCambiarEmpresa: DefinicionTutorial = {
+  titulo: "Cambiar de empresa",
+  pasos: [
+    {
+      elemento: CAMBIAR,
+      titulo: "Cambiar de empresa sin salir",
+      texto: "Para saltar de una empresa a otra desde cualquier pantalla, con el botón de arriba a la izquierda o con Ctrl+K, sin pasar por la pantalla de bienvenida. Usa → para avanzar, ← para volver y Esc para salir.",
+    },
+    {
+      elemento: marca("selector-empresa-buscar"),
+      titulo: "Escribe para buscar",
+      texto: "Por nombre, código o NIF. Con ↑ y ↓ eliges y con Intro abres. La empresa en la que estás sale marcada como «Abierta».",
+    },
+    {
+      elemento: marca("selector-empresa-lista"),
+      titulo: "La lista",
+      texto: "Las últimas empresas que has abierto salen arriba, en «Recientes». Al abrir otra, la actual se cierra: lo que ya has guardado queda guardado.",
+    },
+    {
+      elemento: marca("cambiar-empresa-todas"),
+      titulo: "Nueva empresa o importar",
+      texto: "Te lleva a la pantalla de bienvenida, donde puedes crear una empresa nueva o traerla desde FactuCont.",
     },
   ],
 };

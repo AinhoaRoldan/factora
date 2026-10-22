@@ -18,6 +18,8 @@
   import { RUTAS_DOCUMENTOS } from "./lib/documentos/configuracion";
   import PantallaBienvenida from "./lib/empresas/PantallaBienvenida.svelte";
   import PantallaEmpresa from "./lib/empresas/PantallaEmpresa.svelte";
+  import DialogoCambiarEmpresa from "./lib/empresas/DialogoCambiarEmpresa.svelte";
+  import { cambioEmpresa } from "./lib/empresas/cambio.svelte";
   import PantallaRecibos from "./lib/recibos/PantallaRecibos.svelte";
   import PantallaEtiquetas from "./lib/etiquetas/PantallaEtiquetas.svelte";
   import Calculadora from "./lib/calculadora/Calculadora.svelte";
@@ -78,6 +80,13 @@
     if (e.key === "F1" && !e.defaultPrevented) {
       e.preventDefault();
       tutorial.abrir();
+      return;
+    }
+    // Ctrl+K: cambiar de empresa (buscando por nombre, código o NIF).
+    if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey) && !e.defaultPrevented && sesion.empresa) {
+      e.preventDefault();
+      if (cambioEmpresa.abierto) cambioEmpresa.cerrar();
+      else cambioEmpresa.abrir();
       return;
     }
     // F9: calculadora (los campos de importe la abren ellos mismos para volcar el resultado).
@@ -148,6 +157,10 @@
 
 {#if sesion.empresa && avisoAlbaranes.aviso}
   <DialogoAvisoAlbaranes aviso={avisoAlbaranes.aviso} ejemplo={avisoAlbaranes.ejemplo} oncerrar={() => avisoAlbaranes.cerrar()} />
+{/if}
+
+{#if sesion.empresa && cambioEmpresa.abierto}
+  <DialogoCambiarEmpresa />
 {/if}
 
 {#if calculadora.abierta}

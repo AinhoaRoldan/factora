@@ -3,6 +3,7 @@
   import { tema, type PreferenciaTema } from "../tema.svelte";
   import { calculadora } from "../calculadora/calculadora.svelte";
   import { sesion } from "../sesion.svelte";
+  import { cambioEmpresa } from "../empresas/cambio.svelte";
 
   interface Modulo {
     id: string;
@@ -62,9 +63,9 @@
       <button
         type="button"
         class="grid size-7 shrink-0 place-items-center rounded text-texto-2 hover:bg-superficie hover:text-texto"
-        title="Cambiar de empresa"
+        title="Cambiar de empresa (Ctrl+K)"
         aria-label="Cambiar de empresa"
-        onclick={() => sesion.cerrar()}
+        onclick={() => cambioEmpresa.abrir()}
       >
         <Icono nombre="cambiar" tamano={15} />
       </button>
