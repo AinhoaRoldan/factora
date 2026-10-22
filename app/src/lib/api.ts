@@ -345,6 +345,13 @@ export const verifactu = {
   /** Ids de los registros alterados (vacío = cadena íntegra). */
   verificar: () => llamar<number[]>("verificar_verifactu"),
   qr: (id: number) => llamar<T.QrVerifactu | null>("qr_verifactu", { id }),
+  /** Qué se enviaría a la AEAT (sin enviar nada). */
+  vistaPreviaEnvio: (entorno: T.EntornoAeat) => llamar<T.VistaPreviaEnvio>("vista_previa_envio_aeat", { entorno, limite: null }),
+  /** Envía los pendientes. `clave` es la contraseña del certificado; sin ella, la recordada. */
+  enviar: (entorno: T.EntornoAeat, clave: string | null) =>
+    llamar<T.ResultadoEnvioAeat>("enviar_registros_aeat", { entorno, limite: null, clave }),
+  envios: (entorno: T.EntornoAeat) => llamar<T.EnvioAeat[]>("envios_aeat", { entorno, limite: 50 }),
+  situaciones: (entorno: T.EntornoAeat) => llamar<T.SituacionRegistro[]>("situaciones_aeat", { entorno }),
 };
 
 export const remesas = {

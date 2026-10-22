@@ -4,16 +4,28 @@
   import { avisos } from "../avisos.svelte";
   import { mensajeError } from "../errores";
     import { formatearFecha, formatearFechaHora, formatearImporte } from "../numeros";
-  import type { QrVerifactu, RegistroFacturacion } from "../tipos";
+  import type { QrVerifactu, RegistroFacturacion, SituacionRegistro } from "../tipos";
+  import "../utilidades/utilidades.css";
   import BarraAtajos from "../componentes/BarraAtajos.svelte";
   import CampoFecha from "../componentes/CampoFecha.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import Segmentado from "../componentes/Segmentado.svelte";
   import DialogoQr from "../salida/DialogoQr.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialVerifactu } from "./tutorial";
+  import PanelEnvioAeat from "./PanelEnvioAeat.svelte";
+  import { COLOR_TONO, estadoRegistro, situacionesPorRegistro, textoErrorRegistro } from "./envio";
 
-  // Registros de facturación Veri*factu guardados en local (sin envío a la AEAT): la cadena de
-  // altas y anulaciones con su huella, la verificación de la cadena y el QR de cada factura.
+  // Registros de facturación Veri*factu: la cadena de altas y anulaciones con su huella, la
+  // verificación de la cadena, el QR de cada factura y el envío a la AEAT (solo pruebas).
+
+  type Vista = "registros" | "envio";
+  const VISTAS: { valor: Vista; etiqueta: string }[] = [
+    { valor: "registros", etiqueta: "Registros" },
+    { valor: "envio", etiqueta: "Envío a la AEAT" },
+  ];
+  let vista = $state<Vista>("registros");
+  let situaciones = $state<Map<number, SituacionRegistro>>(new Map());
 
   let desde = $state<string | null>(null);
   let hasta = $state<string | null>(null);
@@ -40,6 +52,7 @@
   async function cargar() {
     try {
       registros = await api.verifactu.registros(desde, hasta);
+      situaciones = situacionesPorRegistro(await api.verifactu.situaciones("pruebas"));
       error = null;
       if (!registros.some((r) => r.id === seleccionado)) seleccionado = registros[registros.length - 1]?.id ?? null;
       await tick();
@@ -86,7 +99,7 @@
   }
 
   function teclado(e: KeyboardEvent) {
-    if (qr || e.defaultPrevented) return;
+    if (vista !== "registros" || qr || e.defaultPrevented) return;
     if (e.key === "F5") {
       e.preventDefault();
       verificar();
@@ -108,8 +121,8 @@
 <div class="flex min-h-0 flex-1 flex-col gap-3 px-6 pt-5 pb-4">
   <header class="flex items-center gap-3">
     <h1 class="text-xl font-semibold tracking-tight">Veri*factu</h1>
-    <span class="text-[12px] text-texto-2" data-tutorial="verifactu-aviso">Registros de facturación locales (sin envío a la AEAT)</span>
-    <div class="ml-auto flex items-center gap-2">
+    <div data-tutorial="verifactu-vistas"><Segmentado etiqueta="Vista" opciones={VISTAS} bind:valor={vista} oncambio={() => { if (vista === "registros") tick().then(() => tabla?.focus()); }} /></div>
+    <div class="ml-auto flex items-center gap-2" class:hidden={vista !== "registros"}>
       <button type="button" class="boton boton-secundario" disabled={!actual || actual.tipo !== "alta"} title="Ver el QR (Intro)" data-tutorial="verifactu-qr" onclick={verQr}>
         <Icono nombre="qr" /> Ver QR
       </button>
@@ -119,6 +132,7 @@
     </div>
   </header>
 
+  {#if vista === "registros"}
   <div class="flex flex-wrap items-center gap-2">
     <CampoFecha id="verifactu-desde" etiqueta="Desde" clase="w-36" bind:valor={desde} opcional oncambio={() => cargar()} />
     <span class="text-texto-2">–</span>
@@ -162,7 +176,7 @@
         tabindex="0"
         class="tabla w-full table-fixed border-separate border-spacing-0 text-[13px]"
       >
-        <colgroup><col class="w-16" /><col class="w-28" /><col class="w-32" /><col class="w-16" /><col class="w-28" /><col class="w-28" /><col /><col class="w-40" /></colgroup>
+        <colgroup><col class="w-16" /><col class="w-28" /><col class="w-32" /><col class="w-16" /><col class="w-28" /><col class="w-28" /><col /><col class="w-40" /><col class="w-28" /></colgroup>
         <thead>
           <tr>
             <th scope="col">Nº</th>
@@ -173,10 +187,13 @@
             <th scope="col" class="derecha">Importe</th>
             <th scope="col">Huella</th>
             <th scope="col">Registrado</th>
+            <th scope="col" data-tutorial="verifactu-columna-aeat">AEAT</th>
           </tr>
         </thead>
         <tbody>
           {#each registros as r (r.id)}
+            {@const situacion = situaciones.get(r.id)}
+            {@const estado = estadoRegistro(situacion?.estado)}
             <tr id="registro-{r.id}" aria-selected={r.id === seleccionado} class:alterado={alterados?.includes(r.id)} onclick={() => (seleccionado = r.id)} ondblclick={verQr}>
               <td class="tabular-nums text-texto-2">{r.id}</td>
               <td>
@@ -188,6 +205,9 @@
               <td class="derecha tabular-nums">{r.tipo === "alta" ? formatearImporte(r.importe_total) : ""}</td>
               <td class="font-mono text-[12px]" title={r.huella}>{abreviar(r.huella)}</td>
               <td class="tabular-nums text-texto-2">{formatearFechaHora(r.fecha_hora)}</td>
+              <td title={situacion ? textoErrorRegistro(situacion) : "Todavía no enviado a la AEAT (pruebas)"}>
+                <span class="aeat" style:--color={COLOR_TONO[estado.tono]}>{estado.texto}</span>
+              </td>
             </tr>
           {/each}
         </tbody>
@@ -211,14 +231,19 @@
       </dl>
     {/if}
   </div>
+  {:else}
+    <PanelEnvioAeat onenviado={cargar} />
+  {/if}
 </div>
 
 <BarraAtajos
-  atajos={[
-    { teclas: ["↑", "↓"], accion: "Moverse" },
-    { teclas: ["Intro"], accion: "Ver QR" },
-    { teclas: ["F5"], accion: "Verificar cadena" },
-  ]}
+  atajos={vista === "registros"
+    ? [
+        { teclas: ["↑", "↓"], accion: "Moverse" },
+        { teclas: ["Intro"], accion: "Ver QR" },
+        { teclas: ["F5"], accion: "Verificar cadena" },
+      ]
+    : [{ teclas: ["←", "→"], accion: "Cambiar de vista (en las pestañas)" }]}
 />
 
 {#if qr && actual}
@@ -273,6 +298,16 @@
     border-radius: 999px;
     font-size: 12px;
     font-weight: 500;
+  }
+  .aeat {
+    display: inline-flex;
+    height: 1.375rem;
+    align-items: center;
+    padding: 0 0.5rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color) 13%, transparent);
+    color: var(--color);
+    font-size: 12px;
   }
   .alta {
     background: color-mix(in srgb, var(--estado-emitida) 13%, transparent);

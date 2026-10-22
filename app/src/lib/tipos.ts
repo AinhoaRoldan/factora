@@ -1762,3 +1762,53 @@ export interface ResumenCertificado {
   estado: EstadoCertificado;
   clave_guardada: boolean;
 }
+
+/** `factora_core::envio_aeat::EntornoAeat`. Producción está bloqueada en esta versión. */
+export type EntornoAeat = "pruebas" | "produccion";
+
+export type EstadoEnvioAeat = "correcto" | "parcialmente_correcto" | "incorrecto";
+
+export type EstadoRegistroAeat = "correcto" | "aceptado_con_errores" | "incorrecto";
+
+/** `factora_core::envio_aeat::EnvioAeat`: un envío a la AEAT (de uno a mil registros). */
+export interface EnvioAeat {
+  id: number;
+  entorno: EntornoAeat;
+  fecha_hora: string;
+  registros: number;
+  /** `null` si no llegó respuesta (fallo de conexión). */
+  estado: EstadoEnvioAeat | null;
+  csv: string | null;
+  /** Segundos que pidió esperar la AEAT antes del siguiente envío. */
+  tiempo_espera: number;
+  error: string | null;
+}
+
+/** `factora_core::envio_aeat::SituacionRegistro`: lo último que dijo la AEAT de un registro. */
+export interface SituacionRegistro {
+  registro_id: number;
+  entorno: EntornoAeat;
+  envio_id: number;
+  estado: EstadoRegistroAeat;
+  codigo_error: number | null;
+  descripcion_error: string | null;
+}
+
+/** `factora_app::VistaPreviaEnvio`. */
+export interface VistaPreviaEnvio {
+  entorno: EntornoAeat;
+  url: string;
+  registros: number;
+  /** Registros anteriores a Veri*factu, sin datos para enviar. */
+  sin_datos: number;
+  /** Segundos que faltan para poder enviar (0 = ya se puede). */
+  espera: number;
+  xml: string;
+}
+
+/** `factora_app::ResultadoEnvioAeat`. */
+export interface ResultadoEnvioAeat {
+  envio: EnvioAeat;
+  situaciones: SituacionRegistro[];
+  sin_datos: number;
+}

@@ -1,78 +1,115 @@
 // Tutorial de Veri*factu (F1). Explica qué es, cómo la cadena de huellas delata cualquier cambio
-// en una factura ya registrada, verifica la cadena (solo lee) y enseña el QR de la factura
-// elegida. No crea, cambia ni envía ningún registro.
+// en una factura ya registrada, verifica la cadena (solo lee), enseña el QR de la factura elegida
+// y el envío a la AEAT: abre la ventana del mensaje (solo lectura) pero NUNCA envía nada ni abre
+// la ventana de confirmación del envío. No crea ni cambia ningún registro.
 
-import { abrirDialogo, cerrarDialogo, DIALOGO, marca, type DefinicionTutorial } from "../tutorial/tutorial.svelte";
+import {
+  abrirCon,
+  abrirDialogo,
+  cerrarCon,
+  cerrarDialogo,
+  DIALOGO,
+  elegirOpcion,
+  marca,
+  type DefinicionTutorial,
+} from "../tutorial/tutorial.svelte";
 
 const QR = "QR Veri*factu";
 
+const VISTAS = marca("verifactu-vistas");
+const MENSAJE = '[role="dialog"][aria-labelledby="mensaje-aeat-titulo"]';
+
+const cerrarMensaje = () => cerrarCon(`${MENSAJE} header button[aria-label="Cerrar"]`, MENSAJE);
+
+/** Deja la pantalla en la lista de registros, sin ventanas abiertas. */
+async function enRegistros() {
+  await cerrarMensaje();
+  await elegirOpcion(VISTAS, "Registros");
+  await cerrarDialogo();
+}
+
+/** Deja la pantalla en la vista de envío, sin ventanas abiertas. */
+async function enEnvio() {
+  await cerrarDialogo();
+  await cerrarMensaje();
+  await elegirOpcion(VISTAS, "Envío a la AEAT");
+}
+
+/** Abre la ventana del mensaje (solo lectura) si hay registros que enviar. */
+async function abrirMensaje() {
+  await enEnvio();
+  const boton = document.querySelector<HTMLButtonElement>(marca("envio-ver-mensaje"));
+  if (boton && !boton.disabled) await abrirCon(marca("envio-ver-mensaje"), MENSAJE);
+}
+
 /** Abre el QR del registro elegido si el botón está disponible (hay un alta elegida). */
 async function abrirQr() {
+  await enRegistros();
   const boton = document.querySelector<HTMLButtonElement>(marca("verifactu-qr"));
   if (boton && !boton.disabled) await abrirDialogo(marca("verifactu-qr"), QR);
 }
 
 export const tutorialVerifactu: DefinicionTutorial = {
   titulo: "Veri*factu",
-  alSalir: cerrarDialogo,
+  alSalir: enRegistros,
   pasos: [
     {
-      antes: cerrarDialogo,
+      antes: enRegistros,
       titulo: "¿Qué es Veri*factu?",
       texto: "Es el sistema que exige Hacienda a los programas de facturación para que las facturas no puedan alterarse ni borrarse a escondidas.\n\nCada vez que emites una factura o un tique, Factora crea un «registro de facturación» con sus datos principales. Esta pantalla te enseña esos registros. Usa → para avanzar, ← para volver y Esc para salir.",
     },
     {
-      elemento: marca("verifactu-aviso"),
-      antes: cerrarDialogo,
-      titulo: "Registros guardados en tu ordenador",
-      texto: "Factora guarda los registros en los datos de tu empresa, pero todavía no los envía a la Agencia Tributaria (AEAT) ni los firma con certificado digital. Consulta con tu asesor qué te exige la ley según tu caso y sus plazos.",
+      elemento: VISTAS,
+      antes: enRegistros,
+      titulo: "Dos vistas",
+      texto: "«Registros» es la lista de lo que Factora ha anotado en tu ordenador. «Envío a la AEAT» sirve para mandar esos registros a la Agencia Tributaria, de momento solo a su entorno de pruebas.\n\nConsulta con tu asesor qué te exige la ley según tu caso y sus plazos.",
     },
     {
       elemento: marca("verifactu-registros"),
-      antes: cerrarDialogo,
+      antes: enRegistros,
       titulo: "La lista de registros",
       texto: "Uno por cada factura o tique emitido («Alta») y otro por cada factura anulada («Anulación»), en el orden en que se crearon.\n\nLa columna Tipo dice qué clase de factura es: F1 completa, F2 simplificada (tique), F3 factura que sustituye a tiques, y R1, R4 o R5 las rectificativas.",
     },
     {
       elemento: marca("verifactu-registros"),
-      antes: cerrarDialogo,
+      antes: enRegistros,
       titulo: "La huella",
       texto: "La huella es un código de 64 letras y números que se calcula con los datos del registro: tu NIF, el número de factura, la fecha, la cuota de IVA, el importe…\n\nFunciona como una huella dactilar: si cambiara un solo céntimo, la huella saldría completamente distinta. Por eso basta compararla para saber si algo se ha tocado.",
     },
     {
       elemento: marca("verifactu-detalle"),
-      antes: cerrarDialogo,
+      antes: enRegistros,
       titulo: "La cadena de huellas",
       texto: "Cada registro incluye en su cálculo la huella del registro anterior: es como una cadena en la que cada eslabón lleva una marca del anterior.\n\nSi alguien modificara una factura antigua, su huella cambiaría y ya no cuadraría con la que guarda el registro siguiente, y así hasta el final. Por eso una factura emitida no se cambia: si hay un error, se hace una rectificativa o se anula, y eso queda en un registro nuevo.",
     },
     {
       elemento: "#verifactu-desde",
-      antes: cerrarDialogo,
+      antes: enRegistros,
       titulo: "Desde y hasta",
       texto: "Para ver solo los registros de unas fechas (por ejemplo, un trimestre). Vacío: todos. Solo cambia lo que se ve.",
     },
     {
       elemento: marca("verifactu-recuento"),
-      antes: cerrarDialogo,
+      antes: enRegistros,
       titulo: "Recuento",
       texto: "Cuántos registros hay en la vista.",
     },
     {
       elemento: marca("verifactu-verificar"),
-      antes: cerrarDialogo,
+      antes: enRegistros,
       clic: true,
       titulo: "Verificar la cadena",
       texto: "Vuelve a calcular la huella de todos los registros, desde el primero, y comprueba que cada uno enlaza con el anterior. Solo lee: no cambia nada. Atajo: F5.\n\nPulsa «Hazlo por mí» y la compruebo.",
     },
     {
       elemento: marca("verifactu-resultado"),
-      antes: cerrarDialogo,
+      antes: enRegistros,
       titulo: "El resultado",
       texto: "Si todo cuadra verás «Cadena íntegra» en verde. Si algún registro se hubiera alterado por fuera de Factora, aparecería marcado en rojo.",
     },
     {
       elemento: marca("verifactu-qr"),
-      antes: cerrarDialogo,
+      antes: enRegistros,
       clic: true,
       titulo: "El código QR",
       texto: "Cada factura impresa lleva un código QR con la dirección de la web de la AEAT donde se puede cotejar: tu NIF, el número, la fecha y el importe. Elige un registro de alta y pulsa aquí (o Intro) para verlo.\n\nSi hay uno elegido, lo abro yo.",
@@ -81,7 +118,7 @@ export const tutorialVerifactu: DefinicionTutorial = {
       elemento: DIALOGO,
       antes: abrirQr,
       titulo: "QR de la factura",
-      texto: "Este es el mismo código que sale en la factura impresa. Debajo tienes la dirección que contiene. Mientras Factora no envíe los registros a la AEAT, su web no podrá encontrar la factura.",
+      texto: "Este es el mismo código que sale en la factura impresa. Debajo tienes la dirección que contiene. Su web solo encontrará la factura cuando el registro esté enviado a la AEAT (en producción).",
     },
     {
       elemento: `${DIALOGO} footer .boton-primario`,
@@ -90,16 +127,59 @@ export const tutorialVerifactu: DefinicionTutorial = {
       titulo: "Cerrar",
       texto: "Cierra el QR (también con Esc).",
     },
+    // --- Envío a la AEAT ---
+    {
+      elemento: marca("envio-aviso"),
+      antes: enEnvio,
+      titulo: "Envío a la AEAT",
+      texto: "Aquí mandas los registros a la Agencia Tributaria por internet, firmando la conexión con tu certificado digital. De momento solo funciona con su entorno de pruebas: un servidor igual que el real pero sin efectos fiscales, pensado para comprobar que todo va bien. El envío a producción no está habilitado en esta versión.",
+    },
+    {
+      elemento: marca("envio-resumen"),
+      antes: enEnvio,
+      titulo: "Cómo estás",
+      texto: "Cuántos registros están pendientes de enviar, cuánto falta para poder enviar otra vez (la AEAT pide esperar entre envíos) y qué certificado usa esta empresa. Si no tiene, elígelo en Utilidades → Certificados.",
+    },
+    {
+      elemento: marca("envio-ver-mensaje"),
+      antes: enEnvio,
+      titulo: "Ver el mensaje",
+      texto: "Enseña el mensaje exacto que se enviaría, en formato XML. Es solo para mirar: no envía nada ni usa el certificado.",
+    },
+    {
+      elemento: marca("mensaje-xml"),
+      antes: abrirMensaje,
+      titulo: "El mensaje",
+      texto: "Cada registro lleva los datos de la factura, el desglose del IVA, quién eres tú, el programa que la generó, su huella y la del registro anterior. Los importes y las fechas van como pide la AEAT.",
+    },
+    {
+      elemento: marca("envio-enviar"),
+      antes: enEnvio,
+      titulo: "Enviar a la AEAT (pruebas)",
+      texto: "Manda los pendientes. Antes te enseña un resumen y, si la contraseña del certificado no está recordada, te la pide. La AEAT contesta registro por registro: aceptado, aceptado con errores o rechazado. Lo ya aceptado no se vuelve a enviar.\n\nEste tutorial no lo pulsa: no queremos enviar nada de demostración.",
+    },
+    {
+      elemento: marca("envio-historial"),
+      antes: enEnvio,
+      titulo: "Envíos hechos",
+      texto: "Cada envío con su estado, el CSV (el código con el que la AEAT lo identifica) y el error, si lo hubo. Si no hubo respuesta (por ejemplo, sin internet), el envío queda anotado y los registros siguen pendientes.",
+    },
+    {
+      elemento: marca("verifactu-columna-aeat"),
+      antes: enRegistros,
+      titulo: "La columna AEAT",
+      texto: "En la lista de registros, esta columna dice qué ha contestado la AEAT de cada uno: «Pendiente» si aún no se ha enviado, «Aceptado», «Con errores» o «Rechazado». Pasa el ratón por encima para ver el motivo.",
+    },
     {
       elemento: marca("atajos"),
-      antes: cerrarDialogo,
+      antes: enRegistros,
       titulo: "Atajos de teclado",
       texto: "↑ y ↓ recorren los registros, Intro muestra el QR y F5 verifica la cadena.",
     },
     {
-      antes: cerrarDialogo,
+      antes: enRegistros,
       titulo: "¡Listo!",
-      texto: "Ya sabes qué es Veri*factu y cómo comprobar que tus registros están intactos. No tienes que hacer nada especial: los registros se crean solos al emitir.",
+      texto: "Ya sabes qué es Veri*factu, cómo comprobar que tus registros están intactos y cómo enviarlos a la AEAT (pruebas). Los registros se crean solos al emitir cada factura.",
     },
   ],
 };

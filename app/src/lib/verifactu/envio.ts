@@ -1,0 +1,66 @@
+// Textos y colores del envío a la AEAT (puros, para poder probarlos).
+
+import type { EnvioAeat, EstadoEnvioAeat, EstadoRegistroAeat, SituacionRegistro } from "../tipos";
+
+export type Tono = "bien" | "aviso" | "mal" | "neutro";
+
+export const COLOR_TONO: Record<Tono, string> = {
+  bien: "var(--estado-cobrada)",
+  aviso: "var(--estado-pendiente)",
+  mal: "var(--estado-vencida)",
+  neutro: "var(--estado-borrador)",
+};
+
+export function estadoEnvio(envio: EnvioAeat): { texto: string; tono: Tono } {
+  const estado: EstadoEnvioAeat | null = envio.estado;
+  if (estado === null) return { texto: "Sin respuesta", tono: "mal" };
+  if (estado === "correcto") return { texto: "Correcto", tono: "bien" };
+  if (estado === "parcialmente_correcto") return { texto: "Parcial", tono: "aviso" };
+  return { texto: "Rechazado", tono: "mal" };
+}
+
+export function estadoRegistro(estado: EstadoRegistroAeat | undefined): { texto: string; tono: Tono } {
+  switch (estado) {
+    case "correcto":
+      return { texto: "Aceptado", tono: "bien" };
+    case "aceptado_con_errores":
+      return { texto: "Con errores", tono: "aviso" };
+    case "incorrecto":
+      return { texto: "Rechazado", tono: "mal" };
+    default:
+      return { texto: "Pendiente", tono: "neutro" };
+  }
+}
+
+/** Situación de cada registro por id, para pintar la columna «AEAT» de la lista. */
+export function situacionesPorRegistro(situaciones: SituacionRegistro[]): Map<number, SituacionRegistro> {
+  return new Map(situaciones.map((s) => [s.registro_id, s]));
+}
+
+/** «1 min 30 s», «45 s»… para la espera entre envíos. */
+export function textoEspera(segundos: number): string {
+  if (segundos <= 0) return "ya se puede enviar";
+  const minutos = Math.floor(segundos / 60);
+  const resto = segundos % 60;
+  return minutos === 0 ? `${resto} s` : resto === 0 ? `${minutos} min` : `${minutos} min ${resto} s`;
+}
+
+/** Texto del error de un registro rechazado o aceptado con errores. */
+export function textoErrorRegistro(s: SituacionRegistro): string {
+  const partes = [s.codigo_error !== null ? `Error ${s.codigo_error}` : null, s.descripcion_error].filter(Boolean);
+  return partes.join(": ");
+}
+
+/** XML con sangría para leerlo (solo presentación: no se envía así). */
+export function formatearXml(xml: string): string {
+  const lineas: string[] = [];
+  let nivel = 0;
+  for (const trozo of xml.replace(/>\s*</g, ">\n<").split("\n")) {
+    const cierre = /^<\//.test(trozo);
+    if (cierre) nivel = Math.max(0, nivel - 1);
+    lineas.push("  ".repeat(nivel) + trozo);
+    const apertura = /^<[^/?!][^>]*>$/.test(trozo) && !/\/>$/.test(trozo) && !/<\/[^>]+>$/.test(trozo);
+    if (apertura) nivel += 1;
+  }
+  return lineas.join("\n");
+}

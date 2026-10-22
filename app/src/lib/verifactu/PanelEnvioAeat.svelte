@@ -1,0 +1,196 @@
+<script lang="ts">
+  import { onDestroy, onMount } from "svelte";
+  import * as api from "../api";
+  import { mensajeError } from "../errores";
+  import { formatearFechaHora } from "../numeros";
+  import { sesion } from "../sesion.svelte";
+  import type { EnvioAeat, ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
+  import Icono from "../componentes/Icono.svelte";
+  import DialogoEnvioAeat from "./DialogoEnvioAeat.svelte";
+  import DialogoMensajeAeat from "./DialogoMensajeAeat.svelte";
+  import { COLOR_TONO, estadoEnvio, textoEspera, textoErrorRegistro } from "./envio";
+
+  // Envío de los registros Veri*factu a la AEAT. Solo el entorno de pruebas (preproducción, sin
+  // efectos fiscales): el de producción está bloqueado en esta versión.
+
+  let { onenviado }: { onenviado: () => void } = $props();
+
+  const ENTORNO = "pruebas" as const;
+
+  let previa = $state<VistaPreviaEnvio | null>(null);
+  let envios = $state<EnvioAeat[]>([]);
+  let certificado = $state<ResumenCertificado | null>(null);
+  /** El certificado elegido es de la empresa (o de la entidad que representa). */
+  let esDeLaEmpresa = $state(true);
+  let cargando = $state(true);
+  let espera = $state(0);
+  let error = $state<string | null>(null);
+  let resultado = $state<ResultadoEnvioAeat | null>(null);
+  let verMensaje = $state(false);
+  let enviando = $state(false);
+  let temporizador: ReturnType<typeof setInterval> | undefined;
+
+  const motivoSinEnvio = $derived.by(() => {
+    if (!previa) return "";
+    if (!certificado) return "La empresa no tiene certificado: elígelo en Utilidades → Certificados.";
+    if (certificado.estado.tipo === "caducado") return "El certificado de la empresa está caducado.";
+    if (certificado.estado.tipo === "futuro") return "El certificado de la empresa todavía no es válido.";
+    if (!esDeLaEmpresa) return `El certificado no es de ${sesion.empresa?.nombre ?? "la empresa"}: la AEAT no aceptaría el envío.`;
+    if (previa.registros === 0) return "No hay registros pendientes de enviar.";
+    if (espera > 0) return `La AEAT pide esperar: ${textoEspera(espera)}.`;
+    return "";
+  });
+
+  onMount(async () => {
+    await cargar();
+    temporizador = setInterval(() => (espera = Math.max(0, espera - 1)), 1000);
+  });
+  onDestroy(() => clearInterval(temporizador));
+
+  async function cargar() {
+    try {
+      previa = await api.verifactu.vistaPreviaEnvio(ENTORNO);
+      espera = previa.espera;
+      envios = await api.verifactu.envios(ENTORNO);
+      const huella = (await api.configuracion.obtener()).certificado;
+      certificado = huella ? ((await api.certificados.listar()).find((c) => c.huella === huella) ?? null) : null;
+      esDeLaEmpresa = certificado ? (await api.certificados.deEmpresa()).some((c) => c.huella === certificado!.huella) : true;
+      error = null;
+    } catch (e) {
+      error = mensajeError(e);
+    } finally {
+      cargando = false;
+    }
+  }
+
+  async function terminado(r: ResultadoEnvioAeat) {
+    enviando = false;
+    resultado = r;
+    await cargar();
+    onenviado();
+  }
+
+  const detalle = $derived(resultado?.situaciones.filter((s) => s.estado !== "correcto") ?? []);
+</script>
+
+<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-1">
+  <p class="flex items-start gap-2 rounded-md border border-borde bg-superficie px-4 py-2.5 text-[13px] text-texto-2" data-tutorial="envio-aviso">
+    <Icono nombre="verifactu" clase="mt-px shrink-0" />
+    <span>
+      Solo se envía al <strong class="text-texto">entorno de pruebas</strong> de la AEAT, que no tiene efectos fiscales. El envío a producción
+      no está habilitado en esta versión.
+    </span>
+  </p>
+
+  {#if error}
+    <div role="alert" class="flex items-center gap-2 rounded-md border border-peligro/40 bg-peligro-suave px-4 py-2 text-[13px] text-peligro">
+      <Icono nombre="alerta" />{error}
+    </div>
+  {/if}
+
+  {#if resultado}
+    {@const e = estadoEnvio(resultado.envio)}
+    <div
+      role="status"
+      data-tutorial="envio-resultado"
+      class={["flex flex-col gap-1 rounded-md border px-4 py-2.5 text-[13px]", e.tono === "bien" ? "border-estado-cobrada/40 bg-estado-cobrada/10" : "border-peligro/40 bg-peligro-suave"]}
+    >
+      <p class="flex items-center gap-2 font-medium">
+        <Icono nombre={e.tono === "bien" ? "hecho" : "alerta"} />
+        Envío {e.texto.toLowerCase()}: {resultado.envio.registros} {resultado.envio.registros === 1 ? "registro" : "registros"}.
+        {#if resultado.envio.csv}<span class="font-normal text-texto-2">CSV <span class="seleccionable font-mono">{resultado.envio.csv}</span></span>{/if}
+      </p>
+      {#if resultado.envio.error}<p class="seleccionable text-peligro">{resultado.envio.error}</p>{/if}
+      {#each detalle as s (s.registro_id)}
+        <p class="seleccionable text-[12px]">Registro {s.registro_id}: {textoErrorRegistro(s) || "sin detalle"}</p>
+      {/each}
+    </div>
+  {/if}
+
+  <section class="grid grid-cols-4 gap-3" data-tutorial="envio-resumen">
+    <div class="u-tarjeta">
+      <p class="text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Pendientes</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums">{previa?.registros ?? "–"}</p>
+      {#if previa && previa.sin_datos > 0}<p class="text-[11px] text-texto-2">{previa.sin_datos} anteriores a Veri*factu, no se envían</p>{/if}
+    </div>
+    <div class="u-tarjeta">
+      <p class="text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Siguiente envío</p>
+      <p class="mt-1 text-[15px] font-medium">{previa ? textoEspera(espera) : "–"}</p>
+    </div>
+    <div class="u-tarjeta col-span-2 min-w-0">
+      <p class="text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Certificado de la empresa</p>
+      {#if certificado}
+        <p class="mt-1 truncate text-[14px] font-medium" title={certificado.titular}>{certificado.titular}</p>
+        <p class="text-[12px] text-texto-2">
+          Vale hasta el {certificado.valido_hasta.split("-").reverse().join("/")} ·
+          {certificado.clave_guardada ? "contraseña recordada" : "se pedirá la contraseña"}
+        </p>
+      {:else if previa}
+        <p class="mt-1 text-[14px] text-peligro">Sin certificado en {sesion.empresa?.nombre ?? "la empresa"}</p>
+        <p class="text-[12px] text-texto-2">Elígelo en Utilidades → Certificados.</p>
+      {/if}
+    </div>
+  </section>
+
+  <div class="flex items-center gap-2">
+    <button type="button" class="boton boton-secundario" disabled={!previa || previa.registros === 0} onclick={() => (verMensaje = true)} data-tutorial="envio-ver-mensaje">
+      <Icono nombre="lista" /> Ver el mensaje
+    </button>
+    <button type="button" class="boton boton-primario" disabled={cargando || motivoSinEnvio !== ""} title={motivoSinEnvio} onclick={() => (enviando = true)} data-tutorial="envio-enviar">
+      <Icono nombre="enviar" /> Enviar a la AEAT (pruebas)
+    </button>
+    {#if motivoSinEnvio}<p class="text-[12px] text-texto-2" data-tutorial="envio-motivo">{motivoSinEnvio}</p>{/if}
+  </div>
+
+  <section class="u-tarjeta p-0!" data-tutorial="envio-historial">
+    <header class="px-4 py-3">
+      <h2 class="u-titulo">Envíos hechos</h2>
+      <p class="text-[12px] text-texto-2">Los más recientes primero.</p>
+    </header>
+    <table class="u-listado border-t border-borde" aria-label="Envíos a la AEAT">
+      <colgroup><col class="w-44" /><col class="w-24" /><col class="w-32" /><col class="w-48" /><col /></colgroup>
+      <thead><tr><th>Fecha</th><th>Registros</th><th>Estado</th><th>CSV</th><th>Error</th></tr></thead>
+      <tbody>
+        {#each envios as e (e.id)}
+          {@const estado = estadoEnvio(e)}
+          <tr>
+            <td class="tabular-nums">{formatearFechaHora(e.fecha_hora.slice(0, 19))}</td>
+            <td class="tabular-nums">{e.registros}</td>
+            <td><span class="estado" style:--color={COLOR_TONO[estado.tono]}><span class="punto" aria-hidden="true"></span>{estado.texto}</span></td>
+            <td class="font-mono text-[12px]">{e.csv ?? ""}</td>
+            <td class="text-texto-2" title={e.error ?? ""}>{e.error ?? ""}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+    {#if !cargando && envios.length === 0}
+      <p class="border-t border-borde px-4 py-6 text-center text-[13px] text-texto-2">Todavía no has enviado nada a la AEAT.</p>
+    {/if}
+  </section>
+</div>
+
+{#if verMensaje && previa}
+  <DialogoMensajeAeat {previa} oncerrar={() => (verMensaje = false)} />
+{/if}
+{#if enviando && previa && certificado}
+  <DialogoEnvioAeat {previa} {certificado} onenviado={terminado} oncerrar={() => (enviando = false)} />
+{/if}
+
+<style>
+  .estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    height: 1.375rem;
+    padding: 0 0.5rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color) 13%, transparent);
+    font-size: 12px;
+  }
+  .punto {
+    width: 0.4375rem;
+    height: 0.4375rem;
+    border-radius: 999px;
+    background: var(--color);
+  }
+</style>
