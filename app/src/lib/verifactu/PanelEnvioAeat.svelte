@@ -6,9 +6,9 @@
   import { sesion } from "../sesion.svelte";
   import type { Configuracion, EnvioAeat, RegistroConProblema, ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
   import Casilla from "../componentes/Casilla.svelte";
-  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import DialogoEnvioAeat from "./DialogoEnvioAeat.svelte";
+  import DialogoEnvioAutomatico from "./DialogoEnvioAutomatico.svelte";
   import DialogoMensajeAeat from "./DialogoMensajeAeat.svelte";
   import DialogoSubsanar from "./DialogoSubsanar.svelte";
   import { COLOR_TONO, estadoEnvio, estadoRegistro, textoEspera, textoErrorRegistro } from "./envio";
@@ -269,29 +269,13 @@
 </div>
 
 {#if aConfirmar !== null && previa}
-  <Dialogo
-    id="envio-automatico-confirmar"
-    titulo={aConfirmar ? "¿Enviar automáticamente a la AEAT (pruebas)?" : "¿Apagar el envío automático?"}
-    ancho="max-w-md"
-    oncerrar={() => (aConfirmar = null)}
+  <DialogoEnvioAutomatico
+    encender={aConfirmar}
+    pendientes={previa.registros}
+    {guardando}
     onaceptar={() => guardarAutomatico(aConfirmar === true)}
-  >
-    {#if aConfirmar}
-      <p class="text-[13px]">
-        Se enviarán solos al entorno de pruebas de la AEAT, con el certificado de la empresa, {previa.registros}
-        {previa.registros === 1 ? "registro pendiente" : "registros pendientes"} y todos los que se creen desde ahora.
-      </p>
-      <p class="mt-2 text-[13px] text-texto-2">En ese entorno no hay efectos fiscales, pero la AEAT recibe los datos de tus facturas.</p>
-    {:else}
-      <p class="text-[13px]">Los registros nuevos dejarán de enviarse solos a la AEAT. Los pendientes se quedarán esperando hasta que los envíes tú.</p>
-    {/if}
-    {#snippet pie()}
-      <button type="button" class="boton boton-secundario" onclick={() => (aConfirmar = null)}>Cancelar <kbd>Esc</kbd></button>
-      <button type="button" class="boton boton-primario" disabled={guardando} onclick={() => guardarAutomatico(aConfirmar === true)}>
-        {aConfirmar ? "Encender" : "Apagar"} <kbd>Ctrl+Intro</kbd>
-      </button>
-    {/snippet}
-  </Dialogo>
+    oncerrar={() => (aConfirmar = null)}
+  />
 {/if}
 
 {#if aSubsanar}

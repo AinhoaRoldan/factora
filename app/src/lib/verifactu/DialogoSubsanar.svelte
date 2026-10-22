@@ -6,6 +6,10 @@
   import Campo from "../componentes/Campo.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialDialogoSubsanar } from "./tutorial";
+
+  usarTutorial(tutorialDialogoSubsanar);
   import { textoErrorRegistro } from "./envio";
 
   // Corrige un registro que la AEAT rechazó o aceptó con errores: genera un registro NUEVO con la

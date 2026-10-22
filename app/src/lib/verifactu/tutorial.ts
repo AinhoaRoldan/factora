@@ -5,6 +5,7 @@
 
 import {
   abrirCon,
+  campo,
   abrirDialogo,
   cerrarCon,
   cerrarDialogo,
@@ -224,6 +225,97 @@ export const tutorialVerifactu: DefinicionTutorial = {
       antes: enRegistros,
       titulo: "¡Listo!",
       texto: "Ya sabes qué es Veri*factu, cómo comprobar que tus registros están intactos y cómo enviarlos a la AEAT (pruebas). Los registros se crean solos al emitir cada factura.",
+    },
+  ],
+};
+
+// --- Tutoriales de las ventanas (se abren con F1 cuando la ventana está a la vista). Solo explican:
+// no envían, no corrigen y no tocan la configuración. ---
+
+const ENVIO = '[role="dialog"][aria-labelledby="envio-aeat-titulo"]';
+const SUBSANAR = '[role="dialog"][aria-labelledby="subsanar-titulo"]';
+const AUTOMATICO = '[role="dialog"][aria-labelledby="envio-automatico-confirmar-titulo"]';
+
+export const tutorialDialogoEnvioAeat: DefinicionTutorial = {
+  titulo: "Enviar a la AEAT",
+  pasos: [
+    {
+      elemento: ENVIO,
+      titulo: "Enviar los registros a la AEAT",
+      texto:
+        "Esta ventana manda de verdad los registros pendientes al entorno de pruebas de la Agencia Tributaria, con tu certificado. En ese entorno no hay efectos fiscales, pero la AEAT recibe los datos de tus facturas.\n\nUsa → para avanzar, ← para volver y Esc para salir.",
+    },
+    {
+      elemento: `${ENVIO} dl`,
+      titulo: "Qué se va a enviar",
+      texto: "Cuántos registros, con qué certificado y a qué servidor. Compruébalo antes de seguir.",
+    },
+    {
+      elemento: campo("envio-clave"),
+      titulo: "La contraseña",
+      texto: "Solo se pide si no la has recordado en el llavero. Se usa para abrir el certificado y no se guarda.",
+    },
+    {
+      elemento: marca("envio-confirmar"),
+      titulo: "Enviar",
+      texto: "Envía (también con Ctrl+Intro). La AEAT contesta registro por registro y lo verás en la pantalla. Este tutorial no lo pulsa.",
+    },
+    {
+      elemento: marca("envio-cancelar"),
+      titulo: "Cancelar",
+      texto: "Cierra la ventana sin enviar nada (también con Esc).",
+    },
+  ],
+};
+
+export const tutorialDialogoMensajeAeat: DefinicionTutorial = {
+  titulo: "Mensaje para la AEAT",
+  pasos: [
+    {
+      elemento: marca("mensaje-xml"),
+      titulo: "El mensaje exacto",
+      texto:
+        "Es el XML que se enviaría, con sangría para que se lea mejor (al enviarlo va sin ella). Cada registro lleva los datos de la factura, el desglose del IVA, quién eres tú, el programa, su huella y la del registro anterior.\n\nEs solo para mirar: esta ventana no envía nada ni usa el certificado. Esc la cierra.",
+    },
+  ],
+};
+
+export const tutorialDialogoSubsanar: DefinicionTutorial = {
+  titulo: "Corregir un registro",
+  pasos: [
+    {
+      elemento: SUBSANAR,
+      titulo: "Corregir y reenviar",
+      texto: "La AEAT ha devuelto este registro. Aquí lo arreglas para volver a mandarlo. Usa → para avanzar, ← para volver y Esc para salir.",
+    },
+    {
+      elemento: marca("subsanar-error"),
+      titulo: "Qué ha dicho la AEAT",
+      texto: "El código y el motivo del error: si rechazó el registro o lo aceptó con errores. Con eso sabes qué arreglar.",
+    },
+    {
+      elemento: marca("subsanar-campos"),
+      titulo: "Lo que puedes corregir",
+      texto:
+        "El nombre y el NIF del destinatario y la descripción de la operación. Es lo que suele fallar. Lo corriges en el registro, no en la factura impresa: si la factura misma está mal, hace falta una rectificativa.",
+    },
+    {
+      elemento: marca("subsanar-confirmar"),
+      titulo: "Corregir",
+      texto:
+        "Crea un registro nuevo, con la misma factura y los datos arreglados, encadenado al último. El original no se toca y el nuevo queda pendiente de enviar: lo manda el envío automático o tú con «Enviar a la AEAT». Este tutorial no lo pulsa.",
+    },
+  ],
+};
+
+export const tutorialDialogoEnvioAutomatico: DefinicionTutorial = {
+  titulo: "Envío automático",
+  pasos: [
+    {
+      elemento: AUTOMATICO,
+      titulo: "Encender o apagar el envío automático",
+      texto:
+        "Encendido, Factora manda solo los registros a la AEAT (pruebas) con el certificado de la empresa. Te dice cuántos pendientes hay y que la AEAT recibirá los datos de tus facturas.\n\nApagado, los registros nuevos se quedan esperando hasta que los envíes tú. Esc cierra sin cambiar nada.",
     },
   ],
 };

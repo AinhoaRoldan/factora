@@ -1,6 +1,10 @@
 <script lang="ts">
   import type { VistaPreviaEnvio } from "../tipos";
   import Dialogo from "../componentes/Dialogo.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialDialogoMensajeAeat } from "./tutorial";
+
+  usarTutorial(tutorialDialogoMensajeAeat);
   import { formatearXml } from "./envio";
 
   // El mensaje XML que se enviaría, con sangría para leerlo. Solo lectura: no envía nada.

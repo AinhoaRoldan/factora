@@ -542,7 +542,7 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
   com({
     elemento: marca("documento-editor-anular"),
     titulo: "Anular",
-    texto: `Para ${p.el} que no debió hacerse (cliente equivocado, repetida…): conserva su número pero deja de contar en ventas e impuestos. Pide el motivo.`,
+    texto: `Para ${p.el} que no debió hacerse (cliente equivocado, repetida…): conserva su número pero deja de contar en ventas e impuestos. Pide el motivo.${p.fiscal ? " Se anota en Veri*factu con un registro de anulación." : ""}`,
   });
   com({
     elemento: marca("documento-editor-borrar"),
@@ -558,7 +558,7 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
     com({
       elemento: marca("documento-guardar"),
       titulo: "Emitir",
-      texto: `Emite ${p.el} (Ctrl+Intro): recibe su número definitivo, cuenta para Hacienda y Factora guarda su registro de Veri*factu. Desde ese momento ya no se puede modificar ni borrar; ${tipo === "factura" ? "solo anular o rectificar" : "solo anular"}. Revisa bien antes de emitir.\n\nSi falta algo (el NIF, alguna línea…), el campo se marca en rojo y te dice qué falla.`,
+      texto: `Emite ${p.el} (Ctrl+Intro): recibe su número definitivo, cuenta para Hacienda y Factora guarda su registro de Veri*factu a la vez que ${p.el}: o se guardan los dos o ninguno. Desde ese momento ya no se puede modificar ni borrar; ${tipo === "factura" ? "solo anular o rectificar" : "solo anular"}. Revisa bien antes de emitir.\n\nSi falta algo (el NIF, alguna línea…), el campo se marca en rojo y te dice qué falla.`,
       demo: "No lo pulsamos: es un ejemplo.",
     });
   } else {
@@ -669,7 +669,7 @@ function construirLista(tipo: TipoDocumento): DefinicionTutorial {
     lista({
       elemento: marca("documento-salida"),
       titulo: "Imprimir y enviar",
-      texto: `Imprimir (Ctrl+P) abre el PDF ${p.del} seleccionado, con los ejemplares que elijas. En «Salida» lo reimprimes al momento (Ctrl+Mayús+P) o lo envías por correo.${p.fiscal ? `\n\nSi ${p.el} seleccionad${c.femenino ? "a" : "o"} está emitid${c.femenino ? "a" : "o"}, aparece además la etiqueta Veri*factu, que muestra su código QR.` : ""}`,
+      texto: `Imprimir (Ctrl+P) abre el PDF ${p.del} seleccionado, con los ejemplares que elijas. En «Salida» lo reimprimes al momento (Ctrl+Mayús+P) o lo envías por correo.${p.fiscal ? `\n\nSi ${p.el} seleccionad${c.femenino ? "a" : "o"} está emitid${c.femenino ? "a" : "o"}, aparece además la etiqueta Veri*factu, que muestra su código QR. Al imprimir, el QR sale arriba y centrado, con el texto «QR tributario:» encima y «Factura verificable en la sede electrónica de la AEAT» debajo, como exige la Agencia Tributaria.` : ""}`,
     }),
   ];
   if (p.fiscal) {
@@ -1026,7 +1026,7 @@ export const tutorialAnular: DefinicionTutorial = {
   pasos: [
     {
       titulo: "Anular un documento emitido",
-      texto: "La anulación es para lo que no debió hacerse: repetido, cliente equivocado… Conserva su número (la numeración no puede tener huecos), pero deja de contar en ventas e impuestos. Si procede de albaranes, estos quedan libres para facturarse otra vez.\n\nSi lo que falla es un importe o hay una devolución, usa Rectificar.",
+      texto: "La anulación es para lo que no debió hacerse: repetido, cliente equivocado… Conserva su número (la numeración no puede tener huecos), pero deja de contar en ventas e impuestos. Si procede de albaranes, estos quedan libres para facturarse otra vez.\n\nFactora anota la anulación en Veri*factu con un registro nuevo (el registro de la emisión no se borra) y lo manda a la AEAT como los demás.\n\nSi lo que falla es un importe o hay una devolución, usa Rectificar.",
     },
     {
       elemento: campo("anular-motivo"),

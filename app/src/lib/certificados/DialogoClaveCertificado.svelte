@@ -4,6 +4,10 @@
   import Casilla from "../componentes/Casilla.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialDialogoClaveCertificado } from "./tutorial";
+
+  usarTutorial(tutorialDialogoClaveCertificado);
 
   // Pide la contraseña de un certificado (al importarlo, comprobarlo o recordarla). La
   // contraseña solo vive en este diálogo: se pasa al backend y no se guarda en la interfaz.

@@ -5,6 +5,10 @@
   import Campo from "../componentes/Campo.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import { tutorialDialogoEnvioAeat } from "./tutorial";
+
+  usarTutorial(tutorialDialogoEnvioAeat);
 
   // Confirma y hace el envío a la AEAT (solo al entorno de pruebas). La contraseña del
   // certificado solo se pide si no está recordada en el llavero; vive aquí y no se guarda.

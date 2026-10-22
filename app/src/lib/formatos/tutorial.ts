@@ -26,6 +26,11 @@ export const tutorialFormatos: DefinicionTutorial = {
       texto: "La plantilla recibe los datos de cada documento ya preparados: el título, el número, la fecha, tu empresa, el cliente, las líneas, los totales, el QR de Veri*factu… Los importes llegan ya escritos en euros, con coma decimal.\n\nSi tu empresa usa tallas, colores o lotes, cada línea trae también su talla, color, lote y caducidad, y el formato incorporado los imprime en sus columnas cuando algún documento los lleva.",
     },
     {
+      elemento: "#formato-codigo",
+      titulo: "Cuidado con el QR de las facturas",
+      texto: "La ley exige que las facturas lleven el código QR de Veri*factu arriba y centrado, con «QR tributario:» encima y «Factura verificable en la sede electrónica de la AEAT» debajo. Está en el bloque «if d.qr_svg != none» del formato.\n\nSi cambias el diseño, conserva ese bloque (puedes moverlo o cambiar su tamaño, de 30 a 40 mm) y no quites las dos frases. «Restablecer» devuelve el formato original.",
+    },
+    {
       elemento: "#formato-documento",
       titulo: "Datos de la vista previa",
       texto: "Con qué datos se prueba la plantilla: un documento de ejemplo o uno de tus documentos reales (salen los 30 más recientes de ese tipo).",
