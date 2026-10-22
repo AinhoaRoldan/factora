@@ -1,0 +1,90 @@
+# Factora con muchas empresas y muchos certificados: qué falta y cómo se ajusta la ayuda F1
+
+Revisión del 22/10/2026 de todas las pantallas y ventanas de la interfaz pensando en una
+**gestoría con 200 clientes** (200 empresas y hasta 200 certificados) y en empresas con **muchos
+datos** (miles de facturas, clientes, apuntes o registros).
+
+## Cómo leerlo
+
+- **P1**: sin esto, usar Factora con 200 empresas o certificados es muy incómodo o no cumple la ley.
+- **P2**: se puede trabajar, pero cuesta; conviene antes de vender a gestorías.
+- **P3**: mejora de comodidad.
+- **Tamaño**: S (horas), M (un día), L (varios días).
+- **Medido**: dato comprobado. **Por medir**: sospecha sin comprobar.
+- Cada punto trae su **cambio de ayuda F1**: el archivo `tutorial.ts` de la pantalla y qué paso se
+  añade o se reescribe. Regla de la casa: ninguna pantalla se cambia sin su tutorial, y el test
+  `tutoriales.test.ts` comprueba que todos los pasos señalan elementos que existen.
+
+## Medido
+
+Con 200 empresas vacías en una carpeta temporal: listar 0,3 s, abrir una 2 ms, 62 MB en total.
+La base de datos aguanta; lo que falla es la interfaz y los procesos que van empresa por empresa.
+
+## Ya resuelto
+
+| Qué | Dónde | Ayuda F1 |
+|---|---|---|
+| Buscador de empresas (nombre, código, NIF), recientes, ↑↓ y Re Pág/Av Pág | Bienvenida | `empresas/tutorial.ts`: pasos «Buscar una empresa» y «Tus empresas» |
+| Cambiar de empresa con Ctrl+K sin pasar por la bienvenida | Barra lateral y cualquier pantalla | `empresas/tutorial.ts`: `tutorialCambiarEmpresa` |
+
+## 1. Certificados (`certificados/PanelCertificados.svelte`)
+
+Hoy: una tabla con todos los certificados, sin buscador, sin filtros y sin orden; solo marca «En uso» el
+de la empresa abierta.
+
+| # | Prioridad | Problema con 200 | Qué hacer | Tamaño | Cambio de ayuda F1 (`utilidades/tutorial.ts`, bloque «Certificados») |
+|---|---|---|---|---|---|
+| C1 | P1 | Hay que recorrer la lista a ojo | Buscador (titular, NIF, entidad, emisor, nº de serie) con contador «N de M», reutilizando `empresas/busqueda.ts`, y orden por columna (titular, caducidad, estado) | S | Paso nuevo «Buscar un certificado» (`certificados-buscar`); reescribir «Los certificados guardados» para citar el buscador y el orden |
+| C2 | P1 | No se ve cuáles caducan, caducaron o no tienen contraseña recordada | Filtros rápidos: Todos · Vigentes · Caducan pronto · Caducados · Sin contraseña recordada | S | Paso nuevo «Filtros» (`certificados-filtros`) que explique cada uno |
+| C3 | P1 | Nadie se entera de que un certificado caduca hasta que falla el envío | Aviso permanente (como el del envío a la AEAT): «N certificados caducan en 30 días / ya han caducado», con enlace al filtro | M | Paso en el tutorial de Utilidades y en el de Veri\*factu, sección «Cómo va», que mencionen el aviso |
+| C4 | P1 | Para enviar, la empresa debe elegir el suyo entre 200 | En la empresa abierta, filtro «Solo los de esta empresa» (ya existe `certificados_empresa` en el backend) y botón «Usar el que coincide con el NIF» cuando solo hay uno | S | Reescribir el paso `certificados-acciones` («Usar en esta empresa») y añadir el paso del filtro |
+| C5 | P2 | Para saber qué empresas usan un certificado hay que abrirlas una a una | Mostrar «Usado por N empresas» (con la lista al seleccionarlo). Mantener un índice huella → empresas al guardar la configuración, en vez de abrir las 200 bases | M | Reescribir el paso del detalle (`certificados-detalle`) |
+| C6 | P2 | Importar 200 ficheros .p12 de uno en uno | Importar una carpeta: probar una contraseña común y pedir las que fallen, con informe final | M | Paso nuevo tras «Importar…» sobre «Importar una carpeta» |
+| C7 | P3 | Quitar caducados o recordar contraseñas de uno en uno | Acciones en bloque sobre lo filtrado («Eliminar los caducados…») con confirmación | S | Texto en el paso de acciones |
+| C8 | P3 | 200 filas sin virtualizar | Medir; si va lento, virtualizar o paginar | S | Ninguno |
+| C9 | P1 (gestorías) | El envío exige que el certificado sea de la empresa: **no vale el de la gestoría** | Modo «represento a esta empresa» por empresa, con el campo de representante del mensaje y el aviso de que hace falta apoderamiento | L | Paso nuevo en Veri\*factu → Envío y en Datos de la empresa |
+
+## 2. Varias empresas a la vez (gestoría)
+
+Factora trabaja con **una empresa abierta**. Lo que sigue va «empresa por empresa» y con 200 es inviable.
+La decisión del 22/10/2026 es **no hacer nada empresa por empresa de momento**, así que esta sección
+queda anotada para cuando se retome.
+
+| # | Prioridad | Problema con 200 | Qué hacer | Tamaño | Cambio de ayuda F1 |
+|---|---|---|---|---|---|
+| M1 | P1 | El envío automático a la AEAT solo funciona con la empresa abierta: las otras 199 no envían | Envío en segundo plano que recorra todas las empresas, con el certificado de cada una y respetando la espera de la AEAT | L | `verifactu/tutorial.ts`: reescribir «Envío automático» (hoy dice que va con la empresa abierta) |
+| M2 | P1 | No se ve cómo va el envío de las demás empresas | Pantalla «Todas las empresas» con pendientes, rechazados e incidencias de cada una, con buscador y filtro «solo con problemas» | L | Tutorial nuevo de esa pantalla |
+| M3 | P1 | **Copias de seguridad:** hay que hacerlas empresa por empresa | «Copia de todas las empresas» con progreso y resultado por empresa; copias automáticas programadas (P2) | M | `utilidades/tutorial.ts`, bloque «Copias de seguridad»: paso nuevo |
+| M4 | P1 | **Copias, lista:** muestra las de todas las empresas mezcladas, sin buscador | Buscador y filtro por empresa y fecha (`utilidades/PanelCopias.svelte`) | S | Reescribir «Copias guardadas» |
+| M5 | P2 | Crear 200 empresas a mano | Importar empresas desde un CSV (nombre, NIF…) y «Importar todas las empresas de una carpeta de FactuCont» | M | `empresas/tutorial.ts`, pasos de Importar |
+| M6 | P2 | Modelos fiscales y cierre de ejercicio uno a uno | Vista de impuestos pendientes de todas las empresas y «Cerrar el ejercicio en las que elijas» | L | `contabilidad/tutorial.ts` y `utilidades/tutorial.ts` (Ejercicios) |
+| M7 | P3 | Cambios de configuración repetidos 200 veces | «Copiar la configuración a otras empresas» (series, IVA, formas de pago) | M | `configuracion/tutorial.ts` |
+| M8 | P3 | La pantalla de bienvenida solo ordena por código | Orden por nombre, código o recientes; mostrar ejercicio y últimas pendientes | S | `empresas/tutorial.ts`: paso «Tus empresas» |
+
+## 3. Muchos datos dentro de una empresa
+
+| # | Prioridad | Dónde | Problema | Qué hacer | Tamaño | Cambio de ayuda F1 |
+|---|---|---|---|---|---|---|
+| V1 | P2 | Veri\*factu → Registros (`PantallaVerifactu.svelte`) | Solo filtra por fechas y carga **todo el histórico** en una tabla sin paginar | Buscador (nº de factura, importe), filtro por estado AEAT (Pendiente, Aceptado, Con errores, Rechazado), ejercicio actual por omisión y paginación o virtualización | M | `verifactu/tutorial.ts`: reescribir «Desde y hasta» y «La columna AEAT»; paso nuevo de filtros |
+| V2 | P3 | Veri\*factu → Envíos hechos | Se queda en los 50 últimos y no se pueden ver más | «Ver más» y filtro por estado | S | Texto del paso «Envíos hechos» |
+| V3 | P2 | Bancos → apuntes (`bancos/PantallaBancos.svelte`) | Sin búsqueda por concepto ni importe; la lista de cuentas tampoco tiene buscador | Buscador en el extracto y en las cuentas | S | `bancos/tutorial.ts`: paso nuevo del buscador |
+| V4 | P2 | Clientes, artículos, proveedores y agentes (`componentes/Fichero.svelte`) | Buscan bien, pero pintan **todas** las filas; con varios miles puede ir lento (**por medir**) | Medir con 10.000 filas; si hace falta, virtualizar | M | Ninguno (la ayuda no cambia) |
+| V5 | P2 | Desplegables propios (`componentes/Selector.svelte`) | No se puede teclear para saltar a una opción; hay listas largas (series, agentes, rutas, formas de pago) | Escribir para saltar a la opción (y filtrar si pasa de ~15) | S | Una frase en los tutoriales de Clientes, Artículos y Documentos, donde se usan |
+| V6 | P3 | Correo | Filtra por estado, no busca por texto | Buscador por destinatario y asunto | S | `correo/tutorial.ts` |
+| V7 | P3 | Listados e informes | Sin comprobar con volúmenes altos | Medir | S | Ninguno |
+
+## Orden sugerido
+
+1. **Certificados C1–C4** (es lo que preguntaste y es barato): buscador, filtros, aviso de caducidad y «solo los de esta empresa».
+2. **M4** (buscador en la lista de copias) y **V3**, **V5**: pequeños y evitan fricción diaria.
+3. **V1** (registros de Veri\*factu), porque crece con cada factura.
+4. Cuando se retome lo multiempresa: **M3, M1, M2, C9** juntos, porque se apoyan unos en otros.
+
+## Cómo se aplica a cada cambio
+
+1. Cambiar la pantalla y, en la misma tanda, su `tutorial.ts` (pasos nuevos con `data-tutorial`
+   en el componente y `marca("…")` en el tutorial).
+2. Ejecutar `npm test` en `app/`: el test de tutoriales falla si un paso señala algo que no existe.
+3. Si la pantalla abre ventanas nuevas, darles su propio tutorial con `usarTutorial`.
+4. Probarlo en la ventana real con datos de demostración (para esta revisión: 200 empresas
+   inventadas, que se crean en una carpeta temporal con la herramienta MCP).
