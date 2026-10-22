@@ -3,10 +3,10 @@
   import "../utilidades/utilidades.css";
   import * as api from "../api";
   import { avisos } from "../avisos.svelte";
-  import { elegirDestinoRemesa } from "../dialogos";
+  import { elegirDestinoRemesa, elegirFicheroDevoluciones } from "../dialogos";
   import { mensajeError } from "../errores";
   import { euros, fecha } from "../formato";
-  import type { Cliente, ReciboPendiente, RefPlazo, ResumenRemesa } from "../tipos";
+  import type { Cliente, DevolucionDetallada, ReciboManualDetallado, ReciboPendiente, RefRecibo, ResumenRemesa } from "../tipos";
   import BarraAtajos from "../componentes/BarraAtajos.svelte";
   import Campo from "../componentes/Campo.svelte";
   import CampoFecha from "../componentes/CampoFecha.svelte";
@@ -15,6 +15,9 @@
   import Selector from "../componentes/Selector.svelte";
   import TablaRecibos from "./TablaRecibos.svelte";
   import DialogoRemesa from "./DialogoRemesa.svelte";
+  import DialogoReciboManual from "./DialogoReciboManual.svelte";
+  import DialogoDevolucion from "./DialogoDevolucion.svelte";
+  import DialogoFicheroDevoluciones from "./DialogoFicheroDevoluciones.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialRecibos } from "./tutorial";
 
@@ -22,6 +25,8 @@
 
   // Listados → Impresión de recibos: búsquedas sucesivas (por cliente o por vencimiento) llenan
   // «Disponibles»; los marcados pasan a «Seleccionados», que se imprimen o se remesan en SEPA.
+  // Los recibos manuales (sin documento) se crean aquí y salen con los demás. Las devoluciones
+  // del banco (a mano o con su fichero) devuelven los recibos a pendientes.
 
   let clientes = $state<Cliente[]>([]);
   let clienteId = $state<number | null>(null);
@@ -35,8 +40,16 @@
   let resultado = $state<{ ok: boolean; texto: string } | null>(null);
   let generando = $state(false);
   let aDeshacer = $state<ResumenRemesa | null>(null);
+  let manuales = $state<ReciboManualDetallado[]>([]);
+  let devoluciones = $state<DevolucionDetallada[]>([]);
+  /** Recibo manual en edición (`null` = alta; `undefined` = cerrado). */
+  let editando = $state<ReciboManualDetallado | null | undefined>(undefined);
+  let aBorrar = $state<ReciboManualDetallado | null>(null);
+  let aDevolver = $state<ResumenRemesa | null>(null);
+  let aAnular = $state<DevolucionDetallada | null>(null);
+  let ficheroBanco = $state<string | null>(null);
 
-  const clave = (p: RefPlazo) => `${p.documento_id}-${p.numero}`;
+  const clave = (p: RefRecibo) => ("recibo_manual" in p ? `m${p.recibo_manual}` : `${p.documento_id}-${p.numero}`);
   const elegidos = $derived(new Set(seleccionados.map((r) => clave(r.plazo))));
   const visibles = $derived(disponibles.filter((r) => !elegidos.has(clave(r.plazo))));
   const total = $derived(seleccionados.reduce((suma, r) => suma + Number(r.importe), 0));
@@ -51,8 +64,88 @@
     } catch (e) {
       resultado = { ok: false, texto: mensajeError(e) };
     }
-    await Promise.all([buscar(), cargarRemesas()]);
+    await Promise.all([buscar(), cargarRemesas(), cargarManuales(), cargarDevoluciones()]);
   });
+
+  async function cargarManuales() {
+    try {
+      manuales = await api.remesas.recibosManuales();
+    } catch (e) {
+      resultado = { ok: false, texto: mensajeError(e) };
+    }
+  }
+
+  async function cargarDevoluciones() {
+    try {
+      devoluciones = await api.remesas.devoluciones();
+    } catch (e) {
+      resultado = { ok: false, texto: mensajeError(e) };
+    }
+  }
+
+  /** Vuelve a leer todo lo que cambia al cobrar o devolver recibos. */
+  async function recargar() {
+    await Promise.all([buscar(), cargarRemesas(), cargarManuales(), cargarDevoluciones()]);
+  }
+
+  async function manualGuardado() {
+    const nuevo = editando === null;
+    editando = undefined;
+    resultado = { ok: true, texto: nuevo ? "Recibo creado: ya está entre los disponibles." : "Recibo guardado." };
+    seleccionados = seleccionados.filter((r) => !("recibo_manual" in r.plazo));
+    await recargar();
+  }
+
+  async function borrarManual() {
+    if (!aBorrar || ocupado) return;
+    ocupado = true;
+    try {
+      await api.remesas.borrarReciboManual(aBorrar.id);
+      resultado = { ok: true, texto: `Borrado el recibo ${aBorrar.numero}.` };
+      seleccionados = seleccionados.filter((r) => r.numero !== aBorrar?.numero);
+      aBorrar = null;
+      await recargar();
+    } catch (e) {
+      resultado = { ok: false, texto: mensajeError(e) };
+      aBorrar = null;
+    } finally {
+      ocupado = false;
+    }
+  }
+
+  async function devolucionRegistrada() {
+    const r = aDevolver;
+    aDevolver = null;
+    resultado = { ok: true, texto: `Devolución registrada en la remesa ${r?.identificador}: el recibo vuelve a estar pendiente.` };
+    await recargar();
+  }
+
+  async function leerFicheroBanco() {
+    const ruta = await elegirFicheroDevoluciones();
+    if (ruta) ficheroBanco = ruta;
+  }
+
+  async function ficheroRegistrado(texto: string) {
+    ficheroBanco = null;
+    resultado = { ok: true, texto };
+    await recargar();
+  }
+
+  async function anular() {
+    if (!aAnular || ocupado) return;
+    ocupado = true;
+    try {
+      await api.remesas.anularDevolucion(aAnular.id);
+      resultado = { ok: true, texto: `Anulada la devolución del recibo ${aAnular.recibo.numero}: vuelve a estar cobrado.` };
+      aAnular = null;
+      await recargar();
+    } catch (e) {
+      resultado = { ok: false, texto: mensajeError(e) };
+      aAnular = null;
+    } finally {
+      ocupado = false;
+    }
+  }
 
   async function buscar() {
     buscando = true;
@@ -101,7 +194,7 @@
     generando = false;
     seleccionados = seleccionados.filter((r) => !incluidos.has(r.numero));
     resultado = { ok: true, texto };
-    await Promise.all([buscar(), cargarRemesas()]);
+    await recargar();
   }
 
   async function guardarXml(remesa: ResumenRemesa) {
@@ -122,7 +215,7 @@
       const r = await api.remesas.deshacer(aDeshacer.id);
       resultado = { ok: true, texto: `Deshecha la remesa ${r.identificador}: sus ${r.recibos} recibos vuelven a estar pendientes.` };
       aDeshacer = null;
-      await Promise.all([buscar(), cargarRemesas()]);
+      await recargar();
     } catch (e) {
       resultado = { ok: false, texto: mensajeError(e) };
       aDeshacer = null;
@@ -132,8 +225,12 @@
   }
 
   function teclado(e: KeyboardEvent) {
-    if (generando || aDeshacer || e.defaultPrevented) return;
-    if (e.key === "F5") {
+    const dialogo = generando || aDeshacer || editando !== undefined || aBorrar || aDevolver || aAnular || ficheroBanco;
+    if (dialogo || e.defaultPrevented) return;
+    if (e.key === "Insert") {
+      e.preventDefault();
+      editando = null;
+    } else if (e.key === "F5") {
       e.preventDefault();
       buscar();
     } else if (e.ctrlKey && e.key.toLowerCase() === "p") {
@@ -152,7 +249,15 @@
   <header class="flex items-end gap-4 px-6 pt-5">
     <div>
       <h1 class="text-xl font-semibold tracking-tight">Recibos y remesas</h1>
-      <p class="mt-0.5 text-[13px] text-texto-2">Plazos pendientes de facturas y de albaranes sin facturar. Busca, añade los recibos y imprímelos o genera la remesa SEPA.</p>
+      <p class="mt-0.5 text-[13px] text-texto-2">Plazos pendientes de facturas y de albaranes sin facturar y recibos manuales. Busca, añade los recibos y imprímelos o genera la remesa SEPA.</p>
+    </div>
+    <div class="ml-auto flex gap-2">
+      <button type="button" class="boton boton-secundario" onclick={leerFicheroBanco} data-tutorial="recibos-fichero-banco">
+        <Icono nombre="importar" /> Devoluciones del banco…
+      </button>
+      <button type="button" class="boton boton-primario" onclick={() => (editando = null)} data-tutorial="recibos-nuevo">
+        <Icono nombre="mas" /> Nuevo recibo <kbd>Ins</kbd>
+      </button>
     </div>
   </header>
 
@@ -235,7 +340,7 @@
         </header>
         <div class="border-t border-borde">
           <table class="u-listado" aria-label="Remesas generadas">
-            <colgroup><col class="w-28" /><col /><col class="w-24" /><col class="w-32" /><col class="w-28" /><col class="w-72" /></colgroup>
+            <colgroup><col class="w-28" /><col /><col class="w-24" /><col class="w-32" /><col class="w-36" /><col class="w-104" /></colgroup>
             <thead>
               <tr><th>Fecha</th><th>Identificador</th><th class="text-right!">Recibos</th><th class="text-right!">Total</th><th>Estado</th><th></th></tr>
             </thead>
@@ -249,12 +354,18 @@
                   <td>
                     {#if r.deshecha}
                       <span class="text-texto-2">Deshecha</span>
+                    {:else if r.devueltos > 0}
+                      <span class="text-estado-cobrada" title="Devuelto: {euros(r.importe_devuelto)}">Cobrada</span>
+                      <span class="text-texto-2">· {r.devueltos} dev.</span>
                     {:else}
                       <span class="text-estado-cobrada">Cobrada</span>
                     {/if}
                   </td>
                   <td>
                     <div class="flex justify-end gap-1.5">
+                    <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" disabled={r.deshecha || ocupado} onclick={() => (aDevolver = r)} data-tutorial="recibos-devolucion">
+                      <Icono nombre="izquierda" tamano={14} /> Devolución…
+                    </button>
                     <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" onclick={() => guardarXml(r)}>
                       <Icono nombre="guardar" tamano={14} /> Guardar XML…
                     </button>
@@ -272,12 +383,93 @@
           {/if}
         </div>
       </section>
+
+      <section class="u-tarjeta p-0!" data-tutorial="recibos-manuales">
+        <header class="px-4 py-3">
+          <h2 class="u-titulo">Recibos manuales</h2>
+          <p class="text-[12px] text-texto-2">Cobros que no salen de ninguna factura (cuotas, servicios…). Se cambian o se borran mientras no estén en una remesa.</p>
+        </header>
+        <div class="border-t border-borde">
+          <table class="u-listado" aria-label="Recibos manuales">
+            <colgroup><col class="w-28" /><col class="w-28" /><col class="w-56" /><col /><col class="w-28" /><col class="w-24" /><col class="w-52" /></colgroup>
+            <thead>
+              <tr><th>Recibo</th><th>Vence</th><th>Cliente</th><th>Concepto</th><th class="text-right!">Importe</th><th>Estado</th><th></th></tr>
+            </thead>
+            <tbody>
+              {#each manuales as m (m.id)}
+                <tr ondblclick={() => !m.cobrado && (editando = m)}>
+                  <td class="font-mono text-[12px]">{m.numero}</td>
+                  <td class="tabular-nums">{fecha(m.vencimiento)}</td>
+                  <td title={m.cliente}>{m.cliente || "—"}</td>
+                  <td title={m.concepto}>{m.concepto}</td>
+                  <td class="text-right tabular-nums">{euros(m.importe)}</td>
+                  <td>
+                    {#if m.cobrado}<span class="text-estado-cobrada">Cobrado</span>{:else}<span class="text-texto-2">Pendiente</span>{/if}
+                  </td>
+                  <td>
+                    <div class="flex justify-end gap-1.5">
+                      <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" disabled={m.cobrado} onclick={() => (editando = m)}>
+                        <Icono nombre="editar" tamano={14} /> Editar
+                      </button>
+                      <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" disabled={m.cobrado || ocupado} onclick={() => (aBorrar = m)}>
+                        <Icono nombre="borrar" tamano={14} /> Borrar
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+          {#if manuales.length === 0}
+            <p class="px-4 py-6 text-center text-[13px] text-texto-2">No hay recibos manuales. Créalos con «Nuevo recibo» (Ins).</p>
+          {/if}
+        </div>
+      </section>
+
+      <section class="u-tarjeta p-0!" data-tutorial="recibos-devoluciones">
+        <header class="px-4 py-3">
+          <h2 class="u-titulo">Devoluciones</h2>
+          <p class="text-[12px] text-texto-2">Recibos remesados que el banco no cobró o devolvió. Vuelven a estar pendientes; «Anular» los da otra vez por cobrados.</p>
+        </header>
+        <div class="border-t border-borde">
+          <table class="u-listado" aria-label="Devoluciones">
+            <colgroup><col class="w-28" /><col class="w-28" /><col class="w-48" /><col /><col class="w-28" /><col class="w-28" /></colgroup>
+            <thead>
+              <tr><th>Fecha</th><th>Recibo</th><th>Cliente</th><th>Motivo</th><th class="text-right!">Importe</th><th></th></tr>
+            </thead>
+            <tbody>
+              {#each devoluciones as d (d.id)}
+                <tr>
+                  <td class="tabular-nums">{fecha(d.fecha)}</td>
+                  <td class="font-mono text-[12px]" title={`Remesa ${d.remesa}`}>{d.recibo.numero}</td>
+                  <td title={d.recibo.cliente}>{d.recibo.cliente}</td>
+                  <td title={d.fichero ? `Fichero ${d.fichero}` : "Registrada a mano"}>
+                    <span class="font-mono text-[12px]">{d.motivo}</span> · {d.descripcion}{d.clase === "rechazo" ? " (rechazo)" : ""}
+                  </td>
+                  <td class="text-right tabular-nums">{euros(d.recibo.importe)}</td>
+                  <td>
+                    <div class="flex justify-end">
+                      <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" disabled={ocupado} onclick={() => (aAnular = d)}>
+                        <Icono nombre="restaurar" tamano={14} /> Anular
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+          {#if devoluciones.length === 0}
+            <p class="px-4 py-6 text-center text-[13px] text-texto-2">No hay devoluciones registradas.</p>
+          {/if}
+        </div>
+      </section>
     </div>
   </div>
 </div>
 
 <BarraAtajos
   atajos={[
+    { teclas: ["Ins"], accion: "Nuevo recibo" },
     { teclas: ["F5"], accion: "Buscar" },
     { teclas: ["Espacio"], accion: "Marcar" },
     { teclas: ["Intro"], accion: "Añadir" },
@@ -294,10 +486,44 @@
 {#if aDeshacer}
   <Confirmacion
     titulo="Deshacer la remesa"
-    mensaje={`Los ${aDeshacer.recibos} recibos de la remesa ${aDeshacer.identificador} (${euros(aDeshacer.total)}) volverán a quedar pendientes de cobro. Hazlo solo si el banco no la ha cargado.`}
+    mensaje={`Los ${aDeshacer.recibos} recibos de la remesa ${aDeshacer.identificador} (${euros(aDeshacer.total)}) volverán a quedar pendientes de cobro${aDeshacer.cuenta_id ? " y se borrará el apunte del abono en el banco" : ""}. Hazlo solo si el banco no la ha cargado; si devolvió algunos recibos, registra sus devoluciones.`}
     textoConfirmar="Deshacer remesa"
     {ocupado}
     onconfirmar={deshacer}
     oncancelar={() => (aDeshacer = null)}
+  />
+{/if}
+
+{#if editando !== undefined}
+  <DialogoReciboManual {clientes} recibo={editando} onguardado={manualGuardado} oncerrar={() => (editando = undefined)} />
+{/if}
+
+{#if aBorrar}
+  <Confirmacion
+    titulo="Borrar el recibo"
+    mensaje={`Se borrará el recibo ${aBorrar.numero} de ${aBorrar.cliente} (${euros(aBorrar.importe)}).`}
+    textoConfirmar="Borrar recibo"
+    {ocupado}
+    onconfirmar={borrarManual}
+    oncancelar={() => (aBorrar = null)}
+  />
+{/if}
+
+{#if aDevolver}
+  <DialogoDevolucion remesa={aDevolver} {devoluciones} onregistrada={devolucionRegistrada} oncerrar={() => (aDevolver = null)} />
+{/if}
+
+{#if ficheroBanco}
+  <DialogoFicheroDevoluciones ruta={ficheroBanco} onregistradas={ficheroRegistrado} oncerrar={() => (ficheroBanco = null)} />
+{/if}
+
+{#if aAnular}
+  <Confirmacion
+    titulo="Anular la devolución"
+    mensaje={`El recibo ${aAnular.recibo.numero} (${euros(aAnular.recibo.importe)}) volverá a estar cobrado por la remesa ${aAnular.remesa}${aAnular.apunte_id ? " y se borrará el apunte del cargo en el banco" : ""}.`}
+    textoConfirmar="Anular devolución"
+    {ocupado}
+    onconfirmar={anular}
+    oncancelar={() => (aAnular = null)}
   />
 {/if}

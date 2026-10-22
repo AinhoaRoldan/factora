@@ -331,12 +331,27 @@ export const verifactu = {
 export const remesas = {
   recibosPendientes: (filtro: T.FiltroRecibos) => llamar<T.ReciboPendiente[]>("recibos_pendientes", { filtro }),
   /** PDF de los recibos (no los cobra); devuelve la ruta del PDF. */
-  imprimirRecibos: (plazos: T.RefPlazo[], abrir: boolean) => llamar<string>("imprimir_recibos", { plazos, abrir }),
+  imprimirRecibos: (plazos: T.RefRecibo[], abrir: boolean) => llamar<string>("imprimir_recibos", { plazos, abrir }),
   generar: (solicitud: T.SolicitudRemesa, ruta: string) => llamar<T.ResultadoRemesa>("generar_remesa", { solicitud, ruta }),
   listar: () => llamar<T.ResumenRemesa[]>("listar_remesas"),
+  /** Remesa completa: recibos incluidos y XML. */
+  obtener: (id: number) => llamar<T.Remesa>("obtener_remesa", { id }),
   guardarXml: (id: number, ruta: string) => llamar<void>("guardar_xml_remesa", { id, ruta }),
   deshacer: (id: number) => llamar<T.ResumenRemesa>("deshacer_remesa", { id }),
   identificadorAcreedor: (nif: string, sufijo: string) => llamar<string>("identificador_acreedor", { nif, sufijo }),
+  recibosManuales: () => llamar<T.ReciboManualDetallado[]>("recibos_manuales"),
+  crearReciboManual: (datos: T.DatosReciboManual) => llamar<T.ReciboManual>("crear_recibo_manual", { datos }),
+  actualizarReciboManual: (id: number, datos: T.DatosReciboManual) =>
+    llamar<T.ReciboManual>("actualizar_recibo_manual", { id, datos }),
+  borrarReciboManual: (id: number) => llamar<void>("borrar_recibo_manual", { id }),
+  /** Códigos de motivo SEPA con su descripción. */
+  motivosDevolucion: () => llamar<[string, string][]>("motivos_devolucion"),
+  devoluciones: () => llamar<T.DevolucionDetallada[]>("listar_devoluciones"),
+  registrarDevolucion: (solicitud: T.SolicitudDevolucion) => llamar<T.Devolucion>("registrar_devolucion", { solicitud }),
+  /** Lee el fichero del banco (pain.002 o camt.054); con `registrar` falso solo lo analiza. */
+  importarDevoluciones: (ruta: string, registrar: boolean) =>
+    llamar<T.ResultadoFicheroDevoluciones>("importar_devoluciones", { ruta, registrar }),
+  anularDevolucion: (id: number) => llamar<void>("anular_devolucion", { id }),
 };
 
 export const etiquetas = {

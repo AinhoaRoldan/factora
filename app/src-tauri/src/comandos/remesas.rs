@@ -1,5 +1,8 @@
-use factora_app::{ErrorApp, ReciboPendiente, ResultadoRemesa, ResumenRemesa, SolicitudRemesa};
-use factora_core::recibos::{FiltroRecibos, RefPlazo};
+use factora_app::{
+    Devolucion, DevolucionDetallada, ErrorApp, ReciboManualDetallado, ReciboPendiente, Remesa, ResultadoFicheroDevoluciones,
+    ResultadoRemesa, ResumenRemesa, SolicitudDevolucion, SolicitudRemesa,
+};
+use factora_core::recibos::{DatosReciboManual, FiltroRecibos, ReciboManual, RefRecibo};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
@@ -32,7 +35,7 @@ pub fn recibos_pendientes(estado: State<'_, Estado>, filtro: FiltroRecibos) -> R
 
 /// PDF con los recibos elegidos (no los marca como cobrados). Devuelve la ruta del PDF.
 #[tauri::command]
-pub fn imprimir_recibos(app: AppHandle, estado: State<'_, Estado>, plazos: Vec<RefPlazo>, abrir: bool) -> Resultado<String> {
+pub fn imprimir_recibos(app: AppHandle, estado: State<'_, Estado>, plazos: Vec<RefRecibo>, abrir: bool) -> Resultado<String> {
     let pdf = estado.app()?.recibos.pdf(&plazos)?;
     guardar_pdf(&app, "recibos.pdf", &pdf, abrir)
 }
@@ -52,6 +55,12 @@ pub fn generar_remesa(estado: State<'_, Estado>, solicitud: SolicitudRemesa, rut
 #[tauri::command]
 pub fn listar_remesas(estado: State<'_, Estado>) -> Resultado<Vec<ResumenRemesa>> {
     estado.app()?.recibos.remesas()
+}
+
+/// Remesa completa (recibos incluidos y XML).
+#[tauri::command]
+pub fn obtener_remesa(estado: State<'_, Estado>, id: i64) -> Resultado<Remesa> {
+    estado.app()?.recibos.remesa(id)
 }
 
 /// Vuelve a guardar el XML de una remesa ya generada.
@@ -74,4 +83,52 @@ pub fn identificador_acreedor(estado: State<'_, Estado>, nif: String, sufijo: St
         Ok(app) => app.recibos.identificador_acreedor(&nif, &sufijo),
         Err(_) => Ok(factora_core::sepa::identificador_acreedor(&nif, &sufijo)),
     }
+}
+
+#[tauri::command]
+pub fn recibos_manuales(estado: State<'_, Estado>) -> Resultado<Vec<ReciboManualDetallado>> {
+    estado.app()?.recibos.recibos_manuales()
+}
+
+#[tauri::command]
+pub fn crear_recibo_manual(estado: State<'_, Estado>, datos: DatosReciboManual) -> Resultado<ReciboManual> {
+    estado.app()?.recibos.crear_recibo_manual(datos)
+}
+
+#[tauri::command]
+pub fn actualizar_recibo_manual(estado: State<'_, Estado>, id: i64, datos: DatosReciboManual) -> Resultado<ReciboManual> {
+    estado.app()?.recibos.actualizar_recibo_manual(id, datos)
+}
+
+#[tauri::command]
+pub fn borrar_recibo_manual(estado: State<'_, Estado>, id: i64) -> Resultado<()> {
+    estado.app()?.recibos.borrar_recibo_manual(id)
+}
+
+/// Códigos de motivo SEPA con su descripción: `[["AM04", "Saldo insuficiente"], …]`.
+#[tauri::command]
+pub fn motivos_devolucion(estado: State<'_, Estado>) -> Resultado<Vec<(String, String)>> {
+    Ok(estado.app()?.devoluciones.motivos())
+}
+
+#[tauri::command]
+pub fn listar_devoluciones(estado: State<'_, Estado>) -> Resultado<Vec<DevolucionDetallada>> {
+    estado.app()?.devoluciones.devoluciones()
+}
+
+#[tauri::command]
+pub fn registrar_devolucion(estado: State<'_, Estado>, solicitud: SolicitudDevolucion) -> Resultado<Devolucion> {
+    estado.app()?.devoluciones.registrar(solicitud)
+}
+
+/// Lee el fichero de rechazos o devoluciones del banco; con `registrar = false` solo lo analiza.
+#[tauri::command]
+pub fn importar_devoluciones(estado: State<'_, Estado>, ruta: String, registrar: bool) -> Resultado<ResultadoFicheroDevoluciones> {
+    let xml = std::fs::read_to_string(&ruta).map_err(|e| ErrorApp::Almacenamiento { mensaje: format!("no se pudo leer {ruta}: {e}") })?;
+    estado.app()?.devoluciones.importar(&xml, registrar)
+}
+
+#[tauri::command]
+pub fn anular_devolucion(estado: State<'_, Estado>, id: i64) -> Resultado<()> {
+    estado.app()?.devoluciones.anular(id)
 }

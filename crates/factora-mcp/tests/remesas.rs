@@ -73,3 +73,67 @@ async fn recibos_y_remesa_sepa() {
     assert_eq!(s.ok("remesas_recibos_pendientes", json!({})).await["total"], 3);
     assert_eq!(s.error("remesas_deshacer", json!({"id": id})).await["tipo"], "no_permitido");
 }
+
+/// Recibo manual remesado con apunte en el banco y su devolución leída del fichero del banco.
+#[tokio::test]
+async fn recibo_manual_y_devoluciones() {
+    let s = comun::con_empresa().await;
+    let mut empresa = s.ok("empresa_obtener", json!({})).await;
+    empresa["iban"] = json!("ES3615638328247883653330");
+    empresa["identificador_sepa"] = json!("ES98ZZZ12345671F");
+    s.ok("empresa_actualizar", json!({"datos": empresa})).await;
+    let cliente = s
+        .ok(
+            "clientes_crear",
+            json!({"datos": {"nombre": "Ana", "nif": "75546719E", "iban": "ES9121000418450200051332",
+                "mandato_referencia": "M-1", "mandato_fecha": "2026-01-15"}}),
+        )
+        .await;
+    let cuenta = s.ok("bancos_cuenta_crear", json!({"datos": {"nombre": "Banco"}})).await;
+
+    let datos = json!({"cliente_id": cliente["id"], "vencimiento": "2030-01-10", "importe": "25", "concepto": "Cuota"});
+    let recibo = s.ok("remesas_recibo_manual_crear", json!({"datos": datos})).await;
+    assert_eq!(recibo["cobrado"], false);
+    let id = recibo["id"].clone();
+    let lista = s.ok("remesas_recibos_manuales_listar", json!({})).await;
+    assert_eq!(lista["elementos"][0]["numero"], "RM00001");
+    let mut cambio = datos.clone();
+    cambio["importe"] = json!("30");
+    assert_eq!(s.ok("remesas_recibo_manual_actualizar", json!({"id": id, "datos": cambio})).await["importe"], "30.00");
+    let pendientes = s.ok("remesas_recibos_pendientes", json!({})).await;
+    assert_eq!((pendientes["total"].clone(), pendientes["elementos"][0]["concepto"].clone()), (json!(1), json!("Cuota")));
+
+    let remesa = s
+        .ok("remesas_generar", json!({"solicitud": {"plazos": [{"recibo_manual": id}], "cuenta_id": cuenta["id"]}}))
+        .await;
+    assert!(remesa["xml"].as_str().unwrap().contains("<EndToEndId>RM00001</EndToEndId>"));
+    assert_eq!(s.error("remesas_recibo_manual_borrar", json!({"id": id})).await["tipo"], "no_permitido");
+    assert_eq!(s.ok("bancos_saldo", json!({"cuenta_id": cuenta["id"], "fecha": "2030-12-31"})).await["saldo"], "30.00");
+
+    let xml = r#"<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.002.001.03"><CstmrPmtStsRpt>
+        <GrpHdr><MsgId>DA1</MsgId><CreDtTm>2030-01-12T08:00:00</CreDtTm></GrpHdr>
+        <OrgnlGrpInfAndSts><OrgnlMsgId>2030-01-11X</OrgnlMsgId><OrgnlMsgNmId>pain.008</OrgnlMsgNmId></OrgnlGrpInfAndSts>
+        <OrgnlPmtInfAndSts><OrgnlPmtInfId>X</OrgnlPmtInfId><TxInfAndSts><OrgnlEndToEndId>RM00001</OrgnlEndToEndId>
+        <TxSts>RJCT</TxSts><StsRsnInf><Rsn><Cd>AM04</Cd></Rsn></StsRsnInf>
+        <OrgnlTxRef><Amt><InstdAmt Ccy="EUR">30.00</InstdAmt></Amt></OrgnlTxRef></TxInfAndSts></OrgnlPmtInfAndSts>
+        </CstmrPmtStsRpt></Document>"#;
+    let analisis = s.ok("remesas_devoluciones_importar", json!({"xml": xml})).await;
+    assert_eq!((analisis["lineas"][0]["aplicable"].clone(), analisis["registradas"].clone()), (json!(true), json!([])));
+    assert_eq!(analisis["lineas"][0]["descripcion"], "Saldo insuficiente");
+    let r = s.ok("remesas_devoluciones_importar", json!({"xml": xml, "registrar": true})).await;
+    assert_eq!(r["registradas"][0]["fecha"], "2030-01-11");
+    assert_eq!(s.ok("remesas_recibos_pendientes", json!({})).await["total"], 1, "vuelve a estar pendiente");
+    assert_eq!(s.ok("bancos_saldo", json!({"cuenta_id": cuenta["id"], "fecha": "2030-12-31"})).await["saldo"], "0.00");
+    assert_eq!(s.ok("remesas_listar", json!({})).await["elementos"][0]["devueltos"], 1);
+    let devoluciones = s.ok("remesas_devoluciones_listar", json!({})).await;
+    assert_eq!(devoluciones["elementos"][0]["motivo"], "AM04");
+    assert!(s.ok("remesas_motivos_devolucion", json!({})).await["total"].as_u64().unwrap() > 20);
+
+    let devolucion = devoluciones["elementos"][0]["id"].clone();
+    s.ok("remesas_devolucion_anular", json!({"id": devolucion})).await;
+    assert_eq!(s.ok("remesas_recibos_pendientes", json!({})).await["total"], 0);
+    let manual = json!({"solicitud": {"remesa_id": remesa["remesa"]["id"], "numero": "RM00001", "motivo": "MD06", "fecha": "2030-01-20"}});
+    assert_eq!(s.ok("remesas_devolucion_registrar", manual).await["motivo"], "MD06");
+    assert_eq!(s.ok("remesas_recibos_pendientes", json!({})).await["total"], 1);
+    assert_eq!(s.error("remesas_deshacer", json!({"id": remesa["remesa"]["id"]})).await["tipo"], "no_permitido");
+}

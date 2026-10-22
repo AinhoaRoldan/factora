@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Ejemplo construido para las pruebas de Factora (datos ficticios): comunicación de
+     devoluciones de adeudos SEPA según la guía de la banca española (prefijo DA en MsgId y fecha
+     del apunte en las 10 primeras posiciones de OrgnlMsgId). -->
+<Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.002.001.03">
+  <CstmrPmtStsRpt>
+    <GrpHdr>
+      <MsgId>DA2026112500001</MsgId>
+      <CreDtTm>2026-11-25T08:00:00</CreDtTm>
+      <CdtrAgt><FinInstnId><BIC>CAIXESBBXXX</BIC></FinInstnId></CdtrAgt>
+    </GrpHdr>
+    <OrgnlGrpInfAndSts>
+      <OrgnlMsgId>2026-11-24DEVOLUCIONES</OrgnlMsgId>
+      <OrgnlMsgNmId>pain.008.001.02</OrgnlMsgNmId>
+      <OrgnlNbOfTxs>2</OrgnlNbOfTxs>
+      <OrgnlCtrlSum>85.50</OrgnlCtrlSum>
+    </OrgnlGrpInfAndSts>
+    <OrgnlPmtInfAndSts>
+      <OrgnlPmtInfId>DEVOLUCIONES-1</OrgnlPmtInfId>
+      <TxInfAndSts>
+        <StsId>DEV0001</StsId>
+        <OrgnlEndToEndId>2600001-1</OrgnlEndToEndId>
+        <TxSts>RJCT</TxSts>
+        <StsRsnInf>
+          <Orgtr><Id><OrgId><BICOrBEI>BSCHESMMXXX</BICOrBEI></OrgId></Id></Orgtr>
+          <Rsn><Cd>AM04</Cd></Rsn>
+        </StsRsnInf>
+        <OrgnlTxRef>
+          <Amt><InstdAmt Ccy="EUR">60.50</InstdAmt></Amt>
+          <ReqdColltnDt>2026-11-20</ReqdColltnDt>
+          <MndtRltdInf><MndtId>M-1</MndtId><DtOfSgntr>2026-01-01</DtOfSgntr></MndtRltdInf>
+          <Dbtr><Nm>Ana</Nm></Dbtr>
+          <DbtrAcct><Id><IBAN>ES9121000418450200051332</IBAN></Id></DbtrAcct>
+        </OrgnlTxRef>
+      </TxInfAndSts>
+      <TxInfAndSts>
+        <StsId>DEV0002</StsId>
+        <OrgnlEndToEndId>RM00001</OrgnlEndToEndId>
+        <TxSts>RJCT</TxSts>
+        <StsRsnInf><Rsn><Cd>MD06</Cd></Rsn></StsRsnInf>
+        <OrgnlTxRef>
+          <Amt><InstdAmt Ccy="EUR">25.00</InstdAmt></Amt>
+          <ReqdColltnDt>2026-11-20</ReqdColltnDt>
+        </OrgnlTxRef>
+      </TxInfAndSts>
+    </OrgnlPmtInfAndSts>
+  </CstmrPmtStsRpt>
+</Document>

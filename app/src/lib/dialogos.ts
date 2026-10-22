@@ -35,6 +35,17 @@ export async function elegirDestinoInforme(nombre: string, formato: "pdf" | "csv
   return save({ title: "Exportar informe", defaultPath: `${nombre}.${formato}`, filters: [filtro] });
 }
 
+/** Fichero de rechazos o devoluciones del banco (XML pain.002 o camt.054), o null si se cancela. */
+export async function elegirFicheroDevoluciones(): Promise<string | null> {
+  const elegido = await open({
+    title: "Fichero de devoluciones del banco",
+    multiple: false,
+    directory: false,
+    filters: [{ name: "Rechazos y devoluciones SEPA (XML)", extensions: ["xml"] }],
+  });
+  return typeof elegido === "string" ? elegido : null;
+}
+
 /** Fichero donde guardar una remesa SEPA (XML pain.008), o null si se cancela. */
 export async function elegirDestinoRemesa(nombre: string): Promise<string | null> {
   return save({ title: "Guardar remesa SEPA", defaultPath: nombre, filters: [{ name: "Remesa SEPA (XML)", extensions: ["xml"] }] });
