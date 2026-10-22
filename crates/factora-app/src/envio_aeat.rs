@@ -11,19 +11,23 @@
 use std::sync::Arc;
 
 use factora_core::envio_aeat::{
-    DecisionEnvio, ESPERA_INICIAL, EntornoAeat, EntradaDecision, EnvioAeat, ErrorRespuesta, EstadoEnvio, RespuestaEnvio,
+    DecisionEnvio, ESPERA_INICIAL, EntornoAeat, EntradaDecision, EnvioAeat, ErrorRespuesta, EstadoEnvio, EstadoRegistroAeat, RespuestaEnvio,
     SituacionRegistro, decidir, fallos_seguidos, interpretar_respuesta, segundos_de_espera,
 };
-use factora_core::verifactu::{RegistroFacturacion, TipoRegistro};
-use factora_core::verifactu_xml::{Cabecera, DatosEnvio, IdFactura, MAXIMO_REGISTROS_POR_ENVIO, SistemaInformatico, envio_xml, sobre_soap};
-use serde::Serialize;
+use factora_core::verifactu::{RegistroFacturacion, TipoRegistro, registro_repetido};
+use factora_core::verifactu_xml::{
+    Cabecera, DatosAlta, DatosEnvio, IdFactura, IdPersona, MAXIMO_REGISTROS_POR_ENVIO, MarcasAnulacion, Persona, SistemaInformatico,
+    SubsanacionAlta, envio_xml, sobre_soap,
+};
+use serde::{Deserialize, Serialize};
 
 use factora_core::certificado::EstadoCertificado;
+use factora_core::validacion::ErrorCampo;
 
 use crate::certificados::{GestorCertificados, Identidad};
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::reloj::Reloj;
-use crate::{RepositorioConfiguracion, RepositorioEmpresa};
+use crate::{RepositorioConfiguracion, RepositorioEmpresa, RepositorioVerifactu};
 
 /// Interruptor de seguridad: mientras sea `false`, ninguna orden envía a producción.
 pub const PRODUCCION_HABILITADA: bool = false;
@@ -98,6 +102,27 @@ pub struct VistaPreviaEnvio {
     pub xml: String,
 }
 
+/// Un registro que la AEAT rechazó o aceptó con errores y que sigue sin corregir.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct RegistroConProblema {
+    pub registro: RegistroFacturacion,
+    pub situacion: SituacionRegistro,
+    /// Se puede subsanar desde Factora (si no, hay que consultarlo con el asesor).
+    pub subsanable: bool,
+    /// Destinatario y descripción que lleva el registro, para corregirlos.
+    pub destinatarios: Vec<Persona>,
+    pub descripcion: Option<String>,
+}
+
+/// Qué se corrige del registro al subsanarlo (lo que no se indique se queda como estaba).
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct CorreccionRegistro {
+    pub descripcion: Option<String>,
+    pub destinatario: Option<Persona>,
+}
+
 /// Cómo va el envío automático (para el aviso permanente de la interfaz).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
@@ -110,11 +135,14 @@ pub struct EstadoEnvioAutomatico {
     /// Los últimos envíos han fallado: los siguientes irán marcados como incidencia técnica.
     pub incidencia: bool,
     pub ultimo_error: Option<String>,
+    /// Registros que la AEAT rechazó o aceptó con errores y están por subsanar.
+    pub por_subsanar: u32,
 }
 
 #[derive(Clone)]
 pub struct ServicioEnvioAeat {
     repositorio: Arc<dyn RepositorioEnviosAeat>,
+    registros: Arc<dyn RepositorioVerifactu>,
     empresa: Arc<dyn RepositorioEmpresa>,
     configuracion: Arc<dyn RepositorioConfiguracion>,
     reloj: Arc<dyn Reloj>,
@@ -130,11 +158,12 @@ fn no_permitido(mensaje: impl Into<String>) -> ErrorApp {
 impl ServicioEnvioAeat {
     pub fn new(
         repositorio: Arc<dyn RepositorioEnviosAeat>,
+        registros: Arc<dyn RepositorioVerifactu>,
         empresa: Arc<dyn RepositorioEmpresa>,
         configuracion: Arc<dyn RepositorioConfiguracion>,
         reloj: Arc<dyn Reloj>,
     ) -> Self {
-        Self { repositorio, empresa, configuracion, reloj, certificados: None, cliente: None, fabricante: FabricanteSif::default() }
+        Self { repositorio, registros, empresa, configuracion, reloj, certificados: None, cliente: None, fabricante: FabricanteSif::default() }
     }
 
     pub fn con_certificados(self, certificados: GestorCertificados) -> Self {
@@ -206,6 +235,7 @@ impl ServicioEnvioAeat {
             decision,
             incidencia: fallos > 0,
             ultimo_error: envios.first().and_then(|e| e.error.clone()),
+            por_subsanar: self.registros_con_problemas(entorno)?.iter().filter(|p| p.subsanable).count() as u32,
         })
     }
 
@@ -247,7 +277,121 @@ impl ServicioEnvioAeat {
                 None => sin_datos += 1,
             }
         }
+        self.marcar_anulaciones(entorno, &mut listos)?;
         Ok((listos, sin_datos))
+    }
+
+    /// Una anulación de una factura que no está registrada en la AEAT (su alta se rechazó o nunca se
+    /// envió) se presenta como «anulación sin registro previo» (apartado 9.2.3 del documento técnico).
+    fn marcar_anulaciones(&self, entorno: EntornoAeat, listos: &mut [(RegistroFacturacion, DatosEnvio)]) -> Result<(), ErrorApp> {
+        if !listos.iter().any(|(r, d)| r.tipo == TipoRegistro::Anulacion && d.anulacion == MarcasAnulacion::default()) {
+            return Ok(());
+        }
+        for i in 0..listos.len() {
+            let (r, d) = &listos[i];
+            if r.tipo != TipoRegistro::Anulacion || d.anulacion != MarcasAnulacion::default() {
+                continue;
+            }
+            let clave = IdFactura::de_registro(r);
+            let en_este_envio = listos[..i].iter().any(|(o, _)| o.tipo == TipoRegistro::Alta && IdFactura::de_registro(o) == clave);
+            if !en_este_envio && !self.alta_registrada(entorno, &clave)? {
+                listos[i].1.anulacion.sin_registro_previo = true;
+            }
+        }
+        Ok(())
+    }
+
+    /// La AEAT tiene (aceptado, aunque con errores) el alta de esa factura en el entorno.
+    fn alta_registrada(&self, entorno: EntornoAeat, clave: &IdFactura) -> Result<bool, ErrorApp> {
+        let situaciones = self.repositorio.situaciones(entorno)?;
+        let registros = self.registros.registros(None, None)?;
+        Ok(registros.iter().any(|r| {
+            r.tipo == TipoRegistro::Alta
+                && IdFactura::de_registro(r) == *clave
+                && situaciones.iter().any(|s| s.registro_id == r.id && s.estado.aceptado())
+        }))
+    }
+
+    /// Registros que la AEAT rechazó o aceptó con errores y siguen sin corregir (no hay otro
+    /// posterior de la misma factura que los sustituya).
+    pub fn registros_con_problemas(&self, entorno: EntornoAeat) -> Result<Vec<RegistroConProblema>, ErrorApp> {
+        let malas: Vec<SituacionRegistro> =
+            self.repositorio.situaciones(entorno)?.into_iter().filter(|s| s.estado != EstadoRegistroAeat::Correcto).collect();
+        if malas.is_empty() {
+            return Ok(Vec::new());
+        }
+        let todos = self.registros.registros(None, None)?;
+        let mut problemas = Vec::new();
+        for situacion in malas {
+            let Some(registro) = todos.iter().find(|r| r.id == situacion.registro_id) else { continue };
+            let clave = IdFactura::de_registro(registro);
+            let sustituido = todos.iter().any(|o| {
+                o.id > registro.id
+                    && IdFactura::de_registro(o) == clave
+                    && (o.tipo == registro.tipo || (registro.tipo == TipoRegistro::Alta && o.tipo == TipoRegistro::Anulacion))
+            });
+            if sustituido {
+                continue;
+            }
+            let datos = self.registros.datos_envio(registro.id)?;
+            let subsanable = datos.is_some()
+                && match registro.tipo {
+                    TipoRegistro::Alta => true,
+                    // Una anulación aceptada con errores no tiene un camino de subsanación definido.
+                    TipoRegistro::Anulacion => situacion.estado == EstadoRegistroAeat::Incorrecto,
+                };
+            let alta = datos.and_then(|d| d.alta);
+            problemas.push(RegistroConProblema {
+                registro: registro.clone(),
+                situacion,
+                subsanable,
+                destinatarios: alta.as_ref().map(|a| a.destinatarios.clone()).unwrap_or_default(),
+                descripcion: alta.map(|a| a.descripcion),
+            });
+        }
+        Ok(problemas)
+    }
+
+    /// Subsana un registro rechazado o aceptado con errores: genera un registro nuevo con la misma
+    /// clave de factura, encadenado al último, con la corrección indicada, que queda pendiente de
+    /// enviar (el original no se toca). Si el alta se rechazó va como «alta por rechazo»; si la
+    /// AEAT lo tiene, como subsanación; una anulación rechazada se repite.
+    pub fn subsanar(&self, entorno: EntornoAeat, registro_id: i64, correccion: CorreccionRegistro) -> Result<RegistroFacturacion, ErrorApp> {
+        let problema = self
+            .registros_con_problemas(entorno)?
+            .into_iter()
+            .find(|p| p.registro.id == registro_id)
+            .ok_or_else(|| no_permitido("ese registro no tiene nada que subsanar: la AEAT lo aceptó o ya se subsanó"))?;
+        if !problema.subsanable {
+            return Err(no_permitido("este registro no se puede subsanar desde Factora: consúltalo con tu asesor"));
+        }
+        let original = problema.registro;
+        let mut datos = self
+            .registros
+            .datos_envio(original.id)?
+            .ok_or_else(|| no_permitido("el registro es anterior a Veri*factu y no tiene datos para reenviar"))?;
+        match original.tipo {
+            TipoRegistro::Alta => {
+                let alta = datos.alta.as_mut().ok_or_else(|| no_permitido("el registro de alta no tiene datos para reenviar"))?;
+                alta.subsanacion =
+                    Some(if problema.situacion.estado == EstadoRegistroAeat::Incorrecto { SubsanacionAlta::PorRechazo } else { SubsanacionAlta::Existente });
+                aplicar_correccion(alta, &correccion)?;
+            }
+            TipoRegistro::Anulacion => {
+                if correccion != CorreccionRegistro::default() {
+                    return Err(no_permitido("una anulación no tiene datos que corregir: se repite tal cual"));
+                }
+                let registrada = self.alta_registrada(entorno, &IdFactura::de_registro(&original))?;
+                datos.anulacion = MarcasAnulacion { sin_registro_previo: !registrada, rechazo_previo: registrada };
+            }
+        }
+        let reloj = self.reloj.clone();
+        Ok(self.registros.anadir_registro_encadenado(&|anterior| {
+            let nuevo = registro_repetido(&original, anterior, reloj.ahora());
+            let mut d = datos.clone();
+            d.anterior = anterior.map(IdFactura::de_registro);
+            (nuevo, d)
+        })?)
     }
 
     fn sobre(&self, listos: &[(RegistroFacturacion, DatosEnvio)], incidencia: bool) -> Result<String, ErrorApp> {
@@ -333,6 +477,34 @@ impl ServicioEnvioAeat {
     }
 }
 
+/// Aplica al alta lo que el usuario corrige (destinatario y descripción), validándolo.
+fn aplicar_correccion(alta: &mut DatosAlta, c: &CorreccionRegistro) -> Result<(), ErrorApp> {
+    let error = |campo: &'static str, mensaje: &str| ErrorApp::Validacion { errores: vec![ErrorCampo { campo, mensaje: mensaje.into() }] };
+    if let Some(d) = &c.descripcion {
+        let d = d.trim();
+        if d.is_empty() || d.chars().count() > 500 {
+            return Err(error("descripcion", "la descripción de la operación es obligatoria y admite hasta 500 caracteres"));
+        }
+        alta.descripcion = d.to_string();
+    }
+    if let Some(p) = &c.destinatario {
+        let nombre = p.nombre.trim();
+        if nombre.is_empty() || nombre.chars().count() > 120 {
+            return Err(error("destinatario", "el nombre del destinatario es obligatorio y admite hasta 120 caracteres"));
+        }
+        let id = match &p.id {
+            IdPersona::Nif(nif) => {
+                let (nif, _) = factora_core::nif::validar(nif).map_err(|e| error("destinatario", &e.to_string()))?;
+                IdPersona::Nif(nif)
+            }
+            otro @ IdPersona::Otro { id, .. } if !id.trim().is_empty() => otro.clone(),
+            IdPersona::Otro { .. } => return Err(error("destinatario", "falta el identificador del destinatario")),
+        };
+        alta.destinatarios = vec![Persona { nombre: nombre.to_string(), id }];
+    }
+    Ok(())
+}
+
 /// Empareja cada línea de la respuesta con el registro enviado (factura y tipo de operación).
 fn situaciones_de(listos: &[(RegistroFacturacion, DatosEnvio)], respuesta: &RespuestaEnvio, entorno: EntornoAeat) -> Vec<SituacionRegistro> {
     respuesta
@@ -366,6 +538,7 @@ mod tests {
     use factora_core::cliente::DatosCliente;
     use factora_core::documento::{DatosDocumento, Linea, Tercero, TipoDocumento};
     use factora_core::empresa::DatosEmpresa;
+    use factora_core::verifactu::TipoRegistro;
     use rust_decimal_macros::dec;
 
     use super::*;
@@ -663,5 +836,124 @@ mod tests {
         let estado = e.app.envio_aeat.automatico(EntornoAeat::Pruebas).unwrap();
         assert_eq!(estado.pendientes, 1);
         assert!(e.cliente.recibido.lock().unwrap().is_empty());
+    }
+
+    /// Respuesta de la AEAT con el estado que se diga de cada registro enviado (por id de registro).
+    fn respuesta_de(app: &Aplicacion, estados: &[(i64, &str)]) -> String {
+        let registros = app.verifactu.registros(None, None).unwrap();
+        let lineas: String = estados
+            .iter()
+            .map(|(id, estado)| {
+                let r = registros.iter().find(|r| r.id == *id).unwrap();
+                let (operacion, error) = (
+                    if r.tipo == TipoRegistro::Alta { "Alta" } else { "Anulacion" },
+                    if *estado == "Correcto" { String::new() } else { "<R:CodigoErrorRegistro>1100</R:CodigoErrorRegistro><R:DescripcionErrorRegistro>NIF no identificado</R:DescripcionErrorRegistro>".into() },
+                );
+                format!(
+                    "<R:RespuestaLinea><R:IDFactura><S:IDEmisorFactura>{}</S:IDEmisorFactura><S:NumSerieFactura>{}</S:NumSerieFactura><S:FechaExpedicionFactura>22-10-2026</S:FechaExpedicionFactura></R:IDFactura><R:Operacion><S:TipoOperacion>{operacion}</S:TipoOperacion></R:Operacion><R:EstadoRegistro>{estado}</R:EstadoRegistro>{error}</R:RespuestaLinea>",
+                    r.nif_emisor, r.num_serie
+                )
+            })
+            .collect();
+        format!(
+            "<env:Envelope xmlns:env=\"http://schemas.xmlsoap.org/soap/envelope/\"><env:Body><R:RespuestaRegFactuSistemaFacturacion xmlns:R=\"r\" xmlns:S=\"s\"><R:CSV>CSV</R:CSV><R:TiempoEsperaEnvio>60</R:TiempoEsperaEnvio><R:EstadoEnvio>ParcialmenteCorrecto</R:EstadoEnvio>{lineas}</R:RespuestaRegFactuSistemaFacturacion></env:Body></env:Envelope>"
+        )
+    }
+
+    fn enviar(e: &Entorno, estados: &[(i64, &str)]) {
+        *e.reloj.0.lock().unwrap() += Duration::seconds(61);
+        *e.cliente.respuesta.lock().unwrap() = Some(Ok(respuesta_de(&e.app, estados)));
+        e.app.envio_aeat.enviar_pendientes(EntornoAeat::Pruebas, 1000, None).unwrap();
+    }
+
+    fn correccion(nif: &str) -> CorreccionRegistro {
+        CorreccionRegistro {
+            descripcion: Some("Servicio corregido".into()),
+            destinatario: Some(Persona { nombre: "Cliente Corregido SL".into(), id: IdPersona::Nif(nif.into()) }),
+        }
+    }
+
+    #[test]
+    fn un_alta_rechazada_se_subsana_como_alta_por_rechazo_y_deja_de_estar_por_subsanar() {
+        let e = entorno();
+        elegir_certificado(&e, 2028);
+        emitir(&e.app, dec!(100));
+        emitir(&e.app, dec!(50));
+        enviar(&e, &[(1, "Correcto"), (2, "Incorrecto")]);
+
+        let problemas = e.app.envio_aeat.registros_con_problemas(EntornoAeat::Pruebas).unwrap();
+        assert_eq!(problemas.len(), 1);
+        assert_eq!((problemas[0].registro.id, problemas[0].subsanable), (2, true));
+        assert_eq!(problemas[0].situacion.codigo_error, Some(1100));
+        assert_eq!(problemas[0].destinatarios[0].nombre, "Cliente 1");
+        assert_eq!(e.app.envio_aeat.estado_automatico(EntornoAeat::Pruebas).unwrap().por_subsanar, 1);
+
+        // Un NIF mal escrito no se admite, y nada que no sea un problema se subsana.
+        let mal = e.app.envio_aeat.subsanar(EntornoAeat::Pruebas, 2, correccion("123"));
+        assert!(matches!(mal, Err(ErrorApp::Validacion { .. })), "{mal:?}");
+        assert!(mensaje(e.app.envio_aeat.subsanar(EntornoAeat::Pruebas, 1, CorreccionRegistro::default()).unwrap_err()).contains("nada que subsanar"));
+
+        let nuevo = e.app.envio_aeat.subsanar(EntornoAeat::Pruebas, 2, correccion("75546719e")).unwrap();
+        assert_eq!((nuevo.id, nuevo.num_serie.as_str(), nuevo.huella_anterior.as_str()), (3, "2600002", e.app.verifactu.registros(None, None).unwrap()[1].huella.as_str()));
+        assert!(e.app.verifactu.verificar().unwrap().is_empty(), "la cadena sigue íntegra");
+        // El original no se toca y el nuevo está pendiente de enviar.
+        assert_eq!(e.app.verifactu.registros(None, None).unwrap().len(), 3);
+        assert_eq!(e.app.envio_aeat.estado_automatico(EntornoAeat::Pruebas).unwrap().por_subsanar, 0, "ya está subsanado");
+        assert!(mensaje(e.app.envio_aeat.subsanar(EntornoAeat::Pruebas, 2, CorreccionRegistro::default()).unwrap_err()).contains("nada que subsanar"));
+
+        let previa = e.app.envio_aeat.vista_previa(EntornoAeat::Pruebas, 10).unwrap();
+        assert_eq!(previa.registros, 1);
+        for esperado in [
+            "<sum1:Subsanacion>S</sum1:Subsanacion><sum1:RechazoPrevio>X</sum1:RechazoPrevio>",
+            "<sum1:DescripcionOperacion>Servicio corregido</sum1:DescripcionOperacion>",
+            "<sum1:NombreRazon>Cliente Corregido SL</sum1:NombreRazon><sum1:NIF>75546719E</sum1:NIF>",
+            "<sum1:RegistroAnterior><sum1:IDEmisorFactura>12345671F</sum1:IDEmisorFactura><sum1:NumSerieFactura>2600002</sum1:NumSerieFactura>",
+        ] {
+            assert!(previa.xml.contains(esperado), "falta {esperado}\n{}", previa.xml);
+        }
+        // Una vez aceptado, no queda nada por subsanar.
+        enviar(&e, &[(3, "Correcto")]);
+        assert!(e.app.envio_aeat.registros_con_problemas(EntornoAeat::Pruebas).unwrap().is_empty());
+    }
+
+    #[test]
+    fn un_alta_aceptada_con_errores_se_subsana_sin_marca_de_rechazo() {
+        let e = entorno();
+        elegir_certificado(&e, 2028);
+        emitir(&e.app, dec!(100));
+        enviar(&e, &[(1, "AceptadoConErrores")]);
+        assert_eq!(e.app.envio_aeat.registros_con_problemas(EntornoAeat::Pruebas).unwrap().len(), 1);
+        e.app.envio_aeat.subsanar(EntornoAeat::Pruebas, 1, CorreccionRegistro { descripcion: Some("Otra".into()), destinatario: None }).unwrap();
+        let xml = e.app.envio_aeat.vista_previa(EntornoAeat::Pruebas, 10).unwrap().xml;
+        assert!(xml.contains("<sum1:Subsanacion>S</sum1:Subsanacion><sum1:TipoFactura>"), "{xml}");
+        assert!(!xml.contains("RechazoPrevio"));
+        assert!(xml.contains("<sum1:NombreRazon>Cliente 1</sum1:NombreRazon>"), "el destinatario no corregido se conserva");
+    }
+
+    #[test]
+    fn la_anulacion_de_una_factura_que_la_aeat_no_tiene_va_sin_registro_previo() {
+        let e = entorno();
+        elegir_certificado(&e, 2028);
+        emitir(&e.app, dec!(100));
+        emitir(&e.app, dec!(50));
+        enviar(&e, &[(1, "Correcto"), (2, "Incorrecto")]);
+        // Se anula la 1 (registrada) y la 2 (su alta fue rechazada).
+        e.app.documentos.anular(1, "Error").unwrap();
+        e.app.documentos.anular(2, "Error").unwrap();
+        let xml = e.app.envio_aeat.vista_previa(EntornoAeat::Pruebas, 10).unwrap().xml;
+        let anulaciones: Vec<&str> = xml.split("<sum1:RegistroAnulacion>").skip(1).collect();
+        assert_eq!(anulaciones.len(), 2);
+        assert!(!anulaciones[0].contains("SinRegistroPrevio"), "la 1 está registrada: anulación normal");
+        assert!(anulaciones[1].contains("</sum1:IDFactura><sum1:SinRegistroPrevio>S</sum1:SinRegistroPrevio>"), "la 2 no existe en la AEAT");
+
+        // Una anulación rechazada se repite; como el alta sí está registrada, con RechazoPrevio = S.
+        enviar(&e, &[(3, "Incorrecto"), (4, "Correcto")]);
+        let problemas = e.app.envio_aeat.registros_con_problemas(EntornoAeat::Pruebas).unwrap();
+        assert!(problemas.iter().any(|p| p.registro.id == 3 && p.subsanable));
+        assert!(mensaje(e.app.envio_aeat.subsanar(EntornoAeat::Pruebas, 3, correccion("75546719E")).unwrap_err()).contains("una anulación no tiene datos que corregir"));
+        e.app.envio_aeat.subsanar(EntornoAeat::Pruebas, 3, CorreccionRegistro::default()).unwrap();
+        let xml = e.app.envio_aeat.vista_previa(EntornoAeat::Pruebas, 10).unwrap().xml;
+        assert!(xml.contains("<sum1:RegistroAnulacion><sum1:IDVersion>1.0</sum1:IDVersion><sum1:IDFactura><sum1:IDEmisorFacturaAnulada>12345671F</sum1:IDEmisorFacturaAnulada><sum1:NumSerieFacturaAnulada>2600001</sum1:NumSerieFacturaAnulada><sum1:FechaExpedicionFacturaAnulada>22-10-2026</sum1:FechaExpedicionFacturaAnulada></sum1:IDFactura><sum1:RechazoPrevio>S</sum1:RechazoPrevio>"), "{xml}");
+        assert!(e.app.verifactu.verificar().unwrap().is_empty());
     }
 }

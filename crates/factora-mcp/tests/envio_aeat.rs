@@ -78,3 +78,14 @@ async fn el_envio_automatico_esta_apagado_y_avisa_de_lo_que_falta_al_encenderlo(
     assert_eq!((&e["pendientes"], &e["incidencia"]), (&json!(2), &json!(false)));
     assert_eq!(s.ok("verifactu_envios", json!({})).await["total"], 0);
 }
+
+#[tokio::test]
+async fn sin_envios_no_hay_nada_que_subsanar() {
+    let s = con_facturas().await;
+    assert_eq!(s.ok("verifactu_registros_con_problemas", json!({})).await["total"], 0);
+    let r = s.llamar("verifactu_subsanar", json!({"registro_id": 1})).await;
+    assert_eq!(r.is_error, Some(true));
+    assert!(format!("{r:?}").contains("nada que subsanar"), "{r:?}");
+    let r = s.llamar("verifactu_subsanar", json!({"registro_id": 1, "destinatario_nombre": "X"})).await;
+    assert!(format!("{r:?}").contains("nombre y el NIF"), "{r:?}");
+}

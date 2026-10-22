@@ -94,6 +94,28 @@ pub struct Rectificativa {
     pub rectificadas: Vec<IdFactura>,
 }
 
+/// Alta que corrige otra ya enviada (`Subsanacion = S`): mismos datos de la factura, con la
+/// corrección que haga falta, y la misma clave de registro (apartado 9.1 del documento técnico).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum SubsanacionAlta {
+    /// El registro ya está en la AEAT (aceptado, aunque con errores): se sustituyen sus datos.
+    Existente,
+    /// El alta inicial fue rechazada y no existe en la AEAT (`RechazoPrevio = X`).
+    PorRechazo,
+}
+
+/// Cómo se presenta un registro de anulación respecto a lo que la AEAT tiene (apartado 9.2).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct MarcasAnulacion {
+    /// La factura que se anula no está registrada en la AEAT (su alta se rechazó o nunca se envió).
+    pub sin_registro_previo: bool,
+    /// Se repite una anulación que la AEAT rechazó (la factura sí está registrada).
+    pub rechazo_previo: bool,
+}
+
 /// Lo que lleva un registro de alta además de lo que ya tiene [`RegistroFacturacion`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
@@ -106,6 +128,9 @@ pub struct DatosAlta {
     pub sustituidas: Vec<IdFactura>,
     pub destinatarios: Vec<Persona>,
     pub desglose: Vec<LineaDesglose>,
+    /// Es un alta de subsanación (los registros anteriores a esto no lo tienen).
+    #[serde(default)]
+    pub subsanacion: Option<SubsanacionAlta>,
 }
 
 /// Datos de un registro para su envío, guardados junto al registro cuando se genera.
@@ -116,6 +141,9 @@ pub struct DatosEnvio {
     pub anterior: Option<IdFactura>,
     /// Solo en los registros de alta.
     pub alta: Option<DatosAlta>,
+    /// Solo en los registros de anulación: cómo se presenta respecto a lo que tiene la AEAT.
+    #[serde(default)]
+    pub anulacion: MarcasAnulacion,
 }
 
 /// Facturas relacionadas con la que se registra (rectificada, sustituidas).
@@ -136,7 +164,7 @@ impl DatosEnvio {
     ) -> Self {
         let anterior = anterior.map(IdFactura::de_registro);
         if r.tipo == TipoRegistro::Anulacion {
-            return Self { anterior, alta: None };
+            return Self { anterior, alta: None, anulacion: MarcasAnulacion::default() };
         }
         let nif = &r.nif_emisor;
         let tipo = r.tipo_factura;
@@ -160,7 +188,9 @@ impl DatosEnvio {
                 sustituidas: relacionadas.sustituidas.iter().map(|d| IdFactura::de_documento(d, nif)).collect(),
                 destinatarios,
                 desglose: desglose(doc),
+                subsanacion: None,
             }),
+            anulacion: MarcasAnulacion::default(),
         }
     }
 }
@@ -378,6 +408,12 @@ pub fn registro_xml(r: &RegistroFacturacion, d: &DatosEnvio, s: &SistemaInformat
             x.texto("FechaExpedicionFactura", &fecha(r.fecha_expedicion));
             x.cerrar("IDFactura");
             x.texto("NombreRazonEmisor", &recortar(&a.nombre_emisor, 120));
+            if let Some(sub) = a.subsanacion {
+                x.texto("Subsanacion", "S");
+                if sub == SubsanacionAlta::PorRechazo {
+                    x.texto("RechazoPrevio", "X");
+                }
+            }
             x.texto("TipoFactura", &format!("{tipo_factura:?}"));
             if let Some(rect) = &a.rectificativa {
                 x.texto("TipoRectificativa", if rect.por_sustitucion { "S" } else { "I" });
@@ -443,6 +479,11 @@ pub fn registro_xml(r: &RegistroFacturacion, d: &DatosEnvio, s: &SistemaInformat
             x.texto("NumSerieFacturaAnulada", &recortar(&r.num_serie, 60));
             x.texto("FechaExpedicionFacturaAnulada", &fecha(r.fecha_expedicion));
             x.cerrar("IDFactura");
+            if d.anulacion.sin_registro_previo {
+                x.texto("SinRegistroPrevio", "S");
+            } else if d.anulacion.rechazo_previo {
+                x.texto("RechazoPrevio", "S");
+            }
         }
     }
     encadenamiento(&mut x, r, d);
@@ -644,7 +685,7 @@ mod tests {
         assert_eq!(envio_xml(&cabecera, &[], &sistema_prueba()), Err(ErrorXml::NumeroDeRegistros));
         let muchos = vec![(r1.clone(), d1.clone()); MAXIMO_REGISTROS_POR_ENVIO + 1];
         assert_eq!(envio_xml(&cabecera, &muchos, &sistema_prueba()), Err(ErrorXml::NumeroDeRegistros));
-        let sin_datos = DatosEnvio { anterior: None, alta: None };
+        let sin_datos = DatosEnvio { anterior: None, alta: None, anulacion: MarcasAnulacion::default() };
         assert!(matches!(registro_xml(&r1, &sin_datos, &sistema_prueba()), Err(ErrorXml::SinDatos(_))));
     }
 
@@ -689,6 +730,59 @@ mod tests {
         validar_aeat("SuministroLR.xsd", &xml);
         for (r, d) in &registros {
             validar_aeat("SuministroLR.xsd", &envio_xml(&cabecera, &[(r.clone(), d.clone())], &sistema_prueba()).unwrap());
+        }
+    }
+
+    #[test]
+    fn altas_de_subsanacion_y_anulaciones_con_marcas() {
+        let f = factura(1, 1, vec![linea("Servicio", dec!(1), dec!(10), dec!(21))], Condiciones::default(), cliente());
+        let (r, mut d) = registrar(&f, None);
+        let sin_marca = registro_xml(&r, &d, &sistema_prueba()).unwrap();
+        assert!(!sin_marca.contains("Subsanacion") && !sin_marca.contains("RechazoPrevio"));
+
+        d.alta.as_mut().unwrap().subsanacion = Some(SubsanacionAlta::Existente);
+        let xml = registro_xml(&r, &d, &sistema_prueba()).unwrap();
+        assert!(xml.contains("</sum1:NombreRazonEmisor><sum1:Subsanacion>S</sum1:Subsanacion><sum1:TipoFactura>"), "{xml}");
+        assert!(!xml.contains("RechazoPrevio"));
+        d.alta.as_mut().unwrap().subsanacion = Some(SubsanacionAlta::PorRechazo);
+        let xml = registro_xml(&r, &d, &sistema_prueba()).unwrap();
+        assert!(xml.contains("<sum1:Subsanacion>S</sum1:Subsanacion><sum1:RechazoPrevio>X</sum1:RechazoPrevio><sum1:TipoFactura>"), "{xml}");
+
+        let mut anulada = f.clone();
+        anulada.estado = Estado::Anulado;
+        let ra = registro(&anulada, Contexto::default(), "12345671F", Some(&r), momento());
+        let mut da = DatosEnvio::de_documento(&anulada, &ra, Some(&r), "EMPRESA", Relacionadas::default());
+        let normal = registro_xml(&ra, &da, &sistema_prueba()).unwrap();
+        assert!(!normal.contains("SinRegistroPrevio") && !normal.contains("RechazoPrevio"));
+        da.anulacion = MarcasAnulacion { sin_registro_previo: true, rechazo_previo: false };
+        let xml = registro_xml(&ra, &da, &sistema_prueba()).unwrap();
+        assert!(xml.contains("</sum1:IDFactura><sum1:SinRegistroPrevio>S</sum1:SinRegistroPrevio><sum1:Encadenamiento>"), "{xml}");
+        da.anulacion = MarcasAnulacion { sin_registro_previo: false, rechazo_previo: true };
+        let xml = registro_xml(&ra, &da, &sistema_prueba()).unwrap();
+        assert!(xml.contains("</sum1:IDFactura><sum1:RechazoPrevio>S</sum1:RechazoPrevio><sum1:Encadenamiento>"), "{xml}");
+    }
+
+    /// Los registros de subsanación validan contra el esquema oficial (necesita `xmllint`).
+    #[test]
+    #[ignore = "necesita xmllint (libxml2)"]
+    fn las_subsanaciones_validan_contra_los_esquemas_de_la_aeat() {
+        use crate::pruebas_xsd::validar_aeat;
+        let cabecera = Cabecera { nombre: "EMPRESA".into(), nif: "12345671F".into(), incidencia: false };
+        let f = factura(1, 1, vec![linea("Servicio", dec!(1), dec!(10), dec!(21))], Condiciones::default(), cliente());
+        let (r, d) = registrar(&f, None);
+        let mut anulada = f.clone();
+        anulada.estado = Estado::Anulado;
+        let ra = registro(&anulada, Contexto::default(), "12345671F", Some(&r), momento());
+        let da = DatosEnvio::de_documento(&anulada, &ra, Some(&r), "EMPRESA", Relacionadas::default());
+        for sub in [SubsanacionAlta::Existente, SubsanacionAlta::PorRechazo] {
+            let mut d = d.clone();
+            d.alta.as_mut().unwrap().subsanacion = Some(sub);
+            validar_aeat("SuministroLR.xsd", &envio_xml(&cabecera, &[(r.clone(), d)], &sistema_prueba()).unwrap());
+        }
+        for marcas in [MarcasAnulacion { sin_registro_previo: true, rechazo_previo: false }, MarcasAnulacion { sin_registro_previo: false, rechazo_previo: true }] {
+            let mut da = da.clone();
+            da.anulacion = marcas;
+            validar_aeat("SuministroLR.xsd", &envio_xml(&cabecera, &[(ra.clone(), da)], &sistema_prueba()).unwrap());
         }
     }
 }

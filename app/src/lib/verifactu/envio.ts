@@ -65,16 +65,21 @@ export function formatearXml(xml: string): string {
   return lineas.join("\n");
 }
 
-/** Qué decir (y con qué tono) del envío automático; `null` = no hace falta avisar de nada. */
+/** Qué decir (y con qué tono) del envío a la AEAT; `null` = no hace falta avisar de nada. */
 export function avisoAutomatico(e: EstadoEnvioAutomatico): { texto: string; grave: boolean } | null {
-  if (!e.activado || e.pendientes === 0) return null;
-  const registros = `${e.pendientes} ${e.pendientes === 1 ? "registro de facturación" : "registros de facturación"}`;
-  if (e.decision.tipo === "bloqueado") {
-    return { texto: `${registros} sin remitir a la AEAT: ${e.decision.motivo}.`, grave: true };
+  const partes: string[] = [];
+  if (e.por_subsanar > 0) {
+    const registros = e.por_subsanar === 1 ? "1 registro rechazado o con errores" : `${e.por_subsanar} registros rechazados o con errores`;
+    partes.push(`La AEAT ha devuelto ${registros}: corrígelo en Veri*factu → Envío a la AEAT.`);
   }
-  if (e.incidencia) {
-    const reintento = e.decision.tipo === "esperar" ? ` Se reintentará en ${textoEspera(e.decision.segundos)}.` : "";
-    return { texto: `Incidencia en el envío a la AEAT: faltan ${registros} por remitir.${e.ultimo_error ? ` ${e.ultimo_error}` : ""}${reintento}`, grave: true };
+  if (e.activado && e.pendientes > 0) {
+    const registros = `${e.pendientes} ${e.pendientes === 1 ? "registro de facturación" : "registros de facturación"}`;
+    if (e.decision.tipo === "bloqueado") {
+      partes.push(`${registros} sin remitir a la AEAT: ${e.decision.motivo}.`);
+    } else if (e.incidencia) {
+      const reintento = e.decision.tipo === "esperar" ? ` Se reintentará en ${textoEspera(e.decision.segundos)}.` : "";
+      partes.push(`Incidencia en el envío a la AEAT: faltan ${registros} por remitir.${e.ultimo_error ? ` ${e.ultimo_error}` : ""}${reintento}`);
+    }
   }
-  return null;
+  return partes.length > 0 ? { texto: partes.join(" "), grave: true } : null;
 }

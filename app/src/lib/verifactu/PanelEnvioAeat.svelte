@@ -4,13 +4,14 @@
   import { mensajeError } from "../errores";
   import { formatearFechaHora } from "../numeros";
   import { sesion } from "../sesion.svelte";
-  import type { Configuracion, EnvioAeat, ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
+  import type { Configuracion, EnvioAeat, RegistroConProblema, ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
   import Casilla from "../componentes/Casilla.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import DialogoEnvioAeat from "./DialogoEnvioAeat.svelte";
   import DialogoMensajeAeat from "./DialogoMensajeAeat.svelte";
-  import { COLOR_TONO, estadoEnvio, textoEspera, textoErrorRegistro } from "./envio";
+  import DialogoSubsanar from "./DialogoSubsanar.svelte";
+  import { COLOR_TONO, estadoEnvio, estadoRegistro, textoEspera, textoErrorRegistro } from "./envio";
   import { envioAutomatico } from "./envioAutomatico.svelte";
 
   // Envío de los registros Veri*factu a la AEAT. Solo el entorno de pruebas (preproducción, sin
@@ -22,6 +23,8 @@
 
   let previa = $state<VistaPreviaEnvio | null>(null);
   let envios = $state<EnvioAeat[]>([]);
+  let problemas = $state<RegistroConProblema[]>([]);
+  let aSubsanar = $state<RegistroConProblema | null>(null);
   let certificado = $state<ResumenCertificado | null>(null);
   /** El certificado elegido es de la empresa (o de la entidad que representa). */
   let esDeLaEmpresa = $state(true);
@@ -60,6 +63,7 @@
       previa = await api.verifactu.vistaPreviaEnvio(ENTORNO);
       espera = previa.espera;
       envios = await api.verifactu.envios(ENTORNO);
+      problemas = await api.verifactu.conProblemas(ENTORNO);
       configuracion = await api.configuracion.obtener();
       automatico = configuracion.envio_automatico_aeat;
       const huella = configuracion.certificado;
@@ -78,6 +82,14 @@
     resultado = r;
     await cargar();
     onenviado();
+  }
+
+  async function subsanado() {
+    aSubsanar = null;
+    resultado = null;
+    await cargar();
+    onenviado();
+    await envioAutomatico.refrescar();
   }
 
   /** Guarda el nuevo valor del envío automático (ya confirmado). */
@@ -198,6 +210,37 @@
     {#if motivoSinEnvio}<p class="text-[12px] text-texto-2" data-tutorial="envio-motivo">{motivoSinEnvio}</p>{/if}
   </div>
 
+  {#if problemas.length > 0}
+    <section class="u-tarjeta border-peligro/40 p-0!" data-tutorial="envio-problemas">
+      <header class="px-4 py-3">
+        <h2 class="u-titulo text-peligro">Registros que la AEAT ha devuelto</h2>
+        <p class="text-[12px] text-texto-2">Rechazados o aceptados con errores. Corrígelos y se enviarán de nuevo.</p>
+      </header>
+      <table class="u-listado border-t border-borde" aria-label="Registros con problemas">
+        <colgroup><col class="w-28" /><col class="w-28" /><col class="w-32" /><col /><col class="w-32" /></colgroup>
+        <thead><tr><th>Factura</th><th>Registro</th><th>Estado</th><th>Motivo</th><th></th></tr></thead>
+        <tbody>
+          {#each problemas as p (p.registro.id)}
+            {@const estado = estadoRegistro(p.situacion.estado)}
+            <tr>
+              <td class="font-medium tabular-nums">{p.registro.num_serie}</td>
+              <td>{p.registro.tipo === "alta" ? "Alta" : "Anulación"}</td>
+              <td><span class="estado" style:--color={COLOR_TONO[estado.tono]}><span class="punto" aria-hidden="true"></span>{estado.texto}</span></td>
+              <td class="text-texto-2" title={textoErrorRegistro(p.situacion)}>{textoErrorRegistro(p.situacion)}</td>
+              <td class="text-right">
+                {#if p.subsanable}
+                  <button type="button" class="boton boton-secundario" onclick={() => (aSubsanar = p)} data-tutorial="envio-subsanar">Corregir…</button>
+                {:else}
+                  <span class="text-[12px] text-texto-2" title="Consúltalo con tu asesor">No se puede</span>
+                {/if}
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </section>
+  {/if}
+
   <section class="u-tarjeta p-0!" data-tutorial="envio-historial">
     <header class="px-4 py-3">
       <h2 class="u-titulo">Envíos hechos</h2>
@@ -251,6 +294,9 @@
   </Dialogo>
 {/if}
 
+{#if aSubsanar}
+  <DialogoSubsanar problema={aSubsanar} onsubsanado={subsanado} oncerrar={() => (aSubsanar = null)} />
+{/if}
 {#if verMensaje && previa}
   <DialogoMensajeAeat {previa} oncerrar={() => (verMensaje = false)} />
 {/if}

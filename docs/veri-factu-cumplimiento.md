@@ -35,7 +35,7 @@ legales: tiene que ser obligatorio y apuntar a producción.
 | Remisión automática, continuada e inmediata | RD 16, Orden 16 | 🟡 Hecho (hilo en segundo plano cada 5 s, activable en Veri\*factu → Envío a la AEAT). Falta hacerlo obligatorio y a producción, y que funcione con el programa cerrado o para varias empresas a la vez |
 | Reintento al menos cada hora y aviso visible de cuántos registros faltan por remitir | Orden 16.4 | ✅ Reintenta a 1, 2, 4… minutos hasta cada hora; aviso rojo en todas las pantallas con el número de registros y el motivo |
 | Marcar la incidencia técnica en los mensajes cuando la remisión se retrasa | Orden 16.4, anexo | ✅ `RemisionVoluntaria/Incidencia = S` tras un envío fallido (validado con el XSD) |
-| **Registros rechazados: subsanar y reenviar** | Descripción del servicio web | ❌ Se anotan, no se reenvían |
+| Registros rechazados o aceptados con errores: subsanar y reenviar | Descripción del servicio web, apartado 9 | ✅ Aviso permanente y «Corregir…»: genera un registro nuevo (alta de subsanación, alta por rechazo, anulación por rechazo) encadenado al último y con la misma clave, sin tocar el original. Las anulaciones de facturas que la AEAT no tiene van como «sin registro previo». Validado contra los XSD; pendiente de probar con un rechazo real de la AEAT |
 | Aviso de código seguro de verificación (CSV) | Orden 16.5 | ✅ Se guarda y se muestra |
 | Mantener VERI\*FACTU hasta fin de año; renuncia con `FechaFinVeriFactu` | Orden 17 | 🟡 No hay renuncia (Factora solo funciona así) |
 | QR: ISO/IEC 18004, nivel M, 30–40 mm, URL con nif, numserie, fecha e importe codificados | Orden 21 | ✅ 32 mm, nivel M, URL de la AEAT |
@@ -52,12 +52,11 @@ está bloqueada en el código (`PRODUCCION_HABILITADA`).
 ## Antes de vender (orden sugerido)
 
 1. Hacer obligatorio el envío automático y habilitar producción (solo tras probarlo con la AEAT).
-2. Registros rechazados: subsanación y reenvío.
-3. Elegir la causa de exención.
-4. Completar y firmar la declaración
+2. Elegir la causa de exención.
+3. Completar y firmar la declaración
    responsable: dirección, contacto, lugar y fecha. Publicarla en la web del producto y guardar la
    de cada versión (RD 13.3).
-5. Si el producto lo comercializa una empresa: convenio de colaboración social con la AEAT si va a
+4. Si el producto lo comercializa una empresa: convenio de colaboración social con la AEAT si va a
    remitir en nombre de los clientes (preguntas frecuentes, apartado de colaboración social).
 
 `REQUISITOS_PENDIENTES` en `crates/factora-core/src/declaracion.rs` es la lista viva: mientras no

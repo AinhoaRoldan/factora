@@ -465,6 +465,18 @@ impl RepositorioVerifactu for RepositoriosEnMemoria {
             .cloned()
             .collect())
     }
+    fn datos_envio(&self, registro_id: i64) -> Result<Option<factora_core::verifactu_xml::DatosEnvio>, ErrorRepositorio> {
+        Ok(self.datos_envio.lock().unwrap().iter().find(|(id, _)| *id == registro_id).map(|(_, d)| d.clone()))
+    }
+    fn anadir_registro_encadenado(
+        &self,
+        generador: &dyn Fn(Option<&RegistroFacturacion>) -> (RegistroFacturacion, factora_core::verifactu_xml::DatosEnvio),
+    ) -> Result<RegistroFacturacion, ErrorRepositorio> {
+        let anterior = self.registros.lock().unwrap().last().cloned();
+        let (mut registro, datos) = generador(anterior.as_ref());
+        self.anadir_registro(&mut registro, &datos)?;
+        Ok(registro)
+    }
     fn registro_alta(&self, documento_id: i64) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
         let registros = self.registros.lock().unwrap();
         Ok(registros.iter().find(|r| r.documento_id == documento_id && r.tipo == TipoRegistro::Alta).cloned())

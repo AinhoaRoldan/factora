@@ -164,6 +164,26 @@ pub fn registro(
     r
 }
 
+/// Nuevo registro que repite, con la misma clave de factura, el de `original` y se encadena al
+/// último de la cadena: sirve para subsanar un alta rechazada o aceptada con errores y para repetir
+/// una anulación rechazada. El original no se toca (los registros son inalterables).
+pub fn registro_repetido(
+    original: &RegistroFacturacion,
+    anterior: Option<&RegistroFacturacion>,
+    fecha_hora: DateTime<FixedOffset>,
+) -> RegistroFacturacion {
+    let fecha_hora = fecha_hora.with_nanosecond(0).unwrap_or(fecha_hora);
+    let mut r = RegistroFacturacion {
+        id: 0,
+        huella_anterior: anterior.map(|a| a.huella.clone()).unwrap_or_default(),
+        huella: String::new(),
+        fecha_hora,
+        ..original.clone()
+    };
+    r.huella = huella(&r);
+    r
+}
+
 /// Comprueba la cadena completa (en orden). Devuelve los ids de los registros incorrectos.
 pub fn verificar(registros: &[RegistroFacturacion]) -> Vec<i64> {
     let mut anterior = "";
@@ -285,6 +305,22 @@ mod tests {
         assert_eq!(r2.huella_anterior, r1.huella);
         assert_ne!(r2.huella, r1.huella);
         assert!(verificar(&[r1.clone(), r2.clone()]).is_empty());
+    }
+
+    #[test]
+    fn un_registro_repetido_se_encadena_al_ultimo_y_conserva_la_clave() {
+        let r1 = registro(&factura(1, 1, ""), Contexto::default(), "12345671F", None, momento(0));
+        let r2 = registro(&factura(2, 2, ""), Contexto::default(), "12345671F", Some(&r1), momento(1));
+        let repetido = registro_repetido(&r1, Some(&r2), momento(9));
+        assert_eq!((repetido.documento_id, repetido.num_serie.as_str(), repetido.tipo), (r1.documento_id, "2600001", TipoRegistro::Alta));
+        assert_eq!(repetido.huella_anterior, r2.huella);
+        assert_ne!(repetido.huella, r1.huella);
+        assert_eq!(repetido.huella, huella(&repetido));
+        let mut con_id = [r1, r2, repetido];
+        for (i, r) in con_id.iter_mut().enumerate() {
+            r.id = i as i64 + 1;
+        }
+        assert!(verificar(&con_id).is_empty(), "la cadena sigue íntegra");
     }
 
     #[test]

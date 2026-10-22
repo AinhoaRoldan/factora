@@ -352,6 +352,11 @@ export const verifactu = {
     llamar<T.ResultadoEnvioAeat>("enviar_registros_aeat", { entorno, limite: null, clave }),
   envios: (entorno: T.EntornoAeat) => llamar<T.EnvioAeat[]>("envios_aeat", { entorno, limite: 50 }),
   situaciones: (entorno: T.EntornoAeat) => llamar<T.SituacionRegistro[]>("situaciones_aeat", { entorno }),
+  /** Registros rechazados o aceptados con errores que siguen sin corregir. */
+  conProblemas: (entorno: T.EntornoAeat) => llamar<T.RegistroConProblema[]>("registros_con_problemas_aeat", { entorno }),
+  /** Genera un registro nuevo que corrige el indicado (queda pendiente de enviar). */
+  subsanar: (entorno: T.EntornoAeat, registroId: number, correccion: T.CorreccionRegistro) =>
+    llamar<T.RegistroFacturacion>("subsanar_registro_aeat", { entorno, registroId, correccion }),
   /** Cómo va el envío automático (el aviso permanente lo consulta cada pocos segundos). */
   estadoAutomatico: () => llamar<T.EstadoEnvioAutomatico>("estado_envio_automatico"),
   declaracion: () => llamar<T.DeclaracionResponsable>("declaracion_responsable"),

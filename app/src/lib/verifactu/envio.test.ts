@@ -45,7 +45,7 @@ describe("envio", () => {
   });
 
   it("avisa del envío automático solo cuando hay registros sin remitir y algo va mal", () => {
-    const base: EstadoEnvioAutomatico = { entorno: "pruebas", activado: true, pendientes: 3, decision: { tipo: "enviar" }, incidencia: false, ultimo_error: null };
+    const base: EstadoEnvioAutomatico = { entorno: "pruebas", activado: true, pendientes: 3, decision: { tipo: "enviar" }, incidencia: false, ultimo_error: null, por_subsanar: 0 };
     expect(avisoAutomatico({ ...base, activado: false })).toBeNull();
     expect(avisoAutomatico({ ...base, pendientes: 0 })).toBeNull();
     expect(avisoAutomatico({ ...base, decision: { tipo: "esperar", segundos: 30 } })).toBeNull();
@@ -55,5 +55,12 @@ describe("envio", () => {
     });
     const incidencia = avisoAutomatico({ ...base, pendientes: 1, incidencia: true, ultimo_error: "sin red", decision: { tipo: "esperar", segundos: 120 } });
     expect(incidencia?.texto).toBe("Incidencia en el envío a la AEAT: faltan 1 registro de facturación por remitir. sin red Se reintentará en 2 min.");
+    // Lo devuelto por la AEAT se avisa aunque el envío automático esté apagado.
+    expect(avisoAutomatico({ ...base, activado: false, pendientes: 0, por_subsanar: 1 })?.texto).toBe(
+      "La AEAT ha devuelto 1 registro rechazado o con errores: corrígelo en Veri*factu → Envío a la AEAT.",
+    );
+    expect(avisoAutomatico({ ...base, por_subsanar: 2, decision: { tipo: "bloqueado", motivo: "sin certificado" } })?.texto).toBe(
+      "La AEAT ha devuelto 2 registros rechazados o con errores: corrígelo en Veri*factu → Envío a la AEAT. 3 registros de facturación sin remitir a la AEAT: sin certificado.",
+    );
   });
 });

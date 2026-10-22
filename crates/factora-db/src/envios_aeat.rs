@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn guarda_datos_envios_y_situaciones_por_entorno() {
         let base = BaseDatos::en_memoria().unwrap();
-        let datos = DatosEnvio { anterior: Some(IdFactura { nif: "12345671F".into(), num_serie: "X".into(), fecha: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() }), alta: None };
+        let datos = DatosEnvio { anterior: Some(IdFactura { nif: "12345671F".into(), num_serie: "X".into(), fecha: NaiveDate::from_ymd_opt(2026, 1, 1).unwrap() }), alta: None, anulacion: Default::default() };
         let mut r1 = registro(1, "");
         base.anadir_registro(&mut r1, &datos).unwrap();
         let mut r2 = registro(2, &r1.huella);

@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use factora_app::{EstadoEnvioAutomatico, ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_app::{CorreccionRegistro, EstadoEnvioAutomatico, RegistroConProblema, ResultadoEnvioAeat, VistaPreviaEnvio};
 use factora_core::declaracion::Declaracion;
 use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
 use factora_core::verifactu::RegistroFacturacion;
@@ -86,4 +86,21 @@ pub fn exportar_declaracion_responsable(ruta: String, formato: String) -> Result
 #[tauri::command]
 pub fn estado_envio_automatico(estado: State<'_, Estado>) -> Resultado<EstadoEnvioAutomatico> {
     estado.app()?.envio_aeat.estado_automatico(EntornoAeat::Pruebas)
+}
+
+/// Registros que la AEAT rechazó o aceptó con errores y siguen sin corregir.
+#[tauri::command]
+pub fn registros_con_problemas_aeat(estado: State<'_, Estado>, entorno: EntornoAeat) -> Resultado<Vec<RegistroConProblema>> {
+    estado.app()?.envio_aeat.registros_con_problemas(entorno)
+}
+
+/// Subsana un registro: genera uno nuevo con la corrección, pendiente de enviar. Devuelve su id.
+#[tauri::command]
+pub fn subsanar_registro_aeat(
+    estado: State<'_, Estado>,
+    entorno: EntornoAeat,
+    registro_id: i64,
+    correccion: CorreccionRegistro,
+) -> Resultado<RegistroFacturacion> {
+    estado.app()?.envio_aeat.subsanar(entorno, registro_id, correccion)
 }

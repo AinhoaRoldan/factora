@@ -71,7 +71,7 @@ pub use ejercicios::{ReglaEjercicioCerrado, RepositorioEjercicios, ServicioEjerc
 pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioEmpresa};
 pub use declaracion::{SISTEMA_CODIGO, SISTEMA_NOMBRE, declaracion_responsable};
 pub use envio_aeat::{
-    ClienteAeat, EstadoEnvioAutomatico, FabricanteSif, PRODUCCION_HABILITADA, RegistroParaEnviar, RepositorioEnviosAeat, ResultadoEnvioAeat, ServicioEnvioAeat,
+    ClienteAeat, CorreccionRegistro, EstadoEnvioAutomatico, FabricanteSif, RegistroConProblema, PRODUCCION_HABILITADA, RegistroParaEnviar, RepositorioEnviosAeat, ResultadoEnvioAeat, ServicioEnvioAeat,
     VistaPreviaEnvio,
 };
 pub use error::{ErrorApp, ErrorRepositorio};
@@ -305,7 +305,7 @@ impl Aplicacion {
                 repositorios.clone(),
             )
             .con_variantes(variantes.clone(), trazabilidad.clone()),
-            envio_aeat: ServicioEnvioAeat::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone()),
+            envio_aeat: ServicioEnvioAeat::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone()),
             verifactu,
             calculo: ServicioCalculo::new(recargos),
             articulos,

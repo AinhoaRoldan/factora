@@ -1851,4 +1851,31 @@ export interface EstadoEnvioAutomatico {
   /** Los últimos envíos han fallado: los siguientes irán marcados como incidencia técnica. */
   incidencia: boolean;
   ultimo_error: string | null;
+  /** Registros que la AEAT rechazó o aceptó con errores y están por subsanar. */
+  por_subsanar: number;
+}
+
+/** `factora_core::verifactu_xml::IdPersona` (enumeración con etiqueta externa). */
+export type IdPersona = { nif: string } | { otro: { pais: string; tipo: string; id: string } };
+
+/** `factora_core::verifactu_xml::Persona`. */
+export interface PersonaRegistro {
+  nombre: string;
+  id: IdPersona;
+}
+
+/** `factora_app::RegistroConProblema`: un registro rechazado o aceptado con errores sin corregir. */
+export interface RegistroConProblema {
+  registro: RegistroFacturacion;
+  situacion: SituacionRegistro;
+  /** Se puede subsanar desde Factora. */
+  subsanable: boolean;
+  destinatarios: PersonaRegistro[];
+  descripcion: string | null;
+}
+
+/** `factora_app::CorreccionRegistro`: lo que no se indique se queda como estaba. */
+export interface CorreccionRegistro {
+  descripcion: string | null;
+  destinatario: PersonaRegistro | null;
 }

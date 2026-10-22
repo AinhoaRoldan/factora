@@ -21,6 +21,14 @@ pub trait RepositorioVerifactu: Send + Sync {
     fn registros(&self, desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Result<Vec<RegistroFacturacion>, ErrorRepositorio>;
     /// Registro de alta de un documento.
     fn registro_alta(&self, documento_id: i64) -> Result<Option<RegistroFacturacion>, ErrorRepositorio>;
+    /// Datos para enviar el registro a la AEAT (`None` en los anteriores a su guardado).
+    fn datos_envio(&self, registro_id: i64) -> Result<Option<DatosEnvio>, ErrorRepositorio>;
+    /// Añade al final de la cadena el registro que genera `generador` a partir del último (leído
+    /// en la misma transacción, con el bloqueo de escritura tomado: no bifurca la cadena).
+    fn anadir_registro_encadenado(
+        &self,
+        generador: &dyn Fn(Option<&RegistroFacturacion>) -> (RegistroFacturacion, DatosEnvio),
+    ) -> Result<RegistroFacturacion, ErrorRepositorio>;
 }
 
 /// Genera el registro de facturación de un documento ya guardado, a partir del registro anterior de

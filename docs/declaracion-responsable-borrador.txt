@@ -56,6 +56,7 @@ Sitio web: (no se indica)
 - La huella se calcula con el algoritmo SHA-256 sobre los campos que indica el artículo 13 de la Orden.
 - Los registros se guardan en la base de datos de la empresa en una tabla de solo adición: la propia base de datos impide modificarlos y borrarlos. Una factura emitida no se puede modificar ni borrar: se corrige con una factura rectificativa o se anula, y eso queda en un registro adicional.
 - El programa puede comprobar en cualquier momento que la cadena de huellas está íntegra.
+- Si la AEAT rechaza un registro o lo acepta con errores, el programa lo avisa de forma permanente y permite subsanarlo con un registro nuevo (alta de subsanación, alta por rechazo, anulación por rechazo o anulación sin registro previo, según el caso), encadenado al último y con la misma clave de factura, sin modificar el original.
 - Los mensajes de remisión son XML en UTF-8 con la estructura de los esquemas publicados por la Agencia Tributaria, contra los que se validan en las pruebas del programa.
 - La remisión se hace con TLS mutuo usando el certificado electrónico del obligado tributario, respetando el tiempo de espera entre envíos que indica la Agencia Tributaria y el máximo de 1.000 registros por envío.
 - Las facturas llevan un código QR (ISO/IEC 18004, corrección de errores nivel M, 30 x 30 mm) con la URL de cotejo de la Agencia Tributaria y la frase «Factura verificable en la sede electrónica de la AEAT».

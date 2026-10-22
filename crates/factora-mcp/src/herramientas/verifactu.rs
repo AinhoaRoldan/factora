@@ -1,5 +1,6 @@
 use chrono::NaiveDate;
-use factora_app::{EstadoEnvioAutomatico, ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_app::{CorreccionRegistro, EstadoEnvioAutomatico, RegistroConProblema, ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_core::verifactu_xml::{IdPersona, Persona};
 use factora_core::declaracion::Declaracion;
 use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
 use factora_core::verifactu::RegistroFacturacion;
@@ -61,6 +62,21 @@ pub struct DeclaracionConTexto {
     pub texto: String,
 }
 
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct SubsanarRegistro {
+    /// Id del registro rechazado o aceptado con errores (de `verifactu_registros_con_problemas`).
+    pub registro_id: i64,
+    /// Nueva descripción de la operación (solo altas).
+    #[serde(default)]
+    pub descripcion: Option<String>,
+    /// Nuevo nombre o razón social del destinatario (solo altas; va con `destinatario_nif`).
+    #[serde(default)]
+    pub destinatario_nombre: Option<String>,
+    /// Nuevo NIF del destinatario.
+    #[serde(default)]
+    pub destinatario_nif: Option<String>,
+}
+
 #[tool_router(router = r_verifactu, vis = "pub(crate)")]
 impl ServidorFactora {
     #[tool(description = "Registros de facturación Veri*factu (altas y anulaciones encadenadas) por fecha de expedición.")]
@@ -120,5 +136,24 @@ impl ServidorFactora {
         de escritorio lo hace solo un temporizador; esto es para probarlo.")]
     fn verifactu_envio_automatico_paso(&self) -> Resultado<EstadoEnvioAutomatico> {
         self.app()?.envio_aeat.automatico(EntornoAeat::Pruebas).map(Json).map_err(error)
+    }
+
+    #[tool(description = "Registros que la AEAT rechazó o aceptó con errores y siguen sin corregir (entorno de pruebas), con el \
+        código y la descripción del error y el destinatario y la descripción que llevan.")]
+    fn verifactu_registros_con_problemas(&self) -> Resultado<Listado<RegistroConProblema>> {
+        self.app()?.envio_aeat.registros_con_problemas(EntornoAeat::Pruebas).map(|p| Json(p.into())).map_err(error)
+    }
+
+    #[tool(description = "Subsana un registro rechazado o aceptado con errores: genera un registro NUEVO (el original no se toca) con la \
+        misma clave de factura, encadenado al último, con el destinatario o la descripción corregidos, y queda pendiente de enviar \
+        (no envía nada). Un alta rechazada va como «alta por rechazo»; una anulación rechazada se repite tal cual.")]
+    fn verifactu_subsanar(&self, Parameters(p): Parameters<SubsanarRegistro>) -> Resultado<RegistroFacturacion> {
+        let destinatario = match (p.destinatario_nombre, p.destinatario_nif) {
+            (Some(nombre), Some(nif)) => Some(Persona { nombre, id: IdPersona::Nif(nif) }),
+            (None, None) => None,
+            _ => return Err(error(factora_app::ErrorApp::NoPermitido { mensaje: "indica el nombre y el NIF del destinatario juntos".into() })),
+        };
+        let correccion = CorreccionRegistro { descripcion: p.descripcion, destinatario };
+        self.app()?.envio_aeat.subsanar(EntornoAeat::Pruebas, p.registro_id, correccion).map(Json).map_err(error)
     }
 }

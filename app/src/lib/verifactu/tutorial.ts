@@ -178,6 +178,12 @@ export const tutorialVerifactu: DefinicionTutorial = {
       texto: "Manda los pendientes. Antes te enseña un resumen y, si la contraseña del certificado no está recordada, te la pide. La AEAT contesta registro por registro: aceptado, aceptado con errores o rechazado. Lo ya aceptado no se vuelve a enviar.\n\nEste tutorial no lo pulsa: no queremos enviar nada de demostración.",
     },
     {
+      elemento: marca("envio-problemas"),
+      antes: enEnvio,
+      titulo: "Registros que la AEAT devuelve",
+      texto: "Si la AEAT rechaza un registro o lo acepta con errores, aparece aquí con el código y el motivo (y un aviso rojo en todas las pantallas). «Corregir…» crea un registro nuevo, con la misma factura y los datos arreglados (el destinatario o la descripción), que queda pendiente de enviar; el original no se toca. Si la factura misma estaba mal, hace falta una rectificativa.\n\nSi no ves este bloque, es que la AEAT no ha devuelto nada.",
+    },
+    {
       elemento: marca("envio-historial"),
       antes: enEnvio,
       titulo: "Envíos hechos",

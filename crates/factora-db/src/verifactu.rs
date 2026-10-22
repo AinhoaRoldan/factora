@@ -90,6 +90,31 @@ impl RepositorioVerifactu for BaseDatos {
         filas.collect::<Result<_, _>>().map_err(error)
     }
 
+    fn datos_envio(&self, registro_id: i64) -> Result<Option<DatosEnvio>, ErrorRepositorio> {
+        let texto: Option<Option<String>> = self
+            .conexion()
+            .query_row("SELECT datos_envio FROM registros_facturacion WHERE id = ?1", [registro_id], |f| f.get(0))
+            .optional()
+            .map_err(error)?;
+        texto
+            .flatten()
+            .map(|t| serde_json::from_str(&t).map_err(|e| ErrorRepositorio(e.to_string())))
+            .transpose()
+    }
+
+    fn anadir_registro_encadenado(
+        &self,
+        generador: &dyn Fn(Option<&RegistroFacturacion>) -> (RegistroFacturacion, DatosEnvio),
+    ) -> Result<RegistroFacturacion, ErrorRepositorio> {
+        let mut conexion = self.conexion();
+        let tx = conexion.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(error)?;
+        let anterior = ultimo_registro_en(&tx)?;
+        let (mut registro, datos) = generador(anterior.as_ref());
+        anadir_registro_en(&tx, &mut registro, &datos)?;
+        tx.commit().map_err(error)?;
+        Ok(registro)
+    }
+
     fn registro_alta(&self, documento_id: i64) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
         self.conexion()
             .query_row(
