@@ -16,12 +16,9 @@ use serde::{Deserialize, Serialize};
 /// Requisitos aplicables a un sistema «solo VERI*FACTU» que Factora todavía no cumple. Se quitan de
 /// aquí cuando se implementan (con su prueba); `docs/veri-factu-cumplimiento.md` explica cada uno.
 pub const REQUISITOS_PENDIENTES: &[&str] = &[
-    "Remisión automática, continuada e inmediata de los registros a la AEAT (art. 16 del Reglamento y art. 16 de la Orden): hoy el envío es manual.",
-    "Reintento del envío al menos una vez por hora y aviso visible del número de registros sin remitir (art. 16.4 de la Orden).",
-    "Marca de incidencia técnica en los mensajes cuando la remisión se retrasa (art. 16.4 de la Orden).",
+    "Remisión automática obligatoria y a producción (art. 16 del Reglamento y art. 16 de la Orden): hoy el envío automático es opcional, solo va al entorno de pruebas de la AEAT y solo funciona con el programa abierto y para la empresa abierta.",
     "Tratamiento de los registros rechazados por la AEAT: subsanación y reenvío (anexo de la Orden).",
     "Generación del registro de facturación en la misma operación atómica que la expedición de la factura (art. 9 del Reglamento).",
-    "Envío a producción: bloqueado hasta que se pueda probar con la AEAT lo anterior.",
 ];
 
 /// Quién produce el programa.

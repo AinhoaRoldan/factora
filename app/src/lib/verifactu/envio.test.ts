@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { EnvioAeat, SituacionRegistro } from "../tipos";
-import { estadoEnvio, estadoRegistro, formatearXml, situacionesPorRegistro, textoErrorRegistro, textoEspera } from "./envio";
+import type { EnvioAeat, EstadoEnvioAutomatico, SituacionRegistro } from "../tipos";
+import { avisoAutomatico, estadoEnvio, estadoRegistro, formatearXml, situacionesPorRegistro, textoErrorRegistro, textoEspera } from "./envio";
 
 const envio = (estado: EnvioAeat["estado"]): EnvioAeat => ({
   id: 1,
@@ -42,5 +42,18 @@ describe("envio", () => {
   it("da sangría al XML sin tocar el texto de los elementos", () => {
     const xml = '<?xml version="1.0"?><a x="1"><b>texto</b><c/><d><e>1</e></d></a>';
     expect(formatearXml(xml)).toBe('<?xml version="1.0"?>\n<a x="1">\n  <b>texto</b>\n  <c/>\n  <d>\n    <e>1</e>\n  </d>\n</a>');
+  });
+
+  it("avisa del envío automático solo cuando hay registros sin remitir y algo va mal", () => {
+    const base: EstadoEnvioAutomatico = { entorno: "pruebas", activado: true, pendientes: 3, decision: { tipo: "enviar" }, incidencia: false, ultimo_error: null };
+    expect(avisoAutomatico({ ...base, activado: false })).toBeNull();
+    expect(avisoAutomatico({ ...base, pendientes: 0 })).toBeNull();
+    expect(avisoAutomatico({ ...base, decision: { tipo: "esperar", segundos: 30 } })).toBeNull();
+    expect(avisoAutomatico({ ...base, decision: { tipo: "bloqueado", motivo: "la empresa no tiene certificado" } })).toEqual({
+      texto: "3 registros de facturación sin remitir a la AEAT: la empresa no tiene certificado.",
+      grave: true,
+    });
+    const incidencia = avisoAutomatico({ ...base, pendientes: 1, incidencia: true, ultimo_error: "sin red", decision: { tipo: "esperar", segundos: 120 } });
+    expect(incidencia?.texto).toBe("Incidencia en el envío a la AEAT: faltan 1 registro de facturación por remitir. sin red Se reintentará en 2 min.");
   });
 });

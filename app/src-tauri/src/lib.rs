@@ -23,6 +23,24 @@ use crate::estado::Estado;
 /// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
 const VARIABLE_DATOS: &str = "FACTORA_DATOS";
 
+/// Segundos entre cada paso del envío automático a la AEAT (barato si no hay nada pendiente).
+const PERIODO_ENVIO_AUTOMATICO: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Hilo de segundo plano: cada pocos segundos da un paso del envío automático de la empresa abierta
+/// (solo hace algo si está activado en su configuración; hoy, solo al entorno de pruebas de la AEAT).
+fn envio_automatico(app: tauri::AppHandle) {
+    let _ = std::thread::Builder::new().name("envio-aeat".into()).spawn(move || {
+        loop {
+            std::thread::sleep(PERIODO_ENVIO_AUTOMATICO);
+            let estado = app.state::<Estado>();
+            if let Ok(empresa) = estado.app() {
+                // Los fallos quedan anotados en el propio envío y los muestra el aviso de la interfaz.
+                let _ = empresa.envio_aeat.automatico(factora_core::envio_aeat::EntornoAeat::Pruebas);
+            }
+        }
+    });
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -42,6 +60,7 @@ pub fn run() {
                 .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre))
                 .con_envio_aeat(certificados.clone(), Arc::new(factora_aeat::ClienteHttpsAeat::new()));
             app.manage(Estado::new(empresas, certificados, ultima));
+            envio_automatico(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -190,6 +209,7 @@ pub fn run() {
             verifactu::enviar_registros_aeat,
             verifactu::envios_aeat,
             verifactu::situaciones_aeat,
+            verifactu::estado_envio_automatico,
             verifactu::declaracion_responsable,
             verifactu::exportar_declaracion_responsable,
             remesas::recibos_pendientes,

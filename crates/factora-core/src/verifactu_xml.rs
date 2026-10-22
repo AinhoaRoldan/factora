@@ -241,6 +241,9 @@ pub struct SistemaInformatico {
 pub struct Cabecera {
     pub nombre: String,
     pub nif: String,
+    /// Una incidencia técnica ha impedido o retrasado la remisión de estos registros (art. 16.4 de
+    /// la Orden): se marca en el mensaje con `RemisionVoluntaria/Incidencia = S`.
+    pub incidencia: bool,
 }
 
 /// Recorta a `max` caracteres (el esquema limita la longitud en caracteres).
@@ -458,6 +461,11 @@ pub fn envio_xml(cabecera: &Cabecera, registros: &[(RegistroFacturacion, DatosEn
     }
     let mut x = Xml::default();
     x.persona("ObligadoEmision", &Persona { nombre: cabecera.nombre.clone(), id: IdPersona::Nif(cabecera.nif.clone()) });
+    if cabecera.incidencia {
+        x.abrir("RemisionVoluntaria");
+        x.texto("Incidencia", "S");
+        x.cerrar("RemisionVoluntaria");
+    }
     let mut salida = format!("<sum:RegFactuSistemaFacturacion xmlns:sum=\"{NS_LR}\" xmlns:sum1=\"{NS_SF}\"><sum:Cabecera>{}</sum:Cabecera>", x.0);
     for (r, d) in registros {
         salida.push_str(&format!("<sum:RegistroFactura>{}</sum:RegistroFactura>", registro_xml(r, d, s)?));
@@ -629,7 +637,7 @@ mod tests {
         assert!(xml.starts_with("<sum1:RegistroAnulacion><sum1:IDVersion>1.0</sum1:IDVersion><sum1:IDFactura><sum1:IDEmisorFacturaAnulada>12345671F"), "{xml}");
         assert!(!xml.contains("Desglose"));
 
-        let cabecera = Cabecera { nombre: "EMPRESA".into(), nif: "12345671F".into() };
+        let cabecera = Cabecera { nombre: "EMPRESA".into(), nif: "12345671F".into(), incidencia: false };
         let envio = envio_xml(&cabecera, &[(r1.clone(), d1.clone()), (r2, d2)], &sistema_prueba()).unwrap();
         assert!(envio.starts_with("<sum:RegFactuSistemaFacturacion ") && envio.matches("<sum:RegistroFactura>").count() == 2);
         assert!(sobre_soap(&envio).contains("<soapenv:Body><sum:RegFactuSistemaFacturacion"));
@@ -645,7 +653,7 @@ mod tests {
     #[ignore = "necesita xmllint (libxml2)"]
     fn los_mensajes_validan_contra_los_esquemas_de_la_aeat() {
         use crate::pruebas_xsd::validar_aeat;
-        let cabecera = Cabecera { nombre: "EMPRESA DE PRUEBAS".into(), nif: "12345671F".into() };
+        let cabecera = Cabecera { nombre: "EMPRESA DE PRUEBAS".into(), nif: "12345671F".into(), incidencia: false };
         let mut registros: Vec<(RegistroFacturacion, DatosEnvio)> = Vec::new();
         let mut sube = |doc: &Documento, contexto: Contexto<'_>, relacionadas: Relacionadas<'_>| {
             let anterior = registros.last().map(|(r, _)| r.clone());
@@ -674,6 +682,11 @@ mod tests {
         sube(&anulada, Contexto::default(), Relacionadas::default());
 
         validar_aeat("SuministroLR.xsd", &envio_xml(&cabecera, &registros, &sistema_prueba()).unwrap());
+        // Con la marca de incidencia técnica.
+        let con_incidencia = Cabecera { incidencia: true, ..cabecera.clone() };
+        let xml = envio_xml(&con_incidencia, &registros[..1], &sistema_prueba()).unwrap();
+        assert!(xml.contains("</sum1:ObligadoEmision><sum1:RemisionVoluntaria><sum1:Incidencia>S</sum1:Incidencia></sum1:RemisionVoluntaria></sum:Cabecera>"), "{xml}");
+        validar_aeat("SuministroLR.xsd", &xml);
         for (r, d) in &registros {
             validar_aeat("SuministroLR.xsd", &envio_xml(&cabecera, &[(r.clone(), d.clone())], &sistema_prueba()).unwrap());
         }

@@ -60,3 +60,21 @@ async fn la_declaracion_responsable_es_un_borrador_con_lo_que_falta() {
     assert!(d["texto"].as_str().unwrap().starts_with("*** BORRADOR"));
     assert!(!d["requisitos_pendientes"].as_array().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn el_envio_automatico_esta_apagado_y_avisa_de_lo_que_falta_al_encenderlo() {
+    let s = con_facturas().await;
+    let e = s.ok("verifactu_envio_automatico_estado", json!({})).await;
+    assert_eq!((&e["activado"], &e["pendientes"], &e["decision"]["tipo"]), (&json!(false), &json!(2), &json!("desactivado")));
+    // Un paso con el envío apagado no hace nada.
+    assert_eq!(s.ok("verifactu_envio_automatico_paso", json!({})).await["decision"]["tipo"], "desactivado");
+
+    let mut conf = s.ok("configuracion_obtener", json!({})).await;
+    conf["envio_automatico_aeat"] = json!(true);
+    s.ok("configuracion_actualizar", json!({"configuracion": conf})).await;
+    let e = s.ok("verifactu_envio_automatico_paso", json!({})).await;
+    assert_eq!(e["decision"]["tipo"], "bloqueado");
+    assert!(e["decision"]["motivo"].as_str().unwrap().contains("no tiene certificado"), "{e}");
+    assert_eq!((&e["pendientes"], &e["incidencia"]), (&json!(2), &json!(false)));
+    assert_eq!(s.ok("verifactu_envios", json!({})).await["total"], 0);
+}

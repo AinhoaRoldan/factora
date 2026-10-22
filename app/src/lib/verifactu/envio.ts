@@ -1,6 +1,6 @@
 // Textos y colores del envío a la AEAT (puros, para poder probarlos).
 
-import type { EnvioAeat, EstadoEnvioAeat, EstadoRegistroAeat, SituacionRegistro } from "../tipos";
+import type { EnvioAeat, EstadoEnvioAeat, EstadoEnvioAutomatico, EstadoRegistroAeat, SituacionRegistro } from "../tipos";
 
 export type Tono = "bien" | "aviso" | "mal" | "neutro";
 
@@ -63,4 +63,18 @@ export function formatearXml(xml: string): string {
     if (apertura) nivel += 1;
   }
   return lineas.join("\n");
+}
+
+/** Qué decir (y con qué tono) del envío automático; `null` = no hace falta avisar de nada. */
+export function avisoAutomatico(e: EstadoEnvioAutomatico): { texto: string; grave: boolean } | null {
+  if (!e.activado || e.pendientes === 0) return null;
+  const registros = `${e.pendientes} ${e.pendientes === 1 ? "registro de facturación" : "registros de facturación"}`;
+  if (e.decision.tipo === "bloqueado") {
+    return { texto: `${registros} sin remitir a la AEAT: ${e.decision.motivo}.`, grave: true };
+  }
+  if (e.incidencia) {
+    const reintento = e.decision.tipo === "esperar" ? ` Se reintentará en ${textoEspera(e.decision.segundos)}.` : "";
+    return { texto: `Incidencia en el envío a la AEAT: faltan ${registros} por remitir.${e.ultimo_error ? ` ${e.ultimo_error}` : ""}${reintento}`, grave: true };
+  }
+  return null;
 }

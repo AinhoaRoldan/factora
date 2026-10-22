@@ -159,6 +159,79 @@ pub fn interpretar_respuesta(xml: &str) -> Result<RespuestaEnvio, ErrorRespuesta
     Ok(RespuestaEnvio { csv: texto(raiz, "CSV").filter(|c| !c.is_empty()), tiempo_espera, estado, lineas })
 }
 
+/// Máximo de segundos entre reintentos tras un fallo: la Orden pide reintentar al menos cada hora.
+pub const ESPERA_MAXIMA_REINTENTO: u32 = 3600;
+
+/// Segundos que se espera para reintentar tras `fallos` envíos fallidos seguidos: 1, 2, 4… minutos
+/// hasta una hora (así no se martillea a la AEAT cuando algo no va y se reintenta, como mínimo,
+/// cada hora). Sin fallos, no hay espera propia.
+pub fn espera_tras_fallos(fallos: u32) -> u32 {
+    if fallos == 0 {
+        return 0;
+    }
+    ESPERA_INICIAL.saturating_mul(1u32 << (fallos - 1).min(10)).min(ESPERA_MAXIMA_REINTENTO)
+}
+
+/// Qué hacer ahora con el envío automático.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum DecisionEnvio {
+    /// El envío automático está apagado.
+    Desactivado,
+    /// No hay nada pendiente.
+    AlDia,
+    /// Hay registros pendientes y no se puede enviar solo (sin certificado, contraseña…).
+    Bloqueado { motivo: String },
+    /// Hay que esperar `segundos` (el tiempo que pide la AEAT o el de reintento tras un fallo).
+    Esperar { segundos: u32 },
+    Enviar,
+}
+
+/// Datos para decidir.
+pub struct EntradaDecision<'a> {
+    pub activado: bool,
+    /// Registros pendientes con datos para enviar.
+    pub pendientes: usize,
+    /// Por qué no se puede usar el certificado, si no se puede.
+    pub bloqueo: Option<String>,
+    pub ultimo: Option<&'a EnvioAeat>,
+    /// Envíos seguidos que han fallado (conexión o rechazo completo), contando desde el último.
+    pub fallos_seguidos: u32,
+    pub ahora: DateTime<FixedOffset>,
+}
+
+/// Envíos fallidos seguidos, del más reciente hacia atrás (la lista viene con el último primero).
+pub fn fallos_seguidos(envios: &[EnvioAeat]) -> u32 {
+    envios.iter().take_while(|e| e.error.is_some()).count() as u32
+}
+
+/// Decide si toca enviar (control de flujo del art. 16.2 de la Orden: esperar el tiempo que pide la
+/// AEAT, salvo que ya haya 1.000 registros acumulados; y reintentos con espera creciente).
+pub fn decidir(e: &EntradaDecision<'_>) -> DecisionEnvio {
+    if !e.activado {
+        return DecisionEnvio::Desactivado;
+    }
+    if e.pendientes == 0 {
+        return DecisionEnvio::AlDia;
+    }
+    if let Some(motivo) = &e.bloqueo {
+        return DecisionEnvio::Bloqueado { motivo: motivo.clone() };
+    }
+    let flujo = if e.pendientes >= crate::verifactu_xml::MAXIMO_REGISTROS_POR_ENVIO { 0 } else { segundos_de_espera(e.ultimo, e.ahora) };
+    let reintento = match (e.fallos_seguidos, e.ultimo) {
+        (0, _) | (_, None) => 0,
+        (n, Some(u)) => {
+            let pasados = (e.ahora - u.fecha_hora).num_seconds().max(0);
+            u32::try_from((i64::from(espera_tras_fallos(n)) - pasados).max(0)).unwrap_or(0)
+        }
+    };
+    match flujo.max(reintento) {
+        0 => DecisionEnvio::Enviar,
+        segundos => DecisionEnvio::Esperar { segundos },
+    }
+}
+
 /// Un envío hecho a la AEAT (de uno o varios registros).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
@@ -283,5 +356,69 @@ mod tests {
         let sin_sobre = xml.split("<env:Body>").nth(1).unwrap().split("</env:Body>").next().unwrap().trim().to_string();
         crate::pruebas_xsd::validar_aeat("RespuestaSuministro.xsd", &sin_sobre);
         assert!(interpretar_respuesta(&xml).is_ok());
+    }
+
+    fn envio_en(hora: &str, error: Option<&str>) -> EnvioAeat {
+        EnvioAeat {
+            id: 1,
+            entorno: EntornoAeat::Pruebas,
+            fecha_hora: DateTime::parse_from_rfc3339(hora).unwrap(),
+            registros: 1,
+            estado: error.is_none().then_some(EstadoEnvio::Correcto),
+            csv: None,
+            tiempo_espera: 60,
+            error: error.map(String::from),
+        }
+    }
+
+    fn decision(activado: bool, pendientes: usize, bloqueo: Option<&str>, ultimo: Option<&EnvioAeat>, fallos: u32, ahora: &str) -> DecisionEnvio {
+        decidir(&EntradaDecision {
+            activado,
+            pendientes,
+            bloqueo: bloqueo.map(String::from),
+            ultimo,
+            fallos_seguidos: fallos,
+            ahora: DateTime::parse_from_rfc3339(ahora).unwrap(),
+        })
+    }
+
+    #[test]
+    fn la_espera_de_reintento_crece_hasta_una_hora() {
+        let esperas: Vec<u32> = (0..9).map(espera_tras_fallos).collect();
+        assert_eq!(esperas, [0, 60, 120, 240, 480, 960, 1920, 3600, 3600]);
+        assert_eq!(espera_tras_fallos(u32::MAX), 3600);
+        let envios = [envio_en("2026-10-22T12:02:00+02:00", Some("x")), envio_en("2026-10-22T12:01:00+02:00", Some("y")), envio_en("2026-10-22T12:00:00+02:00", None)];
+        assert_eq!(fallos_seguidos(&envios), 2);
+        assert_eq!(fallos_seguidos(&envios[2..]), 0);
+        assert_eq!(fallos_seguidos(&[]), 0);
+    }
+
+    #[test]
+    fn decide_cuando_enviar() {
+        let u = envio_en("2026-10-22T12:00:00+02:00", None);
+        // Apagado, al día y bloqueado tienen prioridad sobre la espera.
+        assert_eq!(decision(false, 5, None, None, 0, "2026-10-22T12:00:00+02:00"), DecisionEnvio::Desactivado);
+        assert_eq!(decision(true, 0, None, None, 0, "2026-10-22T12:00:00+02:00"), DecisionEnvio::AlDia);
+        assert_eq!(decision(true, 5, Some("sin contraseña"), None, 0, "2026-10-22T12:00:00+02:00"), DecisionEnvio::Bloqueado { motivo: "sin contraseña".into() });
+        // El primer envío sale enseguida; después hay que esperar lo que pidió la AEAT.
+        assert_eq!(decision(true, 1, None, None, 0, "2026-10-22T12:00:00+02:00"), DecisionEnvio::Enviar);
+        assert_eq!(decision(true, 1, None, Some(&u), 0, "2026-10-22T12:00:20+02:00"), DecisionEnvio::Esperar { segundos: 40 });
+        assert_eq!(decision(true, 1, None, Some(&u), 0, "2026-10-22T12:01:00+02:00"), DecisionEnvio::Enviar);
+        // Con 1.000 registros acumulados no se espera.
+        assert_eq!(decision(true, 1000, None, Some(&u), 0, "2026-10-22T12:00:05+02:00"), DecisionEnvio::Enviar);
+        assert_eq!(decision(true, 999, None, Some(&u), 0, "2026-10-22T12:00:05+02:00"), DecisionEnvio::Esperar { segundos: 55 });
+    }
+
+    #[test]
+    fn tras_un_fallo_se_reintenta_con_espera_creciente_aunque_haya_muchos_pendientes() {
+        let fallo = envio_en("2026-10-22T12:00:00+02:00", Some("sin red"));
+        // Primer fallo: 60 s; tercer fallo seguido: 240 s.
+        assert_eq!(decision(true, 3, None, Some(&fallo), 1, "2026-10-22T12:00:30+02:00"), DecisionEnvio::Esperar { segundos: 30 });
+        assert_eq!(decision(true, 3, None, Some(&fallo), 3, "2026-10-22T12:01:00+02:00"), DecisionEnvio::Esperar { segundos: 180 });
+        assert_eq!(decision(true, 3, None, Some(&fallo), 3, "2026-10-22T12:04:00+02:00"), DecisionEnvio::Enviar);
+        // El tope de 1.000 no salta la espera de reintento.
+        assert_eq!(decision(true, 1000, None, Some(&fallo), 2, "2026-10-22T12:00:10+02:00"), DecisionEnvio::Esperar { segundos: 110 });
+        // Nunca se espera más de una hora: reintento como mínimo cada hora.
+        assert_eq!(decision(true, 3, None, Some(&fallo), 20, "2026-10-22T13:00:00+02:00"), DecisionEnvio::Enviar);
     }
 }

@@ -11,12 +11,14 @@
 use std::sync::Arc;
 
 use factora_core::envio_aeat::{
-    ESPERA_INICIAL, EntornoAeat, EnvioAeat, ErrorRespuesta, EstadoEnvio, RespuestaEnvio, SituacionRegistro, interpretar_respuesta,
-    segundos_de_espera,
+    DecisionEnvio, ESPERA_INICIAL, EntornoAeat, EntradaDecision, EnvioAeat, ErrorRespuesta, EstadoEnvio, RespuestaEnvio,
+    SituacionRegistro, decidir, fallos_seguidos, interpretar_respuesta, segundos_de_espera,
 };
 use factora_core::verifactu::{RegistroFacturacion, TipoRegistro};
 use factora_core::verifactu_xml::{Cabecera, DatosEnvio, IdFactura, MAXIMO_REGISTROS_POR_ENVIO, SistemaInformatico, envio_xml, sobre_soap};
 use serde::Serialize;
+
+use factora_core::certificado::EstadoCertificado;
 
 use crate::certificados::{GestorCertificados, Identidad};
 use crate::error::{ErrorApp, ErrorRepositorio};
@@ -96,6 +98,20 @@ pub struct VistaPreviaEnvio {
     pub xml: String,
 }
 
+/// Cómo va el envío automático (para el aviso permanente de la interfaz).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct EstadoEnvioAutomatico {
+    pub entorno: EntornoAeat,
+    pub activado: bool,
+    /// Registros pendientes de remitir (con datos para enviar).
+    pub pendientes: u32,
+    pub decision: DecisionEnvio,
+    /// Los últimos envíos han fallado: los siguientes irán marcados como incidencia técnica.
+    pub incidencia: bool,
+    pub ultimo_error: Option<String>,
+}
+
 #[derive(Clone)]
 pub struct ServicioEnvioAeat {
     repositorio: Arc<dyn RepositorioEnviosAeat>,
@@ -141,6 +157,71 @@ impl ServicioEnvioAeat {
         Ok(self.repositorio.situaciones(entorno)?)
     }
 
+    fn fallos_seguidos(&self, entorno: EntornoAeat) -> Result<u32, ErrorApp> {
+        Ok(fallos_seguidos(&self.repositorio.envios(entorno, 24)?))
+    }
+
+    /// Por qué no se puede enviar solo con el certificado de la empresa (`None` = se puede).
+    fn bloqueo_automatico(&self) -> Result<Option<String>, ErrorApp> {
+        let (Some(certificados), Some(_)) = (&self.certificados, &self.cliente) else {
+            return Ok(Some("el envío a la AEAT no está disponible en este programa".into()));
+        };
+        let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
+        let Some(huella) = self.configuracion.obtener_configuracion()?.unwrap_or_default().certificado else {
+            return Ok(Some("la empresa no tiene certificado: elígelo en Utilidades → Certificados".into()));
+        };
+        let Ok(certificado) = certificados.obtener(&huella) else {
+            return Ok(Some("el certificado de la empresa ya no está en el almacén".into()));
+        };
+        let motivo = match certificado.estado {
+            EstadoCertificado::Caducado => Some("el certificado de la empresa está caducado".to_string()),
+            EstadoCertificado::Futuro => Some("el certificado de la empresa todavía no es válido".to_string()),
+            _ if !certificado.datos.sirve_para(&empresa.nif) => Some(format!("el certificado no es de {} ({})", empresa.nombre, empresa.nif)),
+            _ if !certificado.clave_guardada => {
+                Some("la contraseña del certificado no está recordada en el llavero: sin ella no se puede enviar solo".to_string())
+            }
+            _ => None,
+        };
+        Ok(motivo)
+    }
+
+    /// Estado del envío automático sin enviar nada.
+    pub fn estado_automatico(&self, entorno: EntornoAeat) -> Result<EstadoEnvioAutomatico, ErrorApp> {
+        let activado = self.configuracion.obtener_configuracion()?.unwrap_or_default().envio_automatico_aeat;
+        let (listos, _) = self.preparar(entorno, MAXIMO_REGISTROS_POR_ENVIO)?;
+        let envios = self.repositorio.envios(entorno, 24)?;
+        let fallos = fallos_seguidos(&envios);
+        let decision = decidir(&EntradaDecision {
+            activado,
+            pendientes: listos.len(),
+            bloqueo: if listos.is_empty() || !activado { None } else { self.bloqueo_automatico()? },
+            ultimo: envios.first(),
+            fallos_seguidos: fallos,
+            ahora: self.reloj.ahora(),
+        });
+        Ok(EstadoEnvioAutomatico {
+            entorno,
+            activado,
+            pendientes: listos.len() as u32,
+            decision,
+            incidencia: fallos > 0,
+            ultimo_error: envios.first().and_then(|e| e.error.clone()),
+        })
+    }
+
+    /// Un paso del envío automático: si está activado y toca (control de flujo y reintentos),
+    /// envía los pendientes con la contraseña recordada. Lo llama un temporizador del adaptador
+    /// cada pocos segundos; es barato cuando no hay nada que hacer.
+    pub fn automatico(&self, entorno: EntornoAeat) -> Result<EstadoEnvioAutomatico, ErrorApp> {
+        let estado = self.estado_automatico(entorno)?;
+        if estado.decision == DecisionEnvio::Enviar {
+            // Un fallo (sin red, rechazo…) queda anotado en el envío y se reflejará en el estado.
+            let _ = self.enviar_pendientes(entorno, MAXIMO_REGISTROS_POR_ENVIO, None);
+            return self.estado_automatico(entorno);
+        }
+        Ok(estado)
+    }
+
     fn sistema(&self, codigo_empresa: &str) -> SistemaInformatico {
         SistemaInformatico {
             fabricante_nombre: self.fabricante.nombre.clone(),
@@ -169,9 +250,9 @@ impl ServicioEnvioAeat {
         Ok((listos, sin_datos))
     }
 
-    fn sobre(&self, listos: &[(RegistroFacturacion, DatosEnvio)]) -> Result<String, ErrorApp> {
+    fn sobre(&self, listos: &[(RegistroFacturacion, DatosEnvio)], incidencia: bool) -> Result<String, ErrorApp> {
         let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
-        let cabecera = Cabecera { nombre: empresa.nombre.clone(), nif: empresa.nif.clone() };
+        let cabecera = Cabecera { nombre: empresa.nombre.clone(), nif: empresa.nif.clone(), incidencia };
         let xml = envio_xml(&cabecera, listos, &self.sistema(&empresa.codigo)).map_err(|e| no_permitido(e.to_string()))?;
         Ok(sobre_soap(&xml))
     }
@@ -180,7 +261,7 @@ impl ServicioEnvioAeat {
     pub fn vista_previa(&self, entorno: EntornoAeat, limite: usize) -> Result<VistaPreviaEnvio, ErrorApp> {
         let (listos, sin_datos) = self.preparar(entorno, limite)?;
         let espera = segundos_de_espera(self.repositorio.ultimo_envio(entorno)?.as_ref(), self.reloj.ahora());
-        let xml = if listos.is_empty() { String::new() } else { self.sobre(&listos)? };
+        let xml = if listos.is_empty() { String::new() } else { self.sobre(&listos, false)? };
         Ok(VistaPreviaEnvio { entorno, url: entorno.url().into(), registros: listos.len() as u32, sin_datos, espera, xml })
     }
 
@@ -216,7 +297,9 @@ impl ServicioEnvioAeat {
                 identidad.datos.titular, empresa.nombre, empresa.nif
             )));
         }
-        let sobre = self.sobre(&listos)?;
+        // Si el envío anterior falló, estos registros llegan retrasados por una incidencia técnica.
+        let incidencia = self.fallos_seguidos(entorno)? > 0;
+        let sobre = self.sobre(&listos, incidencia)?;
         let ahora = self.reloj.ahora();
         let mut envio = EnvioAeat {
             id: 0,
@@ -467,5 +550,118 @@ mod tests {
         assert!(r.envio.error.as_deref().unwrap().contains("4104"));
         assert_eq!(e.app.envio_aeat.vista_previa(EntornoAeat::Pruebas, 1000).unwrap().registros, 1, "el rechazo completo no da nada por enviado");
         assert_eq!(e.app.envio_aeat.envios(EntornoAeat::Pruebas, 10).unwrap().len(), 2);
+    }
+
+    fn activar_automatico(e: &Entorno) {
+        let mut c = e.app.configuracion.obtener().unwrap();
+        c.envio_automatico_aeat = true;
+        e.app.configuracion.actualizar(c).unwrap();
+    }
+
+    fn decision(e: &Entorno) -> DecisionEnvio {
+        e.app.envio_aeat.estado_automatico(EntornoAeat::Pruebas).unwrap().decision
+    }
+
+    #[test]
+    fn el_envio_automatico_esta_apagado_hasta_que_se_activa() {
+        let e = entorno();
+        emitir(&e.app, dec!(100));
+        elegir_certificado(&e, 2028);
+        let estado = e.app.envio_aeat.automatico(EntornoAeat::Pruebas).unwrap();
+        assert_eq!((estado.activado, estado.pendientes, estado.decision), (false, 1, DecisionEnvio::Desactivado));
+        assert!(e.cliente.recibido.lock().unwrap().is_empty(), "apagado: no envía nada");
+    }
+
+    #[test]
+    fn envia_solo_respeta_la_espera_y_agrupa_lo_que_se_emite_mientras_tanto() {
+        let e = entorno();
+        elegir_certificado(&e, 2028);
+        activar_automatico(&e);
+        assert_eq!(decision(&e), DecisionEnvio::AlDia);
+
+        emitir(&e.app, dec!(100));
+        *e.cliente.respuesta.lock().unwrap() = Some(Ok(respuesta_correcta(&e.app, "Correcto")));
+        let estado = e.app.envio_aeat.automatico(EntornoAeat::Pruebas).unwrap();
+        assert_eq!((estado.pendientes, estado.decision, estado.incidencia), (0, DecisionEnvio::AlDia, false));
+        assert_eq!(e.cliente.recibido.lock().unwrap().len(), 1);
+
+        // Dos facturas más dentro de la espera de 90 s: no se envía nada todavía.
+        emitir(&e.app, dec!(50));
+        emitir(&e.app, dec!(10));
+        *e.reloj.0.lock().unwrap() += Duration::seconds(30);
+        let estado = e.app.envio_aeat.automatico(EntornoAeat::Pruebas).unwrap();
+        assert_eq!((estado.pendientes, estado.decision), (2, DecisionEnvio::Esperar { segundos: 60 }));
+        assert_eq!(e.cliente.recibido.lock().unwrap().len(), 1);
+
+        // Pasada la espera salen las dos juntas.
+        *e.reloj.0.lock().unwrap() += Duration::seconds(61);
+        *e.cliente.respuesta.lock().unwrap() = Some(Ok(respuesta_correcta(&e.app, "Correcto")));
+        let estado = e.app.envio_aeat.automatico(EntornoAeat::Pruebas).unwrap();
+        assert_eq!((estado.pendientes, estado.decision), (0, DecisionEnvio::AlDia));
+        let recibido = e.cliente.recibido.lock().unwrap();
+        assert_eq!(recibido.len(), 2);
+        assert_eq!(recibido[1].1.matches("<sum:RegistroFactura>").count(), 2);
+        assert!(!recibido[1].1.contains("Incidencia"), "sin incidencia si el envío anterior fue bien");
+    }
+
+    #[test]
+    fn tras_un_fallo_reintenta_con_espera_creciente_y_marca_la_incidencia() {
+        let e = entorno();
+        elegir_certificado(&e, 2028);
+        activar_automatico(&e);
+        emitir(&e.app, dec!(100));
+
+        *e.cliente.respuesta.lock().unwrap() = Some(Err("sin red".into()));
+        let estado = e.app.envio_aeat.automatico(EntornoAeat::Pruebas).unwrap();
+        assert!(estado.incidencia && estado.ultimo_error.as_deref().unwrap().contains("sin red"));
+        assert_eq!((estado.pendientes, estado.decision), (1, DecisionEnvio::Esperar { segundos: 60 }));
+
+        // Otro fallo a los 61 s: la siguiente espera es de 2 minutos.
+        *e.reloj.0.lock().unwrap() += Duration::seconds(61);
+        let estado = e.app.envio_aeat.automatico(EntornoAeat::Pruebas).unwrap();
+        assert_eq!(estado.decision, DecisionEnvio::Esperar { segundos: 120 });
+        assert_eq!(e.cliente.recibido.lock().unwrap().len(), 2);
+
+        // A los 121 s vuelve la conexión: sale marcado como incidencia técnica y se normaliza.
+        *e.reloj.0.lock().unwrap() += Duration::seconds(121);
+        *e.cliente.respuesta.lock().unwrap() = Some(Ok(respuesta_correcta(&e.app, "Correcto")));
+        let estado = e.app.envio_aeat.automatico(EntornoAeat::Pruebas).unwrap();
+        assert_eq!((estado.pendientes, estado.incidencia, estado.decision), (0, false, DecisionEnvio::AlDia));
+        let recibido = e.cliente.recibido.lock().unwrap();
+        assert_eq!(recibido.len(), 3);
+        assert!(recibido[2].1.contains("<sum1:RemisionVoluntaria><sum1:Incidencia>S</sum1:Incidencia></sum1:RemisionVoluntaria>"), "{}", recibido[2].1);
+        assert!(!recibido[0].1.contains("Incidencia"));
+    }
+
+    #[test]
+    fn sin_contrasena_recordada_o_con_certificado_ajeno_avisa_y_no_envia() {
+        let e = entorno();
+        emitir(&e.app, dec!(100));
+        activar_automatico(&e);
+        let motivo = |e: &Entorno| match decision(e) {
+            DecisionEnvio::Bloqueado { motivo } => motivo,
+            otra => panic!("se esperaba un bloqueo: {otra:?}"),
+        };
+        assert!(motivo(&e).contains("no tiene certificado"));
+
+        // Certificado sin contraseña recordada.
+        e.certificados.importar(b"aa:clave:2028", "clave", false).unwrap();
+        let mut c = e.app.configuracion.obtener().unwrap();
+        c.certificado = Some("aa".into());
+        e.app.configuracion.actualizar(c).unwrap();
+        assert!(motivo(&e).contains("contraseña del certificado no está recordada"));
+        // Caducado.
+        e.certificados.importar(b"aa:clave:2023", "clave", true).unwrap();
+        assert!(motivo(&e).contains("caducado"));
+        // De otra empresa.
+        e.certificados.importar(b"aa:clave:2028", "clave", true).unwrap();
+        let mut empresa = e.app.empresa.obtener().unwrap();
+        empresa.nif = "B12345674".into();
+        e.app.empresa.actualizar(empresa).unwrap();
+        assert!(motivo(&e).contains("no es de ACME SL"));
+
+        let estado = e.app.envio_aeat.automatico(EntornoAeat::Pruebas).unwrap();
+        assert_eq!(estado.pendientes, 1);
+        assert!(e.cliente.recibido.lock().unwrap().is_empty());
     }
 }

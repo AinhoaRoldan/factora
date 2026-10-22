@@ -14,8 +14,9 @@ Orden, a los sistemas que funcionan como VERI\*FACTU **no les aplican** los arts
 cadena, exportación y conservación, registro de eventos). Sí aplican el resto.
 
 Condición para serlo (art. 16 RD): remitir los registros «de forma continuada, segura, correcta,
-íntegra, automática, consecutiva, instantánea y fehaciente». **Hoy el envío es manual**, así que
-mientras no se automatice Factora no es todavía un sistema VERI\*FACTU a efectos legales.
+íntegra, automática, consecutiva, instantánea y fehaciente». **Factora ya envía solo, pero de forma
+opcional y solo al entorno de pruebas**, así que todavía no es un sistema VERI\*FACTU a efectos
+legales: tiene que ser obligatorio y apuntar a producción.
 
 ## Requisitos aplicables
 
@@ -31,9 +32,9 @@ mientras no se automatice Factora no es todavía un sistema VERI\*FACTU a efecto
 | Autenticación con certificado cualificado | Orden 5 | ✅ TLS mutuo con el certificado del obligado; exige que sea suyo y esté vigente |
 | Formato del mensaje de remisión, hasta 1.000 registros por envío | Orden 16.1, anexo | ✅ |
 | Control de flujo: esperar el tiempo que indique la AEAT (60 s al inicio) | Orden 16.2 | ✅ |
-| **Remisión automática, continuada e inmediata** | RD 16, Orden 16 | ❌ Es manual. Hace falta un envío en segundo plano al emitir |
-| **Reintento al menos cada hora y aviso visible de cuántos registros faltan por remitir** | Orden 16.4 | ❌ |
-| **Marcar la incidencia técnica en los mensajes cuando la remisión se retrasa** | Orden 16.4, anexo | ❌ Falta el campo `Incidencia` |
+| Remisión automática, continuada e inmediata | RD 16, Orden 16 | 🟡 Hecho (hilo en segundo plano cada 5 s, activable en Veri\*factu → Envío a la AEAT). Falta hacerlo obligatorio y a producción, y que funcione con el programa cerrado o para varias empresas a la vez |
+| Reintento al menos cada hora y aviso visible de cuántos registros faltan por remitir | Orden 16.4 | ✅ Reintenta a 1, 2, 4… minutos hasta cada hora; aviso rojo en todas las pantallas con el número de registros y el motivo |
+| Marcar la incidencia técnica en los mensajes cuando la remisión se retrasa | Orden 16.4, anexo | ✅ `RemisionVoluntaria/Incidencia = S` tras un envío fallido (validado con el XSD) |
 | **Registros rechazados: subsanar y reenviar** | Descripción del servicio web | ❌ Se anotan, no se reenvían |
 | Aviso de código seguro de verificación (CSV) | Orden 16.5 | ✅ Se guarda y se muestra |
 | Mantener VERI\*FACTU hasta fin de año; renuncia con `FechaFinVeriFactu` | Orden 17 | 🟡 No hay renuncia (Factora solo funciona así) |
@@ -50,11 +51,11 @@ está bloqueada en el código (`PRODUCCION_HABILITADA`).
 
 ## Antes de vender (orden sugerido)
 
-1. Envío automático en segundo plano + reintento horario + aviso + campo `Incidencia`.
+1. Hacer obligatorio el envío automático y habilitar producción (solo tras probarlo con la AEAT).
 2. Registros rechazados: subsanación y reenvío.
 3. Alta de la factura y su registro en una sola transacción.
 4. Elegir la causa de exención.
-5. Habilitar producción (solo tras probarlo con la AEAT) y completar y firmar la declaración
+5. Completar y firmar la declaración
    responsable: dirección, contacto, lugar y fecha. Publicarla en la web del producto y guardar la
    de cada versión (RD 13.3).
 6. Si el producto lo comercializa una empresa: convenio de colaboración social con la AEAT si va a

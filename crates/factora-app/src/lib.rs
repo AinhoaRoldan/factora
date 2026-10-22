@@ -71,7 +71,7 @@ pub use ejercicios::{ReglaEjercicioCerrado, RepositorioEjercicios, ServicioEjerc
 pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioEmpresa};
 pub use declaracion::{SISTEMA_CODIGO, SISTEMA_NOMBRE, declaracion_responsable};
 pub use envio_aeat::{
-    ClienteAeat, FabricanteSif, PRODUCCION_HABILITADA, RegistroParaEnviar, RepositorioEnviosAeat, ResultadoEnvioAeat, ServicioEnvioAeat,
+    ClienteAeat, EstadoEnvioAutomatico, FabricanteSif, PRODUCCION_HABILITADA, RegistroParaEnviar, RepositorioEnviosAeat, ResultadoEnvioAeat, ServicioEnvioAeat,
     VistaPreviaEnvio,
 };
 pub use error::{ErrorApp, ErrorRepositorio};

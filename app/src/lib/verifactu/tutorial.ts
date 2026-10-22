@@ -148,6 +148,18 @@ export const tutorialVerifactu: DefinicionTutorial = {
       texto: "Cuántos registros están pendientes de enviar, cuánto falta para poder enviar otra vez (la AEAT pide esperar entre envíos) y qué certificado usa esta empresa. Si no tiene, elígelo en Utilidades → Certificados.",
     },
     {
+      elemento: marca("envio-automatico"),
+      antes: enEnvio,
+      titulo: "Envío automático",
+      texto: "Si lo enciendes, Factora manda solo los registros a la AEAT en cuanto se puede, sin que tengas que hacer nada. Respeta la espera que pide la AEAT entre envíos y, si algo falla (sin internet, por ejemplo), lo reintenta con esperas cada vez mayores, hasta cada hora, y lo marca como incidencia. Necesita que la contraseña del certificado esté recordada.\n\nSi hay registros sin enviar por una incidencia o por un problema con el certificado, verás un aviso rojo arriba, en todas las pantallas.",
+    },
+    {
+      elemento: marca("envio-automatico-estado"),
+      antes: enEnvio,
+      titulo: "Cómo va",
+      texto: "Aquí ves qué hace ahora: si está al día, cuánto falta para el siguiente envío o por qué no puede enviar solo.",
+    },
+    {
       elemento: marca("envio-ver-mensaje"),
       antes: enEnvio,
       titulo: "Ver el mensaje",

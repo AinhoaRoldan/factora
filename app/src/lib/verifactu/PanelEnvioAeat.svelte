@@ -4,11 +4,14 @@
   import { mensajeError } from "../errores";
   import { formatearFechaHora } from "../numeros";
   import { sesion } from "../sesion.svelte";
-  import type { EnvioAeat, ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
+  import type { Configuracion, EnvioAeat, ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
+  import Casilla from "../componentes/Casilla.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import DialogoEnvioAeat from "./DialogoEnvioAeat.svelte";
   import DialogoMensajeAeat from "./DialogoMensajeAeat.svelte";
   import { COLOR_TONO, estadoEnvio, textoEspera, textoErrorRegistro } from "./envio";
+  import { envioAutomatico } from "./envioAutomatico.svelte";
 
   // Envío de los registros Veri*factu a la AEAT. Solo el entorno de pruebas (preproducción, sin
   // efectos fiscales): el de producción está bloqueado en esta versión.
@@ -27,6 +30,11 @@
   let error = $state<string | null>(null);
   let resultado = $state<ResultadoEnvioAeat | null>(null);
   let verMensaje = $state(false);
+  let configuracion = $state<Configuracion | null>(null);
+  let automatico = $state(false);
+  /** Valor que se quiere dar al envío automático, mientras se pide confirmación. */
+  let aConfirmar = $state<boolean | null>(null);
+  let guardando = $state(false);
   let enviando = $state(false);
   let temporizador: ReturnType<typeof setInterval> | undefined;
 
@@ -52,7 +60,9 @@
       previa = await api.verifactu.vistaPreviaEnvio(ENTORNO);
       espera = previa.espera;
       envios = await api.verifactu.envios(ENTORNO);
-      const huella = (await api.configuracion.obtener()).certificado;
+      configuracion = await api.configuracion.obtener();
+      automatico = configuracion.envio_automatico_aeat;
+      const huella = configuracion.certificado;
       certificado = huella ? ((await api.certificados.listar()).find((c) => c.huella === huella) ?? null) : null;
       esDeLaEmpresa = certificado ? (await api.certificados.deEmpresa()).some((c) => c.huella === certificado!.huella) : true;
       error = null;
@@ -69,6 +79,46 @@
     await cargar();
     onenviado();
   }
+
+  /** Guarda el nuevo valor del envío automático (ya confirmado). */
+  async function guardarAutomatico(valor: boolean) {
+    if (!configuracion || guardando) return;
+    guardando = true;
+    try {
+      configuracion = await api.configuracion.actualizar({ ...configuracion, envio_automatico_aeat: valor });
+      error = null;
+      await envioAutomatico.refrescar();
+    } catch (e) {
+      error = mensajeError(e);
+    } finally {
+      automatico = configuracion.envio_automatico_aeat;
+      guardando = false;
+      aConfirmar = null;
+    }
+  }
+
+  /** La casilla cambia el valor, pero hasta confirmar se queda como estaba. */
+  function cambiarAutomatico() {
+    aConfirmar = automatico;
+    automatico = !automatico;
+  }
+
+  const estadoAuto = $derived.by(() => {
+    const d = envioAutomatico.estado?.decision;
+    if (!automatico || !d) return "Apagado: los envías tú con el botón de abajo.";
+    switch (d.tipo) {
+      case "al_dia":
+        return "Al día: no hay nada pendiente.";
+      case "esperar":
+        return `Siguiente envío en ${textoEspera(d.segundos)}.`;
+      case "bloqueado":
+        return `No puede enviar solo: ${d.motivo}.`;
+      case "enviar":
+        return "Enviando…";
+      default:
+        return "";
+    }
+  });
 
   const detalle = $derived(resultado?.situaciones.filter((s) => s.estado !== "correcto") ?? []);
 </script>
@@ -132,6 +182,12 @@
     </div>
   </section>
 
+  <section class="u-tarjeta flex items-start gap-4" data-tutorial="envio-automatico">
+    <Casilla id="envio-automatico" etiqueta="Enviar automáticamente a la AEAT (pruebas)" bind:checked={automatico} deshabilitado={!configuracion || guardando} oncambio={cambiarAutomatico}
+      descripcion="Factora manda solo los registros en cuanto se puede: respeta la espera que pide la AEAT, reintenta si falla y marca las incidencias. Necesita el certificado de la empresa con la contraseña recordada." />
+    <p class="ml-auto max-w-72 shrink-0 text-right text-[12px] text-texto-2" data-tutorial="envio-automatico-estado">{estadoAuto}</p>
+  </section>
+
   <div class="flex items-center gap-2">
     <button type="button" class="boton boton-secundario" disabled={!previa || previa.registros === 0} onclick={() => (verMensaje = true)} data-tutorial="envio-ver-mensaje">
       <Icono nombre="lista" /> Ver el mensaje
@@ -168,6 +224,32 @@
     {/if}
   </section>
 </div>
+
+{#if aConfirmar !== null && previa}
+  <Dialogo
+    id="envio-automatico-confirmar"
+    titulo={aConfirmar ? "¿Enviar automáticamente a la AEAT (pruebas)?" : "¿Apagar el envío automático?"}
+    ancho="max-w-md"
+    oncerrar={() => (aConfirmar = null)}
+    onaceptar={() => guardarAutomatico(aConfirmar === true)}
+  >
+    {#if aConfirmar}
+      <p class="text-[13px]">
+        Se enviarán solos al entorno de pruebas de la AEAT, con el certificado de la empresa, {previa.registros}
+        {previa.registros === 1 ? "registro pendiente" : "registros pendientes"} y todos los que se creen desde ahora.
+      </p>
+      <p class="mt-2 text-[13px] text-texto-2">En ese entorno no hay efectos fiscales, pero la AEAT recibe los datos de tus facturas.</p>
+    {:else}
+      <p class="text-[13px]">Los registros nuevos dejarán de enviarse solos a la AEAT. Los pendientes se quedarán esperando hasta que los envíes tú.</p>
+    {/if}
+    {#snippet pie()}
+      <button type="button" class="boton boton-secundario" onclick={() => (aConfirmar = null)}>Cancelar <kbd>Esc</kbd></button>
+      <button type="button" class="boton boton-primario" disabled={guardando} onclick={() => guardarAutomatico(aConfirmar === true)}>
+        {aConfirmar ? "Encender" : "Apagar"} <kbd>Ctrl+Intro</kbd>
+      </button>
+    {/snippet}
+  </Dialogo>
+{/if}
 
 {#if verMensaje && previa}
   <DialogoMensajeAeat {previa} oncerrar={() => (verMensaje = false)} />

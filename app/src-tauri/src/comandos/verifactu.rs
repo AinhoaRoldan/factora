@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use factora_app::{ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_app::{EstadoEnvioAutomatico, ResultadoEnvioAeat, VistaPreviaEnvio};
 use factora_core::declaracion::Declaracion;
 use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
 use factora_core::verifactu::RegistroFacturacion;
@@ -80,4 +80,10 @@ pub fn exportar_declaracion_responsable(ruta: String, formato: String) -> Result
     };
     std::fs::write(&ruta, contenido)
         .map_err(|e| factora_app::ErrorApp::NoPermitido { mensaje: format!("no se puede guardar {ruta}: {e}") })
+}
+
+/// Cómo va el envío automático de la empresa abierta (el aviso permanente de la interfaz lo consulta).
+#[tauri::command]
+pub fn estado_envio_automatico(estado: State<'_, Estado>) -> Resultado<EstadoEnvioAutomatico> {
+    estado.app()?.envio_aeat.estado_automatico(EntornoAeat::Pruebas)
 }

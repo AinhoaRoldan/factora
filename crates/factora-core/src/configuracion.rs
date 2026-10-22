@@ -62,6 +62,9 @@ pub struct Configuracion {
     pub conceptos_bancarios: Vec<String>,
     /// Huella del certificado electrónico de la empresa en el almacén de certificados.
     pub certificado: Option<String>,
+    /// Enviar solos a la AEAT los registros de facturación (VERI*FACTU), en cuanto se pueda. Hoy
+    /// solo al entorno de pruebas; necesita el certificado con la contraseña recordada.
+    pub envio_automatico_aeat: bool,
 }
 
 impl Default for Configuracion {
@@ -83,6 +86,7 @@ impl Default for Configuracion {
             texto_duplicado: "DUPLICADO".into(),
             conceptos_bancarios: CONCEPTOS_POR_DEFECTO.iter().map(ToString::to_string).collect(),
             certificado: None,
+            envio_automatico_aeat: false,
         }
     }
 }

@@ -27,6 +27,8 @@
   import PantallaInformes from "./lib/informes/PantallaInformes.svelte";
   import PantallaCorreo from "./lib/correo/PantallaCorreo.svelte";
   import PantallaVerifactu from "./lib/verifactu/PantallaVerifactu.svelte";
+  import AvisoEnvioAeat from "./lib/verifactu/AvisoEnvioAeat.svelte";
+  import { envioAutomatico } from "./lib/verifactu/envioAutomatico.svelte";
   import PantallaFormatos from "./lib/formatos/PantallaFormatos.svelte";
   import Tutorial from "./lib/tutorial/Tutorial.svelte";
   import DialogoAvisoAlbaranes from "./lib/albaranes/DialogoAvisoAlbaranes.svelte";
@@ -60,6 +62,13 @@
     });
   });
 
+  // Mientras haya una empresa abierta se consulta cómo va el envío automático a la AEAT.
+  $effect(() => {
+    if (empresaAbierta === null) return;
+    untrack(() => envioAutomatico.iniciar());
+    return () => envioAutomatico.detener();
+  });
+
   const ruta = $derived(navegacion.ruta);
   const tipoDocumento = $derived(RUTAS_DOCUMENTOS[ruta]);
   const activo = $derived(ruta === "tiques" ? "mostrador" : ruta);
@@ -88,6 +97,7 @@
   <div class="flex h-screen overflow-hidden bg-fondo text-texto">
     <BarraLateral {activo} />
     <main class="flex min-w-0 flex-1 flex-col">
+      <AvisoEnvioAeat />
       <!-- Cambiar de empresa vuelve a montar la pantalla con los datos de la nueva. -->
       {#key `${sesion.empresa.codigo}/${ruta}`}
         {#if tipoDocumento}

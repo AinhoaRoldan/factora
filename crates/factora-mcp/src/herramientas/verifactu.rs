@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use factora_app::{ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_app::{EstadoEnvioAutomatico, ResultadoEnvioAeat, VistaPreviaEnvio};
 use factora_core::declaracion::Declaracion;
 use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
 use factora_core::verifactu::RegistroFacturacion;
@@ -107,5 +107,18 @@ impl ServidorFactora {
     fn verifactu_declaracion_responsable(&self) -> Resultado<DeclaracionConTexto> {
         let declaracion = factora_app::declaracion_responsable();
         Ok(Json(DeclaracionConTexto { lista_para_firmar: declaracion.lista_para_firmar(), texto: declaracion.a_texto(), declaracion }))
+    }
+
+    #[tool(description = "Cómo va el envío automático a la AEAT (pruebas): si está activado, cuántos registros esperan, qué toca \
+        hacer (enviar, esperar, bloqueado por el certificado…) y si hay una incidencia. No envía nada.")]
+    fn verifactu_envio_automatico_estado(&self) -> Resultado<EstadoEnvioAutomatico> {
+        self.app()?.envio_aeat.estado_automatico(EntornoAeat::Pruebas).map(Json).map_err(error)
+    }
+
+    #[tool(description = "Da UN paso del envío automático: si está activado en la configuración de la empresa y toca (espera de la \
+        AEAT y reintentos), ENVÍA los pendientes al entorno de pruebas con la contraseña recordada del certificado. En la aplicación \
+        de escritorio lo hace solo un temporizador; esto es para probarlo.")]
+    fn verifactu_envio_automatico_paso(&self) -> Resultado<EstadoEnvioAutomatico> {
+        self.app()?.envio_aeat.automatico(EntornoAeat::Pruebas).map(Json).map_err(error)
     }
 }

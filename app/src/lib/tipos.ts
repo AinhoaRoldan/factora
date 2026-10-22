@@ -861,6 +861,8 @@ export interface Configuracion {
   conceptos_bancarios: string[];
   /** Huella del certificado electrónico de la empresa (almacén de certificados). */
   certificado: string | null;
+  /** Enviar solos a la AEAT (pruebas) los registros de facturación. */
+  envio_automatico_aeat: boolean;
 }
 
 /** `factora_core::albaranes::AlbaranPorFacturar`. */
@@ -1829,4 +1831,24 @@ export interface DeclaracionResponsable {
   datos_pendientes: string[];
   /** Requisitos que el programa aún no cumple: mientras haya alguno no se debe firmar. */
   requisitos_pendientes: string[];
+}
+
+/** `factora_core::envio_aeat::DecisionEnvio`: qué toca hacer ahora con el envío automático. */
+export type DecisionEnvio =
+  | { tipo: "desactivado" }
+  | { tipo: "al_dia" }
+  | { tipo: "bloqueado"; motivo: string }
+  | { tipo: "esperar"; segundos: number }
+  | { tipo: "enviar" };
+
+/** `factora_app::EstadoEnvioAutomatico`. */
+export interface EstadoEnvioAutomatico {
+  entorno: EntornoAeat;
+  activado: boolean;
+  /** Registros pendientes de remitir. */
+  pendientes: number;
+  decision: DecisionEnvio;
+  /** Los últimos envíos han fallado: los siguientes irán marcados como incidencia técnica. */
+  incidencia: boolean;
+  ultimo_error: string | null;
 }
