@@ -136,7 +136,7 @@
   <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-borde bg-superficie">
     <div class="min-h-0 flex-1 overflow-auto" data-tutorial="todas-tabla">
       <table class="tabla w-full table-fixed border-separate border-spacing-0 text-[13px]" aria-label="Envío a la AEAT de todas las empresas">
-        <colgroup><col /><col class="w-24" /><col class="w-24" /><col class="w-56" /><col class="w-40" /><col class="w-48" /><col class="w-28" /></colgroup>
+        <colgroup><col /><col class="w-28" /><col class="w-28" /><col class="w-56" /><col class="w-40" /><col class="w-48" /><col class="w-28" /></colgroup>
         <thead>
           <tr>
             <th scope="col" aria-sort={sentido("empresa")} data-tutorial="todas-col-empresa">{@render orden_boton("empresa", "Empresa")}</th>
