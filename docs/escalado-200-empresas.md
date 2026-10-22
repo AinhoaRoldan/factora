@@ -34,14 +34,14 @@ de la empresa abierta.
 
 | # | Prioridad | Problema con 200 | Qué hacer | Tamaño | Cambio de ayuda F1 (`utilidades/tutorial.ts`, bloque «Certificados») |
 |---|---|---|---|---|---|
-| C1 | P1 | Hay que recorrer la lista a ojo | Buscador (titular, NIF, entidad, emisor, nº de serie) con contador «N de M», reutilizando `empresas/busqueda.ts`, y orden por columna (titular, caducidad, estado) | S | Paso nuevo «Buscar un certificado» (`certificados-buscar`); reescribir «Los certificados guardados» para citar el buscador y el orden |
-| C2 | P1 | No se ve cuáles caducan, caducaron o no tienen contraseña recordada | Filtros rápidos: Todos · Vigentes · Caducan pronto · Caducados · Sin contraseña recordada | S | Paso nuevo «Filtros» (`certificados-filtros`) que explique cada uno |
-| C3 | P1 | Nadie se entera de que un certificado caduca hasta que falla el envío | Aviso permanente (como el del envío a la AEAT): «N certificados caducan en 30 días / ya han caducado», con enlace al filtro | M | Paso en el tutorial de Utilidades y en el de Veri\*factu, sección «Cómo va», que mencionen el aviso |
-| C4 | P1 | Para enviar, la empresa debe elegir el suyo entre 200 | En la empresa abierta, filtro «Solo los de esta empresa» (ya existe `certificados_empresa` en el backend) y botón «Usar el que coincide con el NIF» cuando solo hay uno | S | Reescribir el paso `certificados-acciones` («Usar en esta empresa») y añadir el paso del filtro |
-| C5 | P2 | Para saber qué empresas usan un certificado hay que abrirlas una a una | Mostrar «Usado por N empresas» (con la lista al seleccionarlo). Mantener un índice huella → empresas al guardar la configuración, en vez de abrir las 200 bases | M | Reescribir el paso del detalle (`certificados-detalle`) |
-| C6 | P2 | Importar 200 ficheros .p12 de uno en uno | Importar una carpeta: probar una contraseña común y pedir las que fallen, con informe final | M | Paso nuevo tras «Importar…» sobre «Importar una carpeta» |
-| C7 | P3 | Quitar caducados o recordar contraseñas de uno en uno | Acciones en bloque sobre lo filtrado («Eliminar los caducados…») con confirmación | S | Texto en el paso de acciones |
-| C8 | P3 | 200 filas sin virtualizar | Medir; si va lento, virtualizar o paginar | S | Ninguno |
+| C1 ✔ | P1 | Hay que recorrer la lista a ojo | Buscador (titular, NIF, entidad, emisor, nº de serie) con contador «N de M», reutilizando `empresas/busqueda.ts`, y orden por columna (titular, caducidad, estado) | S | Paso nuevo «Buscar un certificado» (`certificados-buscar`); reescribir «Los certificados guardados» para citar el buscador y el orden |
+| C2 ✔ | P1 | No se ve cuáles caducan, caducaron o no tienen contraseña recordada | Filtros rápidos: Todos · Vigentes · Caducan pronto · Caducados · Sin contraseña recordada | S | Paso nuevo «Filtros» (`certificados-filtros`) que explique cada uno |
+| C3 ✔ | P1 | Nadie se entera de que un certificado caduca hasta que falla el envío | Aviso permanente (como el del envío a la AEAT): «N certificados caducan en 30 días / ya han caducado», con enlace al filtro | M | Paso en el tutorial de Utilidades y en el de Veri\*factu, sección «Cómo va», que mencionen el aviso |
+| C4 ✔ | P1 | Para enviar, la empresa debe elegir el suyo entre 200 | En la empresa abierta, filtro «Solo los de esta empresa» (ya existe `certificados_empresa` en el backend) y botón «Usar el que coincide con el NIF» cuando solo hay uno | S | Reescribir el paso `certificados-acciones` («Usar en esta empresa») y añadir el paso del filtro |
+| C5 ✔ | P2 | Para saber qué empresas usan un certificado hay que abrirlas una a una | Mostrar «Usado por N empresas» (con la lista al seleccionarlo). Mantener un índice huella → empresas al guardar la configuración, en vez de abrir las 200 bases | M | Reescribir el paso del detalle (`certificados-detalle`) |
+| C6 ✔ | P2 | Importar 200 ficheros .p12 de uno en uno | Importar una carpeta: probar una contraseña común y pedir las que fallen, con informe final | M | Paso nuevo tras «Importar…» sobre «Importar una carpeta» |
+| C7 ✔ | P3 | Quitar caducados o recordar contraseñas de uno en uno | Acciones en bloque sobre lo filtrado («Eliminar los caducados…») con confirmación | S | Texto en el paso de acciones |
+| C8 ✔ | P3 | 200 filas sin virtualizar | Medir; si va lento, virtualizar o paginar | S | Ninguno |
 | C9 (hecho) | P1 (gestorías) | El envío exige que el certificado sea de la empresa: **no vale el de la gestoría** | Modo «represento a esta empresa» por empresa, con el campo de representante del mensaje y el aviso de que hace falta apoderamiento | L | Paso nuevo en Veri\*factu → Envío y en Datos de la empresa |
 
 **Hecho el 22/10/2026: C1–C8** (C9 queda aparte). Cómo quedó:
@@ -103,13 +103,13 @@ exigiría una consulta en cada base y no se ha hecho.
 
 | # | Prioridad | Dónde | Problema | Qué hacer | Tamaño | Cambio de ayuda F1 |
 |---|---|---|---|---|---|---|
-| V1 | P2 | Veri\*factu → Registros (`PantallaVerifactu.svelte`) | Solo filtra por fechas y carga **todo el histórico** en una tabla sin paginar | Buscador (nº de factura, importe), filtro por estado AEAT (Pendiente, Aceptado, Con errores, Rechazado), ejercicio actual por omisión y paginación o virtualización | M | `verifactu/tutorial.ts`: reescribir «Desde y hasta» y «La columna AEAT»; paso nuevo de filtros |
-| V2 | P3 | Veri\*factu → Envíos hechos | Se queda en los 50 últimos y no se pueden ver más | «Ver más» y filtro por estado | S | Texto del paso «Envíos hechos» |
-| V3 | P2 | Bancos → apuntes (`bancos/PantallaBancos.svelte`) | Sin búsqueda por concepto ni importe; la lista de cuentas tampoco tiene buscador | Buscador en el extracto y en las cuentas | S | `bancos/tutorial.ts`: paso nuevo del buscador |
-| V4 | P2 | Clientes, artículos, proveedores y agentes (`componentes/Fichero.svelte`) | Buscan bien, pero pintan **todas** las filas; con varios miles puede ir lento (**por medir**) | Medir con 10.000 filas; si hace falta, virtualizar | M | Ninguno (la ayuda no cambia) |
-| V5 | P2 | Desplegables propios (`componentes/Selector.svelte`) | No se puede teclear para saltar a una opción; hay listas largas (series, agentes, rutas, formas de pago) | Escribir para saltar a la opción (y filtrar si pasa de ~15) | S | Una frase en los tutoriales de Clientes, Artículos y Documentos, donde se usan |
-| V6 | P3 | Correo | Filtra por estado, no busca por texto | Buscador por destinatario y asunto | S | `correo/tutorial.ts` |
-| V7 | P3 | Listados e informes | Sin comprobar con volúmenes altos | Medir | S | Ninguno |
+| V1 ✔ | P2 | Veri\*factu → Registros (`PantallaVerifactu.svelte`) | Solo filtra por fechas y carga **todo el histórico** en una tabla sin paginar | Buscador (nº de factura, importe), filtro por estado AEAT (Pendiente, Aceptado, Con errores, Rechazado), ejercicio actual por omisión y paginación o virtualización | M | `verifactu/tutorial.ts`: reescribir «Desde y hasta» y «La columna AEAT»; paso nuevo de filtros |
+| V2 ✔ | P3 | Veri\*factu → Envíos hechos | Se queda en los 50 últimos y no se pueden ver más | «Ver más» y filtro por estado | S | Texto del paso «Envíos hechos» |
+| V3 ✔ | P2 | Bancos → apuntes (`bancos/PantallaBancos.svelte`) | Sin búsqueda por concepto ni importe; la lista de cuentas tampoco tiene buscador | Buscador en el extracto y en las cuentas | S | `bancos/tutorial.ts`: paso nuevo del buscador |
+| V4 ✔ | P2 | Clientes, artículos, proveedores y agentes (`componentes/Fichero.svelte`) | Buscan bien, pero pintan **todas** las filas; con varios miles puede ir lento (**por medir**) | Medir con 10.000 filas; si hace falta, virtualizar | M | Ninguno (la ayuda no cambia) |
+| V5 ✔ | P2 | Desplegables propios (`componentes/Selector.svelte`) | No se puede teclear para saltar a una opción; hay listas largas (series, agentes, rutas, formas de pago) | Escribir para saltar a la opción (y filtrar si pasa de ~15) | S | Una frase en los tutoriales de Clientes, Artículos y Documentos, donde se usan |
+| V6 ✔ | P3 | Correo | Filtra por estado, no busca por texto | Buscador por destinatario y asunto | S | `correo/tutorial.ts` |
+| V7 ✔ | P3 | Listados e informes | Sin comprobar con volúmenes altos | Medir | S | Ninguno |
 
 ## Orden sugerido
 
