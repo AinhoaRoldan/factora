@@ -69,3 +69,18 @@ export function guardarReciente(codigo: string) {
     // Sin almacenamiento (ventana privada…): simplemente no se recuerdan.
   }
 }
+
+/**
+ * Elementos que contienen todas las palabras escritas (en cualquier orden, sin tildes ni
+ * mayúsculas ni signos) en el texto que da `paja`. Sin texto devuelve la lista tal cual y
+ * conserva el orden. Sirve para cualquier lista (certificados, copias…).
+ */
+export function filtrarPorTexto<T>(elementos: T[], texto: string, paja: (elemento: T) => string): T[] {
+  const buscado = normalizar(texto);
+  if (buscado === "") return elementos;
+  const palabras = buscado.split(" ");
+  return elementos.filter((e) => {
+    const p = normalizar(paja(e));
+    return palabras.every((palabra) => p.includes(palabra));
+  });
+}

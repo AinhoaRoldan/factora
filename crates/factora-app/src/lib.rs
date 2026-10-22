@@ -54,8 +54,9 @@ pub use bienes::{RepositorioBienes, ServicioBienes};
 pub use borrado::{DocumentoOmitido, InformeBorrado, RangoDocumentos, ServicioBorradoRango};
 pub use calculo::ServicioCalculo;
 pub use certificados::{
-    ArchivoCertificados, CustodioClaves, ErrorLectura, GestorCertificados, Identidad, LectorCertificados,
-    ResumenCertificado, SinCustodio,
+    AccionEnBloque, ArchivoCertificados, CustodioClaves, ErrorLectura, FalloEnBloque, FicheroPorImportar, GestorCertificados,
+    Identidad, IndiceUsos, InformeCarpeta, LectorCertificados, ResultadoEnBloque, ResultadoFichero, ResumenCertificado,
+    SinCustodio, SituacionFichero, UsoCertificado,
 };
 pub use clientes::{RepositorioClientes, ServicioClientes};
 pub use cobros::{CobroPlazo, ResultadoCobro, ServicioCobros};
@@ -334,6 +335,7 @@ impl Aplicacion {
 
     /// Inyecta el almacén de certificados y el cliente HTTPS de la AEAT (los pone el adaptador).
     pub fn con_envio_aeat(mut self, certificados: GestorCertificados, cliente: Arc<dyn ClienteAeat>) -> Self {
+        self.configuracion = self.configuracion.clone().con_uso_certificados(certificados.clone(), self.empresa.clone());
         self.envio_aeat = self.envio_aeat.con_certificados(certificados).con_cliente(cliente);
         self
     }

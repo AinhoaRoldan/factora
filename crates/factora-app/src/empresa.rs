@@ -4,7 +4,7 @@ use factora_core::empresa::{self, DatosEmpresa, ResumenEmpresa};
 
 use crate::copias::ArchivoCopias;
 use crate::error::{ErrorApp, ErrorRepositorio};
-use crate::{Aplicacion, ClienteAeat, EnviadorCorreo, GestorCertificados, Maquetador};
+use crate::{Aplicacion, ClienteAeat, EnviadorCorreo, GestorCertificados, IndiceUsos, Maquetador, UsoCertificado};
 
 /// Puerto: datos de la empresa abierta (uno por base de datos).
 pub trait RepositorioEmpresa: Send + Sync {
@@ -100,6 +100,38 @@ impl GestorEmpresas {
         Ok(format!("{:05}", mayor.map_or(1, |n| n + 1)))
     }
 
+    /// Qué empresas usan cada certificado. Se apoya en el índice del almacén de certificados; la
+    /// primera vez (o con `reconstruir`) lo construye abriendo cada empresa una sola vez, y a partir
+    /// de ahí lo mantiene al día el guardado de la configuración de cada empresa. Una empresa que
+    /// no se pueda abrir se omite.
+    pub fn usos_certificados(&self, certificados: &GestorCertificados, reconstruir: bool) -> Result<Vec<UsoCertificado>, ErrorApp> {
+        let existente = if reconstruir { None } else { certificados.indice_usos()? };
+        let indice = match existente {
+            Some(indice) => indice,
+            None => certificados.reconstruir_usos(|| self.calcular_usos())?,
+        };
+        let empresas = self.almacen.listar()?;
+        Ok(indice
+            .into_iter()
+            .map(|(huella, codigos)| UsoCertificado {
+                huella,
+                empresas: empresas.iter().filter(|e| codigos.contains(&e.codigo)).cloned().collect(),
+            })
+            .filter(|u| !u.empresas.is_empty())
+            .collect())
+    }
+
+    fn calcular_usos(&self) -> Result<IndiceUsos, ErrorApp> {
+        let mut indice = IndiceUsos::new();
+        for e in self.almacen.listar()? {
+            let Ok(app) = self.almacen.abrir(&e.codigo) else { continue };
+            if let Some(huella) = app.configuracion.obtener()?.certificado {
+                indice.entry(huella).or_default().insert(e.codigo);
+            }
+        }
+        Ok(indice)
+    }
+
     pub fn crear(&self, mut datos: DatosEmpresa) -> Result<Aplicacion, ErrorApp> {
         if datos.codigo.trim().is_empty() {
             datos.codigo = self.siguiente_codigo()?;
@@ -180,5 +212,59 @@ mod tests {
         let cambio = DatosEmpresa { codigo: "99999".into(), nombre: "ACME SL".into(), ..datos("x") };
         let guardada = app.empresa.actualizar(cambio).unwrap();
         assert_eq!((guardada.codigo.as_str(), guardada.nombre.as_str()), ("00001", "ACME SL"));
+    }
+
+    struct SinRed;
+
+    impl ClienteAeat for SinRed {
+        fn enviar(&self, _: &str, _: &str, _: &crate::Identidad) -> Result<String, String> {
+            Err("sin red".into())
+        }
+    }
+
+    fn almacen_de_certificados() -> GestorCertificados {
+        use crate::certificados::falsos::{ArchivoEnMemoria, LectorFalso, LlaveroEnMemoria};
+        let hoy = chrono::NaiveDate::from_ymd_opt(2026, 10, 22).unwrap();
+        GestorCertificados::new(Arc::new(LectorFalso), Arc::new(ArchivoEnMemoria::default()), Arc::new(LlaveroEnMemoria::default()), Arc::new(crate::RelojFijo(hoy)))
+    }
+
+    fn con_certificado(app: &Aplicacion, huella: &str) {
+        let c = factora_core::configuracion::Configuracion { certificado: Some(huella.into()), ..Default::default() };
+        app.configuracion.actualizar(c).unwrap();
+    }
+
+    fn quien(usos: &[UsoCertificado]) -> Vec<(&str, Vec<&str>)> {
+        usos.iter().map(|u| (u.huella.as_str(), u.empresas.iter().map(|e| e.nombre.as_str()).collect())).collect()
+    }
+
+    #[test]
+    fn indice_de_uso_de_certificados_se_construye_una_vez_y_se_mantiene() {
+        let certificados = almacen_de_certificados();
+        let gestor = GestorEmpresas::new(Arc::new(AlmacenEnMemoria::default())).con_envio_aeat(certificados.clone(), Arc::new(SinRed));
+        let acme = gestor.crear(datos("ACME")).unwrap();
+        gestor.crear(datos("Beta")).unwrap();
+        // Sin índice, guardar la configuración no anota nada: el índice se construirá entero.
+        con_certificado(&acme, "aa");
+        assert_eq!(certificados.indice_usos().unwrap(), None);
+
+        let usos = gestor.usos_certificados(&certificados, false).unwrap();
+        assert_eq!(quien(&usos), [("aa", vec!["ACME"])]);
+        assert!(certificados.indice_usos().unwrap().is_some(), "queda guardado");
+
+        // Desde entonces, guardar la configuración de una empresa abierta lo actualiza sin abrir las demás.
+        let beta = gestor.abrir("00002").unwrap();
+        con_certificado(&beta, "AA");
+        let usos = gestor.usos_certificados(&certificados, false).unwrap();
+        assert_eq!(quien(&usos), [("aa", vec!["ACME", "Beta"])]);
+        beta.configuracion.restablecer().unwrap();
+        let usos = gestor.usos_certificados(&certificados, false).unwrap();
+        assert_eq!(quien(&usos), [("aa", vec!["ACME"])]);
+
+        // Reconstruir recalcula desde las empresas (corrige lo que el índice no vio).
+        let sin_gancho = GestorEmpresas::new(Arc::new(AlmacenEnMemoria::default()));
+        let otra = sin_gancho.crear(datos("Otra")).unwrap();
+        con_certificado(&otra, "bb");
+        let usos = sin_gancho.usos_certificados(&certificados, true).unwrap();
+        assert_eq!(quien(&usos), [("bb", vec!["Otra"])]);
     }
 }

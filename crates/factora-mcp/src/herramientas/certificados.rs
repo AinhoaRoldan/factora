@@ -1,4 +1,5 @@
-use factora_app::{ErrorApp, ResumenCertificado};
+use factora_app::{AccionEnBloque, ErrorApp, InformeCarpeta, ResultadoEnBloque, ResumenCertificado, UsoCertificado};
+use factora_core::certificado::ResumenCaducidades;
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,33 @@ pub struct ImportarCertificado {
     /// Guardar la contraseña en el llavero del sistema para no pedirla al usarlo.
     #[serde(default)]
     pub recordar: bool,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ImportarCarpeta {
+    /// Carpeta con los ficheros .p12/.pfx (no entra en subcarpetas).
+    pub carpeta: String,
+    /// Contraseña que se prueba con todos los ficheros. Los que no abra salen como `clave_incorrecta`
+    /// en el informe; se importan después con `certificados_importar` y su contraseña.
+    pub clave: String,
+    /// Guardar la contraseña en el llavero para los certificados nuevos.
+    #[serde(default)]
+    pub recordar: bool,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct UsosCertificados {
+    /// Volver a construir el índice abriendo todas las empresas (si no, se usa el guardado).
+    #[serde(default)]
+    pub reconstruir: bool,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct EnBloque {
+    /// `eliminar`, `olvidar_claves` o `comprobar`.
+    pub accion: AccionEnBloque,
+    /// Huellas de los certificados (las de `certificados_listar`).
+    pub huellas: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -48,6 +76,34 @@ impl ServidorFactora {
     fn certificados_empresa(&self) -> Resultado<Listado<ResumenCertificado>> {
         let nif = self.app()?.empresa.obtener().map_err(error)?.nif;
         self.certificados.para_nif(&nif).map(|l| Json(l.into())).map_err(error)
+    }
+
+    #[tool(description = "Cuántos certificados del almacén han caducado y cuántos caducan en los próximos 30 días \
+        (el aviso permanente de la aplicación). No usa el llavero.")]
+    fn certificados_avisos(&self) -> Resultado<ResumenCaducidades> {
+        self.certificados.resumen_caducidades().map(Json).map_err(error)
+    }
+
+    #[tool(description = "Qué empresas usan cada certificado (por la huella elegida en su configuración). \
+        La primera vez, o con `reconstruir`, abre todas las empresas para construir el índice; después \
+        se mantiene solo al guardar la configuración de cada empresa.")]
+    fn certificados_usos(&self, Parameters(p): Parameters<UsosCertificados>) -> Resultado<Listado<UsoCertificado>> {
+        self.empresas.usos_certificados(&self.certificados, p.reconstruir).map(|l| Json(l.into())).map_err(error)
+    }
+
+    #[tool(description = "Importa todos los .p12/.pfx de una carpeta probando una contraseña común. Devuelve el \
+        informe: importados, ya estaban, contraseña incorrecta (hay que importarlos con la suya) e ilegibles.")]
+    fn certificados_importar_carpeta(&self, Parameters(p): Parameters<ImportarCarpeta>) -> Resultado<InformeCarpeta> {
+        let ficheros = factora_certificados::leer_carpeta(std::path::Path::new(&p.carpeta))
+            .map_err(|e| error(ErrorApp::from(e)))?;
+        self.certificados.importar_varios(&ficheros, &p.clave, p.recordar).map(Json).map_err(error)
+    }
+
+    #[tool(description = "Acción sobre varios certificados a la vez: `eliminar` (los quita del almacén), \
+        `olvidar_claves` (quita sus contraseñas del llavero) o `comprobar` (los abre con la contraseña recordada \
+        y mira que valgan hoy). Informa de cuántos salieron bien, cuántos no tenían nada que hacer y los que fallaron.")]
+    fn certificados_en_bloque(&self, Parameters(p): Parameters<EnBloque>) -> Resultado<ResultadoEnBloque> {
+        self.certificados.en_bloque(p.accion, &p.huellas).map(Json).map_err(error)
     }
 
     #[tool(description = "Si hay llavero del sistema para recordar contraseñas de certificados.")]

@@ -18,7 +18,7 @@ export const tutorialDialogoClaveCertificado: DefinicionTutorial = {
       elemento: campo("certificado-clave"),
       titulo: "Escríbela aquí",
       texto:
-        "Se comprueba al momento. Si no es la correcta, el campo se marca en rojo y puedes probar otra vez. Factora no la guarda en sus ficheros: solo la usa para abrir el certificado.",
+        "Se comprueba al momento. Si no es la correcta, el campo se marca en rojo y puedes probar otra vez. Factora no la guarda en sus ficheros: solo la usa para abrir el certificado.\n\nSi importas una carpeta, esta contraseña se prueba con todos sus ficheros: los que tengan otra quedan en el informe para importarlos aparte.",
     },
     {
       elemento: campo("certificado-recordar"),

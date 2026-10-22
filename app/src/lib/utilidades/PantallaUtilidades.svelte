@@ -11,6 +11,7 @@
   import PanelImportarFactuCont from "./PanelImportarFactuCont.svelte";
   import PanelImportarCsv from "./PanelImportarCsv.svelte";
   import PanelCertificados from "../certificados/PanelCertificados.svelte";
+  import { enlaceCertificados } from "../certificados/avisoCaducidad.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialUtilidades } from "./tutorial";
 
@@ -35,7 +36,14 @@
     { teclas: ["F9"], accion: "Calculadora" },
   ];
 
-  let activo = $state(PANELES[0].id);
+  // Si se llega desde el aviso de caducidad de certificados, se abre ese apartado.
+  let activo = $state(enlaceCertificados.filtro ? "certificados" : PANELES[0].id);
+  let ultimaPeticion = enlaceCertificados.peticion;
+  $effect(() => {
+    if (enlaceCertificados.peticion === ultimaPeticion) return;
+    ultimaPeticion = enlaceCertificados.peticion;
+    activo = "certificados";
+  });
   const Panel = $derived(PANELES.find((p) => p.id === activo)!.panel);
 
   function teclado(e: KeyboardEvent) {

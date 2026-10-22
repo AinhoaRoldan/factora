@@ -5,7 +5,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use factora_app::{ArchivoCertificados, ErrorRepositorio};
+use factora_app::{ArchivoCertificados, ErrorRepositorio, FicheroPorImportar, IndiceUsos};
 use factora_core::certificado::DatosCertificado;
 
 pub struct ArchivoEnDisco {
@@ -102,6 +102,46 @@ impl ArchivoCertificados for ArchivoEnDisco {
         let _ = fs::remove_file(self.ruta(huella, "json")?);
         Ok(true)
     }
+
+    fn leer_usos(&self) -> Result<Option<IndiceUsos>, ErrorRepositorio> {
+        let ruta = self.directorio.join(FICHERO_USOS);
+        if !ruta.exists() {
+            return Ok(None);
+        }
+        // Un índice estropeado se trata como inexistente: se reconstruye.
+        Ok(serde_json::from_slice(&fs::read(ruta).map_err(error)?).ok())
+    }
+
+    fn guardar_usos(&self, usos: &IndiceUsos) -> Result<(), ErrorRepositorio> {
+        let json = serde_json::to_vec_pretty(usos).map_err(error)?;
+        self.escribir(&self.directorio.join(FICHERO_USOS), &json)
+    }
+}
+
+/// Índice de empresas que usan cada certificado. No tiene `.p12` hermano, así que `listar` lo ignora.
+const FICHERO_USOS: &str = "usos.json";
+
+/// Más de esto no es un certificado: se informa como ilegible sin leerlo entero.
+const MAXIMO_BYTES: u64 = 2 * 1024 * 1024;
+
+/// Lee los .p12 y .pfx de una carpeta (sin entrar en subcarpetas), ordenados por nombre. Un
+/// fichero que no se pueda leer o sea enorme se entrega vacío: el importador lo contará como ilegible.
+pub fn leer_carpeta(carpeta: &Path) -> Result<Vec<FicheroPorImportar>, ErrorRepositorio> {
+    let mut rutas: Vec<PathBuf> = fs::read_dir(carpeta)
+        .map_err(|e| error(format!("no se puede leer la carpeta {}: {e}", carpeta.display())))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|r| r.is_file())
+        .filter(|r| r.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("p12") || e.eq_ignore_ascii_case("pfx")))
+        .collect();
+    rutas.sort();
+    Ok(rutas
+        .into_iter()
+        .map(|r| {
+            let pequeno = fs::metadata(&r).is_ok_and(|m| m.len() <= MAXIMO_BYTES);
+            let contenido = if pequeno { fs::read(&r).unwrap_or_default() } else { Vec::new() };
+            FicheroPorImportar { ruta: r.to_string_lossy().into_owned(), contenido }
+        })
+        .collect())
 }
 
 #[cfg(test)]
@@ -143,6 +183,33 @@ mod tests {
         assert!(archivo.borrar("ab01").unwrap());
         assert!(!archivo.borrar("ab01").unwrap());
         assert!(archivo.listar().unwrap().is_empty());
+    }
+
+    #[test]
+    fn el_indice_de_usos_se_guarda_aparte_y_no_se_lista_como_certificado() {
+        let dir = tempfile::tempdir().unwrap();
+        let archivo = ArchivoEnDisco::new(dir.path()).unwrap();
+        assert_eq!(archivo.leer_usos().unwrap(), None);
+        let usos = IndiceUsos::from([("ab01".to_string(), ["00001".to_string(), "00002".to_string()].into())]);
+        archivo.guardar_usos(&usos).unwrap();
+        assert_eq!(archivo.leer_usos().unwrap(), Some(usos));
+        assert!(archivo.listar().unwrap().is_empty());
+        fs::write(dir.path().join("usos.json"), b"{ roto").unwrap();
+        assert_eq!(archivo.leer_usos().unwrap(), None, "un índice roto se reconstruye");
+    }
+
+    #[test]
+    fn lee_solo_los_p12_y_pfx_de_una_carpeta() {
+        let dir = tempfile::tempdir().unwrap();
+        for (nombre, datos) in [("b.P12", "uno"), ("a.pfx", "dos"), ("c.txt", "no"), ("d.p12.bak", "no")] {
+            fs::write(dir.path().join(nombre), datos).unwrap();
+        }
+        fs::create_dir(dir.path().join("sub.p12")).unwrap();
+        let ficheros = leer_carpeta(dir.path()).unwrap();
+        let nombres: Vec<_> = ficheros.iter().map(|f| Path::new(&f.ruta).file_name().unwrap().to_str().unwrap().to_string()).collect();
+        assert_eq!(nombres, ["a.pfx", "b.P12"]);
+        assert_eq!(ficheros[0].contenido, b"dos");
+        assert!(leer_carpeta(&dir.path().join("no-existe")).is_err());
     }
 
     #[test]

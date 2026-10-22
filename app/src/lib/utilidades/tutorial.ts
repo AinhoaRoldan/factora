@@ -462,18 +462,67 @@ export const tutorialUtilidades: DefinicionTutorial = {
         "Elige el fichero .p12 o .pfx que exportaste del navegador o que te dio la FNMT y escribe su contraseña. Se comprueba al momento. No lo pulsamos: es solo una demostración.",
     },
     {
+      elemento: marca("certificados-importar-carpeta"),
+      antes: en("certificados"),
+      titulo: "Importar una carpeta",
+      texto:
+        "Si tienes muchos certificados, elige la carpeta donde están todos los .p12 y .pfx. Escribes una contraseña común: se prueba con cada fichero. Al terminar verás un informe: cuántos se han importado, cuántos ya estaban, cuáles tienen otra contraseña (los importas escribiendo la suya, uno a uno) y cuáles no se pueden leer.\n\nNo lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("aviso-certificados"),
+      antes: en("certificados"),
+      titulo: "El aviso de caducidad",
+      texto:
+        "Cuando algún certificado ha caducado o caduca en menos de 30 días, esta franja aparece arriba, en todas las pantallas, hasta que lo renueves o lo elimines. «Ver certificados» te trae aquí con el filtro puesto.\n\nSi no ves la franja, es que ningún certificado necesita atención.",
+    },
+    {
+      elemento: marca("certificados-buscar"),
+      antes: en("certificados"),
+      titulo: "Buscar un certificado",
+      texto:
+        "Escribe parte del titular, del NIF, de la entidad que representa, del emisor o del número de serie, sin importar tildes ni mayúsculas. Con varias palabras salen los que las tienen todas. A la derecha, «N de M» te dice cuántos se ven de los que hay.\n\nCon ↑ y ↓ te mueves por los resultados sin salir del buscador, y Esc borra lo escrito.",
+    },
+    {
+      elemento: marca("certificados-filtros"),
+      antes: en("certificados"),
+      titulo: "Filtros",
+      texto:
+        "• Todos.\n• Vigentes: los que se pueden usar hoy.\n• Caducan pronto: vigentes que caducan en 30 días o menos.\n• Caducados: ya no sirven.\n• Sin contraseña recordada: Factora tendrá que pedirla al enviar.\n\nEl número de cada filtro es cuántos hay. Se combinan con el buscador.",
+    },
+    {
+      elemento: marca("certificados-empresa"),
+      antes: en("certificados"),
+      titulo: "Los de esta empresa",
+      texto:
+        "«Solo los de esta empresa» deja los certificados cuyo titular (o la entidad que representa) tiene el mismo NIF que la empresa abierta. Si solo hay uno y está vigente, aparece «Usar el que coincide con el NIF»: un clic y la empresa lo usa para enviar a la AEAT, sin buscarlo entre los demás.",
+    },
+    {
       elemento: marca("certificados-lista"),
       antes: en("certificados"),
       titulo: "Los certificados guardados",
       texto:
-        "Cada uno con su titular, su NIF (y el de la empresa que representa, si es de representante), hasta cuándo vale y su estado. Avisa un mes antes de que caduque: renuévalo a tiempo en la web de quien lo emitió.\n\n«En uso» marca el de la empresa abierta.",
+        "Cada uno con su titular, su NIF (y el de la empresa que representa, si es de representante), hasta cuándo vale, su estado, si la contraseña está recordada y a cuántas empresas sirve (columna «Usos»).\n\nPulsa Titular, Válido hasta o Estado para ordenar por esa columna; otra vez, al revés; y otra, vuelve al orden de siempre. Con ↑ ↓ Re Pág Av Pág Inicio y Fin recorres la lista con el teclado.\n\n«En uso» marca el de la empresa abierta.",
+    },
+    {
+      elemento: marca("certificados-bloque"),
+      antes: en("certificados"),
+      titulo: "Acciones sobre varios",
+      texto:
+        "Sobre lo que se ve ahora (con el filtro y la búsqueda puestos):\n• Comprobar todos los que tienen la contraseña recordada.\n• Olvidar las contraseñas recordadas.\n• Eliminar los que se ven (por ejemplo «Eliminar los caducados…»), siempre con una confirmación que te dice a cuántas empresas afecta.\n\nNo hay que ir de uno en uno. No lo usamos aquí: es una demostración.",
+    },
+    {
+      elemento: marca("certificados-detalle"),
+      antes: en("certificados"),
+      titulo: "El certificado elegido",
+      texto:
+        "Quién lo emitió, entre qué fechas vale, su número de serie y su huella. «Usado por» lista las empresas que lo tienen elegido: Factora lo va anotando cada vez que una empresa cambia de certificado, y «Recalcular» lo vuelve a comprobar abriendo todas las empresas (tarda un poco con cientos).",
     },
     {
       elemento: marca("certificados-acciones"),
       antes: en("certificados"),
       titulo: "Qué puedes hacer con uno",
       texto:
-        "Selecciónalo en la lista y aparecen sus datos y los botones:\n• Usar en esta empresa: será el que se use para enviar sus facturas.\n• Comprobar: abre la clave con la contraseña y mira que siga vigente.\n• Recordar u olvidar la contraseña.\n• Eliminar: lo quita de Factora (tu fichero original no se toca).",
+        "Con el certificado elegido en la lista:\n• Usar en esta empresa: será el que se use para enviar sus facturas (si solo uno coincide con su NIF, tienes además el botón rápido de arriba).\n• Comprobar: abre la clave con la contraseña y mira que siga vigente.\n• Recordar u olvidar la contraseña.\n• Eliminar: lo quita de Factora (tu fichero original no se toca).",
     },
     {
       elemento: marca("atajos"),
