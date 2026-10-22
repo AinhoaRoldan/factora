@@ -7,16 +7,19 @@
     <title>Factora</title>
     <script src="/tema-inicial.js"></script>
     <!-- Intro y pantalla de arranque: se pintan antes de que cargue la aplicación. La intro dura
-         2,4 s (el logotipo se monta, cintas de luz, destello y el nombre letra a letra) y termina en
-         la animación de carga, que sigue mientras haga falta. App.svelte la desvanece cuando la
-         sesión está abierta y la intro ha acabado (DURACION_INTRO). Va aquí en línea porque
-         app.css todavía no ha llegado; sin JavaScript, que la CSP no permite en línea. -->
+         2,4 s: el logotipo se monta (el cuadrado, la hoja que cae y la esquina que se despliega),
+         un sello con su visto bueno se estampa sobre la hoja («factura verificada») y el nombre
+         aparece letra a letra. Termina en la animación de carga, que sigue mientras haga falta.
+         App.svelte la desvanece cuando la sesión está abierta y la intro ha acabado
+         (DURACION_INTRO). Va aquí en línea porque app.css todavía no ha llegado; sin JavaScript,
+         que la CSP no permite en línea. -->
     <style>
       #arranque {
         --a-fondo: #f7f7f5;
         --a-texto: #5f6662;
         --a-pista: #e4e4e0;
         --a-acento: #0f766e;
+        --a-sombra: rgb(15 118 110 / 0.28);
         position: fixed;
         inset: 0;
         z-index: 100;
@@ -39,6 +42,7 @@
           --a-texto: #9aa29e;
           --a-pista: #2c302e;
           --a-acento: #2dd4bf;
+          --a-sombra: rgb(0 0 0 / 0.5);
         }
       }
       :root[data-tema="oscuro"] #arranque {
@@ -46,6 +50,7 @@
         --a-texto: #9aa29e;
         --a-pista: #2c302e;
         --a-acento: #2dd4bf;
+        --a-sombra: rgb(0 0 0 / 0.5);
       }
       #arranque.saliendo {
         opacity: 0;
@@ -77,49 +82,54 @@
       }
       #arranque .fondo-icono {
         transform-origin: center;
-        animation: intro-aparecer 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+        animation: intro-cuadrado 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.05s both;
       }
+      /* La hoja cae desde arriba, se inclina un poco y se asienta. */
       #arranque .hoja {
-        animation: intro-hoja 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.45s both;
+        transform-origin: 50% 100%;
+        animation: intro-hoja 0.62s cubic-bezier(0.22, 1.25, 0.36, 1) 0.4s both;
       }
+      /* La esquina doblada se despliega. */
       #arranque .esquina {
         transform-origin: 0% 100%;
-        animation: intro-esquina 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) 0.85s both;
-      }
-      #arranque .brillo {
-        animation: intro-brillo 0.6s ease-in-out 1.2s both;
+        animation: intro-esquina 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) 0.95s both;
       }
 
-      /* Cintas de luz que salen disparadas por detrás del logotipo. */
-      #arranque .cintas {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 0;
-        height: 0;
-      }
-      #arranque .cintas i {
-        position: absolute;
-        left: calc(var(--x) - 3px);
-        top: -110px;
-        width: 6px;
-        height: 220px;
-        border-radius: 3px;
-        background: var(--c);
+      /* El sello: un aro que se dibuja, el visto bueno y ondas que se expanden. Desaparece al
+         final para dejar el logotipo limpio, igual que en la pantalla de carga. */
+      #arranque .sello {
+        transform-origin: center;
         opacity: 0;
-        animation: intro-cinta 0.9s cubic-bezier(0.5, 0, 0.8, 0.4) calc(1s + var(--i) * 0.04s) both;
+        animation: intro-sello 1.05s ease 1.15s both;
       }
-      #arranque .destello {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 280px;
-        height: 280px;
-        margin: -140px 0 0 -140px;
-        border-radius: 50%;
-        background: radial-gradient(closest-side, rgb(94 234 212 / 0.7), rgb(94 234 212 / 0));
+      #arranque .aro,
+      #arranque .visto {
+        fill: none;
+        stroke: #0f766e;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-dasharray: 1;
+        stroke-dashoffset: 1;
+      }
+      #arranque .aro {
+        stroke-width: 24;
+        animation: intro-trazo 0.4s ease-out 1.15s both;
+      }
+      #arranque .visto {
+        stroke-width: 30;
+        animation: intro-trazo 0.3s ease-out 1.5s both;
+      }
+      #arranque .onda {
+        fill: none;
+        stroke: #99f6e4;
+        stroke-width: 18;
+        transform-origin: center;
         opacity: 0;
-        animation: intro-destello 0.8s ease-out 1.05s both;
+        animation: intro-onda 0.9s cubic-bezier(0.1, 0.6, 0.3, 1) 1.62s forwards;
+      }
+      #arranque .onda.segunda {
+        stroke-width: 9;
+        animation-delay: 1.8s;
       }
 
       #arranque .nombre {
@@ -129,7 +139,7 @@
       }
       #arranque .nombre span {
         display: inline-block;
-        animation: intro-letra 0.45s ease-out calc(1.25s + var(--i) * 0.06s) both;
+        animation: intro-letra 0.45s ease-out calc(1.55s + var(--i) * 0.06s) both;
       }
       #arranque .pista {
         position: relative;
@@ -154,31 +164,32 @@
         from { transform: scale(1.9); }
         to { transform: scale(1); }
       }
-      @keyframes intro-aparecer {
-        from { opacity: 0; transform: scale(0.4) rotate(-10deg); }
+      @keyframes intro-cuadrado {
+        from { opacity: 0; transform: scale(0.45); }
         to { opacity: 1; transform: none; }
       }
       @keyframes intro-hoja {
-        from { opacity: 0; transform: translateY(420px); }
-        to { opacity: 1; transform: none; }
+        0% { opacity: 0; transform: translateY(-520px) rotate(-12deg); }
+        35% { opacity: 1; }
+        100% { opacity: 1; transform: none; }
       }
       @keyframes intro-esquina {
         from { opacity: 0; transform: scale(0); }
         to { opacity: 1; transform: none; }
       }
-      @keyframes intro-brillo {
-        from { transform: translateX(-1100px); }
-        to { transform: translateX(1100px); }
+      @keyframes intro-sello {
+        0% { opacity: 0; transform: scale(1.5); }
+        18% { opacity: 1; transform: scale(1); }
+        72% { opacity: 1; transform: scale(1); }
+        100% { opacity: 0; transform: scale(0.85); }
       }
-      @keyframes intro-cinta {
-        0% { opacity: 0; transform: scaleY(0); }
-        30% { opacity: 0.9; transform: scaleY(1); }
-        100% { opacity: 0; transform: translateX(var(--dx)) scale(0.3, 1.5); }
+      @keyframes intro-trazo {
+        from { stroke-dashoffset: 1; }
+        to { stroke-dashoffset: 0; }
       }
-      @keyframes intro-destello {
-        0% { opacity: 0; transform: scale(0.3); }
-        35% { opacity: 1; }
-        100% { opacity: 0; transform: scale(1.7); }
+      @keyframes intro-onda {
+        0% { opacity: 0.85; transform: scale(0.9); }
+        100% { opacity: 0; transform: scale(4.2); }
       }
       @keyframes intro-letra {
         from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
@@ -208,35 +219,15 @@
     <div id="arranque" aria-hidden="true">
       <div class="marca">
         <div class="logo">
-          <div class="destello"></div>
-          <div class="cintas">
-            <i style="--i: 0; --x: -14px; --dx: -260px; --c: #0f766e"></i>
-            <i style="--i: 1; --x: 10px; --dx: 230px; --c: #2dd4bf"></i>
-            <i style="--i: 2; --x: -26px; --dx: -380px; --c: #5eead4"></i>
-            <i style="--i: 3; --x: 22px; --dx: 340px; --c: #115e59"></i>
-            <i style="--i: 4; --x: -4px; --dx: -150px; --c: #14b8a6"></i>
-            <i style="--i: 5; --x: 30px; --dx: 450px; --c: #0f766e"></i>
-            <i style="--i: 6; --x: -34px; --dx: -470px; --c: #2dd4bf"></i>
-            <i style="--i: 7; --x: 4px; --dx: 160px; --c: #5eead4"></i>
-          </div>
           <svg viewBox="0 0 1024 1024">
-            <defs>
-              <clipPath id="arranque-recorte">
-                <rect width="1024" height="1024" rx="228" />
-              </clipPath>
-              <linearGradient id="arranque-luz" x1="0" x2="1" y1="0" y2="0">
-                <stop offset="0" stop-color="#fff" stop-opacity="0" />
-                <stop offset="0.5" stop-color="#fff" stop-opacity="0.45" />
-                <stop offset="1" stop-color="#fff" stop-opacity="0" />
-              </linearGradient>
-            </defs>
             <rect class="fondo-icono" width="1024" height="1024" rx="228" fill="#0F766E" />
-            <g clip-path="url(#arranque-recorte)">
-              <path class="hoja" fill="#FFFFFF" d="M379.557 308.102C384.437 307.716 391.814 307.899 396.831 307.906L426.849 307.963L511.644 308.151L511.502 395.137C511.492 410.006 511.304 424.956 511.689 439.809C511.848 445.973 515.309 454.793 520.417 458.308C530.561 465.288 541.911 471.153 552.64 477.298C577.134 491.419 601.714 505.39 626.379 519.21C637.129 525.216 648.714 531.054 658.429 538.521C661.336 540.755 665.497 547.842 665.788 551.365C666.57 560.861 666.164 571.635 666.193 581.161C666.377 605.72 666.367 630.28 666.164 654.839C666.108 666.727 666.3 678.591 666.128 690.476C665.95 702.717 657.588 711.439 646.113 714.464C633.754 715.48 615.682 714.93 602.851 714.883L527.283 714.667C494.044 715.021 460.803 715.078 427.564 714.836C412.414 714.832 397.293 715.151 382.138 714.89C371.835 714.713 360.435 705.767 359.29 695.329C357.922 682.87 358.641 668.92 358.657 656.209L358.537 576.101L358.609 416.215L358.578 362.219C358.573 352.71 358.552 343.23 358.694 333.721C358.892 320.47 366.224 310.81 379.557 308.102Z" />
-              <path class="esquina" fill="#5EEAD4" d="M525.095 308.746C527.621 310.19 544.536 327.324 547.67 330.438C566.888 349.343 585.973 368.382 604.923 387.556L651.391 433.799C657.89 440.286 666.65 448.359 672.621 455.02C642.967 455.657 611.992 455.253 582.228 455.371L554.621 455.527C550.071 455.552 542.631 456.062 538.328 455.175C523.193 452.054 525.019 435.888 525.045 425.289L525.104 399.753L525.095 308.746Z" />
-              <g transform="rotate(20 512 512)">
-                <rect class="brillo" x="0" y="-200" width="420" height="1424" fill="url(#arranque-luz)" />
-              </g>
+            <path class="hoja" fill="#FFFFFF" d="M379.557 308.102C384.437 307.716 391.814 307.899 396.831 307.906L426.849 307.963L511.644 308.151L511.502 395.137C511.492 410.006 511.304 424.956 511.689 439.809C511.848 445.973 515.309 454.793 520.417 458.308C530.561 465.288 541.911 471.153 552.64 477.298C577.134 491.419 601.714 505.39 626.379 519.21C637.129 525.216 648.714 531.054 658.429 538.521C661.336 540.755 665.497 547.842 665.788 551.365C666.57 560.861 666.164 571.635 666.193 581.161C666.377 605.72 666.367 630.28 666.164 654.839C666.108 666.727 666.3 678.591 666.128 690.476C665.95 702.717 657.588 711.439 646.113 714.464C633.754 715.48 615.682 714.93 602.851 714.883L527.283 714.667C494.044 715.021 460.803 715.078 427.564 714.836C412.414 714.832 397.293 715.151 382.138 714.89C371.835 714.713 360.435 705.767 359.29 695.329C357.922 682.87 358.641 668.92 358.657 656.209L358.537 576.101L358.609 416.215L358.578 362.219C358.573 352.71 358.552 343.23 358.694 333.721C358.892 320.47 366.224 310.81 379.557 308.102Z" />
+            <path class="esquina" fill="#5EEAD4" d="M525.095 308.746C527.621 310.19 544.536 327.324 547.67 330.438C566.888 349.343 585.973 368.382 604.923 387.556L651.391 433.799C657.89 440.286 666.65 448.359 672.621 455.02C642.967 455.657 611.992 455.253 582.228 455.371L554.621 455.527C550.071 455.552 542.631 456.062 538.328 455.175C523.193 452.054 525.019 435.888 525.045 425.289L525.104 399.753L525.095 308.746Z" />
+            <circle class="onda" cx="512" cy="580" r="96" />
+            <circle class="onda segunda" cx="512" cy="580" r="96" />
+            <g class="sello">
+              <circle class="aro" cx="512" cy="580" r="96" pathLength="1" />
+              <path class="visto" d="M464 584 L499 619 L563 543" pathLength="1" />
             </g>
           </svg>
         </div>
