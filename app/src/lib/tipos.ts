@@ -726,6 +726,8 @@ export interface Extracto {
   hasta: Fecha | null;
   saldo_anterior: Importe;
   lineas: LineaExtracto[];
+  /** Apuntes del periodo antes de buscar por texto. */
+  apuntes_periodo: number;
   ingresos: Importe;
   cargos: Importe;
   saldo_final: Importe;
@@ -1784,6 +1786,46 @@ export interface EnvioAeat {
   /** Segundos que pidió esperar la AEAT antes del siguiente envío. */
   tiempo_espera: number;
   error: string | null;
+}
+
+/** `factora_core::envio_aeat::EstadoEnvioFiltro`: estado de un envío para filtrar «Envíos hechos». */
+export type EstadoEnvioFiltro = "correcto" | "parcial" | "rechazado" | "sin_respuesta";
+
+/** `factora_core::envio_aeat::FiltroEnvios`. */
+export interface FiltroEnvios {
+  entorno: EntornoAeat;
+  estado: EstadoEnvioFiltro | null;
+  limite: number | null;
+  desplazamiento: number;
+}
+
+/** `factora_core::envio_aeat::PaginaEnvios`: una página y cuántos envíos cumplen el filtro. */
+export interface PaginaEnvios {
+  total: number;
+  envios: EnvioAeat[];
+}
+
+/** `factora_core::verifactu::EstadoAeatFiltro`: lo que dice la AEAT de un registro (pendiente = sin enviar). */
+export type EstadoAeatFiltro = "pendiente" | "aceptado" | "con_errores" | "rechazado";
+
+/** `factora_core::verifactu::FiltroRegistros`. */
+export interface FiltroRegistros {
+  desde: string | null;
+  hasta: string | null;
+  /** Texto del número de factura o del importe. */
+  texto: string | null;
+  estado: EstadoAeatFiltro | null;
+  entorno: EntornoAeat;
+  limite: number | null;
+  desplazamiento: number;
+}
+
+/** `factora_core::verifactu::PaginaRegistros`: los más recientes primero y el total que cumple el filtro. */
+export interface PaginaRegistros {
+  total: number;
+  registros: RegistroFacturacion[];
+  /** Lo que dijo la AEAT de los registros de la página; sin fila = pendiente. */
+  situaciones: SituacionRegistro[];
 }
 
 /** `factora_core::envio_aeat::SituacionRegistro`: lo último que dijo la AEAT de un registro. */

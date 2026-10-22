@@ -1,15 +1,17 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import * as api from "../api";
   import { avisos } from "../avisos.svelte";
   import { mensajeError } from "../errores";
     import { formatearFecha, formatearFechaHora, formatearImporte } from "../numeros";
+  import { sesion } from "../sesion.svelte";
   import type { QrVerifactu, RegistroFacturacion, SituacionRegistro } from "../tipos";
   import "../utilidades/utilidades.css";
   import BarraAtajos from "../componentes/BarraAtajos.svelte";
   import CampoFecha from "../componentes/CampoFecha.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Segmentado from "../componentes/Segmentado.svelte";
+  import { ejercicioCompleto, FILTROS_ESTADO, filtroRegistros, hayFiltro, POR_PAGINA, textoRecuento, type FiltroEstado } from "./filtro";
   import DialogoQr from "../salida/DialogoQr.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialVerifactu } from "./tutorial";
@@ -29,9 +31,19 @@
   let vista = $state<Vista>("registros");
   let situaciones = $state<Map<number, SituacionRegistro>>(new Map());
 
-  let desde = $state<string | null>(null);
-  let hasta = $state<string | null>(null);
+  // Por omisión, el ejercicio de la empresa: el histórico entero crece con cada factura.
+  const ejercicio = ejercicioCompleto(sesion.empresa?.ejercicio);
+  let desde = $state<string | null>(ejercicio.desde);
+  let hasta = $state<string | null>(ejercicio.hasta);
+  let texto = $state("");
+  let estadoFiltro = $state<FiltroEstado>("todos");
   let registros = $state<RegistroFacturacion[]>([]);
+  /** Registros que cumplen el filtro (puede haber más que los cargados). */
+  let total = $state(0);
+  let cargandoMas = $state(false);
+  /** Para descartar la respuesta de una consulta que ya no es la última. */
+  let consulta = 0;
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
   let seleccionado = $state<number | null>(null);
   let cargando = $state(true);
   let error = $state<string | null>(null);
@@ -50,20 +62,64 @@
     await cargar();
     tabla?.focus();
   });
+  onDestroy(() => clearTimeout(temporizador));
 
+  function filtroActual(desplazamiento: number) {
+    return filtroRegistros({ desde, hasta, texto, estado: estadoFiltro }, POR_PAGINA, desplazamiento);
+  }
+
+  /** Vuelve a la primera página con el filtro actual (la selección se mantiene si sigue en la lista). */
   async function cargar() {
+    clearTimeout(temporizador);
+    const esta = ++consulta;
     try {
-      registros = await api.verifactu.registros(desde, hasta);
-      situaciones = situacionesPorRegistro(await api.verifactu.situaciones("pruebas"));
+      const pagina = await api.verifactu.buscarRegistros(filtroActual(0));
+      if (esta !== consulta) return;
+      registros = pagina.registros;
+      total = pagina.total;
+      situaciones = situacionesPorRegistro(pagina.situaciones);
       error = null;
-      if (!registros.some((r) => r.id === seleccionado)) seleccionado = registros[registros.length - 1]?.id ?? null;
+      if (!registros.some((r) => r.id === seleccionado)) seleccionado = registros[0]?.id ?? null;
       await tick();
       if (seleccionado !== null) document.getElementById(`registro-${seleccionado}`)?.scrollIntoView({ block: "nearest" });
     } catch (e) {
+      if (esta === consulta) error = mensajeError(e);
+    } finally {
+      if (esta === consulta) cargando = false;
+    }
+  }
+
+  /** Mientras se teclea en el buscador: espera un momento para no consultar con cada letra. */
+  function buscar() {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(cargar, 250);
+  }
+
+  /** Añade la página siguiente (más antiguos) a la lista. */
+  async function verMas() {
+    if (cargandoMas || registros.length >= total) return;
+    cargandoMas = true;
+    const esta = consulta;
+    try {
+      const pagina = await api.verifactu.buscarRegistros(filtroActual(registros.length));
+      if (esta !== consulta) return;
+      const vistos = new Set(registros.map((r) => r.id));
+      registros = [...registros, ...pagina.registros.filter((r) => !vistos.has(r.id))];
+      total = pagina.total;
+      for (const s of pagina.situaciones) situaciones.set(s.registro_id, s);
+      situaciones = new Map(situaciones);
+    } catch (e) {
       error = mensajeError(e);
     } finally {
-      cargando = false;
+      cargandoMas = false;
     }
+  }
+
+  /** Quita el filtro de texto y de estado (las fechas se quedan en el ejercicio). */
+  function limpiar() {
+    texto = "";
+    estadoFiltro = "todos";
+    cargar();
   }
 
   async function verificar() {
@@ -96,6 +152,8 @@
 
   function seleccionar(i: number) {
     if (registros.length === 0) return;
+    // Al pasar de la última cargada, trae las siguientes.
+    if (i >= registros.length) verMas();
     seleccionado = registros[Math.max(0, Math.min(registros.length - 1, i))].id;
     tick().then(() => document.getElementById(`registro-${seleccionado}`)?.scrollIntoView({ block: "nearest" }));
   }
@@ -112,6 +170,8 @@
     else if (e.key === "ArrowUp") seleccionar(indice - 1);
     else if (e.key === "Home") seleccionar(0);
     else if (e.key === "End") seleccionar(registros.length - 1);
+    else if (e.key === "PageDown") seleccionar(indice + 10);
+    else if (e.key === "PageUp") seleccionar(indice - 10);
     else if (e.key === "Enter") verQr();
     else return;
     e.preventDefault();
@@ -136,11 +196,31 @@
 
   {#if vista === "registros"}
   <div class="flex flex-wrap items-center gap-2">
+    <div class="relative w-64" data-tutorial="verifactu-buscar">
+      <label for="verifactu-buscar" class="sr-only">Buscar por número de factura o importe</label>
+      <Icono nombre="buscar" clase="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-texto-2" />
+      <input
+        id="verifactu-buscar"
+        bind:value={texto}
+        oninput={buscar}
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Nº de factura o importe"
+        class="entrada pl-8"
+      />
+    </div>
+    <div data-tutorial="verifactu-estado">
+      <Segmentado etiqueta="Estado ante la AEAT" opciones={FILTROS_ESTADO} bind:valor={estadoFiltro} oncambio={() => cargar()} />
+    </div>
     <CampoFecha id="verifactu-desde" etiqueta="Desde" clase="w-36" bind:valor={desde} opcional oncambio={() => cargar()} />
     <span class="text-texto-2">–</span>
     <CampoFecha id="verifactu-hasta" etiqueta="Hasta" clase="w-36" bind:valor={hasta} opcional oncambio={() => cargar()} />
+    {#if hayFiltro(texto, estadoFiltro)}
+      <button type="button" class="boton boton-secundario" onclick={limpiar}>Quitar filtros</button>
+    {/if}
     <p class="ml-auto text-[12px] text-texto-2" role="status" aria-live="polite" data-tutorial="verifactu-recuento">
-      {#if !cargando}{registros.length} {registros.length === 1 ? "registro" : "registros"}{/if}
+      {#if !cargando}{textoRecuento(registros.length, total)}{/if}
     </p>
   </div>
 
@@ -214,11 +294,23 @@
           {/each}
         </tbody>
       </table>
+      {#if registros.length < total}
+        <div class="flex justify-center border-t border-borde px-4 py-3">
+          <button type="button" class="boton boton-secundario" disabled={cargandoMas} data-tutorial="verifactu-mas" onclick={verMas}>
+            {cargandoMas ? "Cargando…" : `Ver más (${(total - registros.length).toLocaleString("es-ES")} más antiguos)`}
+          </button>
+        </div>
+      {/if}
       {#if !cargando && registros.length === 0}
         <div class="flex flex-col items-center px-6 py-16 text-center text-texto-2">
           <Icono nombre="verifactu" tamano={22} />
-          <p class="mt-2 font-medium text-texto">No hay registros en este periodo</p>
-          <p class="mt-1 text-[13px]">Cada factura o tique emitido genera un registro de alta, y cada anulación uno de anulación.</p>
+          {#if hayFiltro(texto, estadoFiltro)}
+            <p class="mt-2 font-medium text-texto">Ningún registro cumple el filtro</p>
+            <p class="mt-1 text-[13px]">Prueba con otro número o importe, otro estado u otras fechas.</p>
+          {:else}
+            <p class="mt-2 font-medium text-texto">No hay registros en este periodo</p>
+            <p class="mt-1 text-[13px]">Cada factura o tique emitido genera un registro de alta, y cada anulación uno de anulación.</p>
+          {/if}
         </div>
       {/if}
     </div>
@@ -243,7 +335,7 @@
 <BarraAtajos
   atajos={vista === "registros"
     ? [
-        { teclas: ["↑", "↓"], accion: "Moverse" },
+        { teclas: ["↑", "↓"], accion: "Moverse (al final trae más)" },
         { teclas: ["Intro"], accion: "Ver QR" },
         { teclas: ["F5"], accion: "Verificar cadena" },
       ]

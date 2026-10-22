@@ -492,7 +492,7 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
     elemento: campo("documento-forma-pago"),
     titulo: "Forma de pago",
     texto: c.cobros
-      ? `Cómo ${c.compra ? "pagarás al proveedor" : "te pagará el cliente"}. Al guardar, el total se reparte en plazos: con «30/60 días», la mitad vence al mes de la fecha y la otra mitad a los dos meses. «Sin indicar» es al contado, un solo plazo con la fecha del documento.\n\nLas formas de pago de la lista se crean y cambian en Listas.`
+      ? `Cómo ${c.compra ? "pagarás al proveedor" : "te pagará el cliente"}. Al guardar, el total se reparte en plazos: con «30/60 días», la mitad vence al mes de la fecha y la otra mitad a los dos meses. «Sin indicar» es al contado, un solo plazo con la fecha del documento.\n\nLas formas de pago de la lista se crean y cambian en Listas.\n\nEn las listas desplegables (forma de pago, agente…) puedes escribir para ir a una opción; si hay más de 15, lo que escribas filtra la lista (Retroceso borra y Esc quita el filtro).`
       : `Cómo se pagará. Aquí no se cobra nada, pero la forma de pago se copia al documento en que lo conviertas.`,
     demo: "Elijo «30/60 días».",
     preparar: () => elegirEnSelector("documento-forma-pago", (e) => e === "30/60 días").then(() => undefined),
@@ -501,7 +501,7 @@ function pasosFicha(tipo: TipoDocumento): PasoFicha[] {
     com({
       elemento: marca("documento-agente"),
       titulo: "Agente y comisión",
-      texto: "El agente comercial que se lleva comisión por este documento, con su porcentaje sobre la base. Al elegir el cliente se ponen su agente y su comisión; al cambiar de agente se propone la comisión del agente. Las comisiones se liquidan desde Listados.",
+      texto: "El agente comercial que se lleva comisión por este documento, con su porcentaje sobre la base. Al elegir el cliente se ponen su agente y su comisión; al cambiar de agente se propone la comisión del agente. Las comisiones se liquidan desde Listados. Para encontrar un agente en una lista larga, escribe parte de su nombre con la lista abierta.",
     });
   }
   com({

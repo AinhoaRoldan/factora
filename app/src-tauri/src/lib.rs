@@ -208,6 +208,8 @@ pub fn run() {
             verifactu::vista_previa_envio_aeat,
             verifactu::enviar_registros_aeat,
             verifactu::envios_aeat,
+            verifactu::buscar_envios_aeat,
+            verifactu::buscar_registros_verifactu,
             verifactu::situaciones_aeat,
             verifactu::estado_envio_automatico,
             verifactu::registros_con_problemas_aeat,

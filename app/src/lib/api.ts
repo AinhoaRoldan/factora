@@ -193,7 +193,8 @@ export const bienes = {
 };
 
 export const bancos = {
-  listarCuentas: () => llamar<CuentaConSaldo[]>("listar_cuentas_bancarias"),
+  /** Con `texto`, solo las cuentas que lo contienen en el nombre, el IBAN, el BIC o las notas. */
+  listarCuentas: (texto: string | null = null) => llamar<CuentaConSaldo[]>("listar_cuentas_bancarias", { texto }),
   obtenerCuenta: (id: number) => llamar<Cuenta>("obtener_cuenta_bancaria", { id }),
   crearCuenta: (datos: DatosCuenta) => llamar<Cuenta>("crear_cuenta_bancaria", { datos }),
   actualizarCuenta: (id: number, datos: DatosCuenta) => llamar<Cuenta>("actualizar_cuenta_bancaria", { id, datos }),
@@ -204,8 +205,9 @@ export const bancos = {
   actualizarApunte: (id: number, datos: DatosApunte) => llamar<Apunte>("actualizar_apunte", { id, datos }),
   borrarApunte: (id: number) => llamar<void>("borrar_apunte", { id }),
   saldo: (cuenta_id: number, fecha: Fecha | null) => llamar<Saldo>("saldo_cuenta", { cuenta_id, fecha }),
-  extracto: (cuenta_id: number, desde: Fecha | null, hasta: Fecha | null) =>
-    llamar<Extracto>("extracto_cuenta", { cuenta_id, desde, hasta }),
+  /** Con `texto`, solo los apuntes que lo contienen en el concepto, las notas o el importe. */
+  extracto: (cuenta_id: number, desde: Fecha | null, hasta: Fecha | null, texto: string | null = null) =>
+    llamar<Extracto>("extracto_cuenta", { cuenta_id, desde, hasta, texto }),
   conceptos: () => llamar<string[]>("conceptos_bancarios"),
 };
 
@@ -330,7 +332,9 @@ export const correo = {
   /** Deja en la bandeja de salida el documento en PDF para su cliente (o para `para`). */
   enviarDocumento: (id: number, para: string[] | null) => llamar<T.MensajeCorreo>("enviar_documento_correo", { id, para }),
   redactar: (datos: T.DatosMensaje) => llamar<T.MensajeCorreo>("redactar_correo", { datos }),
-  mensajes: (filtro: T.EstadoMensaje | null) => llamar<T.MensajeCorreo[]>("mensajes_correo", { filtro }),
+  /** Con `texto`, solo los que lo contienen en un destinatario (para o copia) o en el asunto. */
+  mensajes: (filtro: T.EstadoMensaje | null, texto: string | null = null) =>
+    llamar<T.MensajeCorreo[]>("mensajes_correo", { filtro, texto }),
   enviarPendientes: () => llamar<T.ResultadoEnvio>("enviar_pendientes_correo"),
   borrar: (id: number) => llamar<void>("borrar_mensaje_correo", { id }),
   plantilla: (tipo: TipoDocumento) => llamar<T.PlantillaCorreo>("plantilla_correo", { tipo }),
@@ -342,6 +346,8 @@ export const correo = {
 export const verifactu = {
   registros: (desde: Fecha | null, hasta: Fecha | null) =>
     llamar<T.RegistroFacturacion[]>("registros_verifactu", { desde, hasta }),
+  /** Una página de registros con filtro (lo resuelve la base de datos), los más recientes primero. */
+  buscarRegistros: (filtro: T.FiltroRegistros) => llamar<T.PaginaRegistros>("buscar_registros_verifactu", { filtro }),
   /** Ids de los registros alterados (vacío = cadena íntegra). */
   verificar: () => llamar<number[]>("verificar_verifactu"),
   qr: (id: number) => llamar<T.QrVerifactu | null>("qr_verifactu", { id }),
@@ -351,6 +357,8 @@ export const verifactu = {
   enviar: (entorno: T.EntornoAeat, clave: string | null) =>
     llamar<T.ResultadoEnvioAeat>("enviar_registros_aeat", { entorno, limite: null, clave }),
   envios: (entorno: T.EntornoAeat) => llamar<T.EnvioAeat[]>("envios_aeat", { entorno, limite: 50 }),
+  /** «Envíos hechos»: una página filtrada por estado, el más reciente primero. */
+  buscarEnvios: (filtro: T.FiltroEnvios) => llamar<T.PaginaEnvios>("buscar_envios_aeat", { filtro }),
   situaciones: (entorno: T.EntornoAeat) => llamar<T.SituacionRegistro[]>("situaciones_aeat", { entorno }),
   /** Registros rechazados o aceptados con errores que siguen sin corregir. */
   conProblemas: (entorno: T.EntornoAeat) => llamar<T.RegistroConProblema[]>("registros_con_problemas_aeat", { entorno }),

@@ -113,7 +113,7 @@ const PASOS_EDITOR: Paso[] = [
   {
     elemento: campo("cliente-agente_id"),
     titulo: "Agente",
-    texto: "El comercial que lleva a este cliente. Sus ventas cuentan en la liquidación de comisiones de ese agente.",
+    texto: "El comercial que lleva a este cliente. Sus ventas cuentan en la liquidación de comisiones de ese agente.\n\nEn esta y en el resto de listas desplegables puedes escribir para ir a una opción: «Ma» salta a la primera que empieza por «Ma». Si la lista tiene más de 15 opciones, lo que escribas la filtra (Retroceso borra y Esc quita el filtro).",
   },
   {
     elemento: campo("cliente-comision"),

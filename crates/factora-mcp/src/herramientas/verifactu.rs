@@ -2,8 +2,8 @@ use chrono::NaiveDate;
 use factora_app::{CorreccionRegistro, EstadoEnvioAutomatico, RegistroConProblema, ResultadoEnvioAeat, VistaPreviaEnvio};
 use factora_core::verifactu_xml::{IdPersona, Persona};
 use factora_core::declaracion::Declaracion;
-use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
-use factora_core::verifactu::RegistroFacturacion;
+use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, FiltroEnvios, PaginaEnvios, SituacionRegistro};
+use factora_core::verifactu::{FiltroRegistros, PaginaRegistros, RegistroFacturacion};
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{schemars, tool, tool_router};
 use serde::{Deserialize, Serialize};
@@ -84,6 +84,14 @@ impl ServidorFactora {
         self.app()?.verifactu.registros(p.desde, p.hasta).map(|r| Json(r.into())).map_err(error)
     }
 
+    #[tool(description = "Busca registros Veri*factu con filtro y paginación en la base de datos: fechas de expedición, texto (en el \
+        número de factura o el importe), estado ante la AEAT (pendiente, aceptado, con_errores, rechazado) y entorno (pruebas por \
+        omisión). Devuelve una página (200 por omisión, máximo 1.000; `desplazamiento` para la siguiente), los más recientes primero, \
+        y el total que cumple el filtro.")]
+    fn verifactu_registros_buscar(&self, Parameters(p): Parameters<FiltroRegistros>) -> Resultado<PaginaRegistros> {
+        self.app()?.verifactu.buscar(&p).map(Json).map_err(error)
+    }
+
     #[tool(description = "Comprueba que la cadena de huellas de los registros de facturación está íntegra.")]
     fn verifactu_verificar(&self) -> Resultado<Verificacion> {
         let erroneos = self.app()?.verifactu.verificar().map_err(error)?;
@@ -110,6 +118,12 @@ impl ServidorFactora {
     #[tool(description = "Envíos hechos a la AEAT en un entorno (el más reciente primero): estado, CSV, espera y errores.")]
     fn verifactu_envios(&self, Parameters(p): Parameters<SoloEntorno>) -> Resultado<Listado<EnvioAeat>> {
         self.app()?.envio_aeat.envios(p.entorno, p.limite.unwrap_or(50)).map(|e| Json(e.into())).map_err(error)
+    }
+
+    #[tool(description = "Envíos hechos a la AEAT con filtro por estado (correcto, parcial, rechazado, sin_respuesta) y paginación \
+        (50 por omisión, máximo 500; `desplazamiento` para la siguiente), el más reciente primero, con el total que cumple el filtro.")]
+    fn verifactu_envios_buscar(&self, Parameters(p): Parameters<FiltroEnvios>) -> Resultado<PaginaEnvios> {
+        self.app()?.envio_aeat.buscar_envios(&p).map(Json).map_err(error)
     }
 
     #[tool(description = "Lo que dijo la AEAT de cada registro enviado en un entorno (correcto, aceptado con errores o incorrecto).")]

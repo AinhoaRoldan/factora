@@ -7,8 +7,8 @@ use super::Resultado;
 use crate::estado::Estado;
 
 #[tauri::command]
-pub fn listar_cuentas_bancarias(estado: State<'_, Estado>) -> Resultado<Vec<CuentaConSaldo>> {
-    estado.app()?.bancos.listar_cuentas()
+pub fn listar_cuentas_bancarias(estado: State<'_, Estado>, texto: Option<String>) -> Resultado<Vec<CuentaConSaldo>> {
+    estado.app()?.bancos.buscar_cuentas(texto.as_deref())
 }
 
 #[tauri::command]
@@ -67,8 +67,9 @@ pub fn extracto_cuenta(
     cuenta_id: i64,
     desde: Option<NaiveDate>,
     hasta: Option<NaiveDate>,
+    texto: Option<String>,
 ) -> Resultado<Extracto> {
-    estado.app()?.bancos.extracto(cuenta_id, desde, hasta)
+    estado.app()?.bancos.extracto_buscando(cuenta_id, desde, hasta, texto.as_deref())
 }
 
 #[tauri::command]

@@ -1,6 +1,6 @@
 use chrono::DateTime;
 use factora_app::{ErrorRepositorio, RegistroParaEnviar, RepositorioEnviosAeat};
-use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, EstadoEnvio, EstadoRegistroAeat, SituacionRegistro};
+use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, EstadoEnvio, EstadoEnvioFiltro, EstadoRegistroAeat, FiltroEnvios, PaginaEnvios, SituacionRegistro};
 use factora_core::verifactu_xml::DatosEnvio;
 use rusqlite::{Row, named_params};
 
@@ -27,7 +27,7 @@ fn envio_desde_fila(f: &Row<'_>) -> rusqlite::Result<EnvioAeat> {
     })
 }
 
-fn situacion_desde_fila(f: &Row<'_>) -> rusqlite::Result<SituacionRegistro> {
+pub(crate) fn situacion_desde_fila(f: &Row<'_>) -> rusqlite::Result<SituacionRegistro> {
     Ok(SituacionRegistro {
         registro_id: f.get("registro_id")?,
         entorno: enumerado(f.get("entorno")?, "entorno")?,
@@ -104,6 +104,33 @@ impl RepositorioEnviosAeat for BaseDatos {
         filas.collect::<Result<_, _>>().map_err(error)
     }
 
+    fn buscar_envios(&self, filtro: &FiltroEnvios) -> Result<PaginaEnvios, ErrorRepositorio> {
+        let conexion = self.conexion();
+        let estado = filtro.estado.map(|e| match e {
+            EstadoEnvioFiltro::Correcto => "correcto",
+            EstadoEnvioFiltro::Parcial => "parcialmente_correcto",
+            EstadoEnvioFiltro::Rechazado => "incorrecto",
+            EstadoEnvioFiltro::SinRespuesta => "sin_respuesta",
+        });
+        const DONDE: &str = "FROM envios_aeat WHERE entorno = :entorno AND (:estado IS NULL OR COALESCE(estado, 'sin_respuesta') = :estado)";
+        let entorno = texto_enum(&filtro.entorno);
+        let total: i64 = conexion
+            .query_row(&format!("SELECT COUNT(*) {DONDE}"), named_params! { ":entorno": entorno, ":estado": estado }, |f| f.get(0))
+            .map_err(error)?;
+        let mut consulta = conexion
+            .prepare_cached(&format!("SELECT * {DONDE} ORDER BY id DESC LIMIT :limite OFFSET :desplazamiento"))
+            .map_err(error)?;
+        let envios = consulta
+            .query_map(
+                named_params! { ":entorno": entorno, ":estado": estado, ":limite": filtro.limite_efectivo() as i64, ":desplazamiento": filtro.desplazamiento as i64 },
+                envio_desde_fila,
+            )
+            .map_err(error)?
+            .collect::<Result<_, _>>()
+            .map_err(error)?;
+        Ok(PaginaEnvios { total: total as usize, envios })
+    }
+
     fn situaciones(&self, entorno: EntornoAeat) -> Result<Vec<SituacionRegistro>, ErrorRepositorio> {
         let conexion = self.conexion();
         let mut consulta = conexion
@@ -175,5 +202,72 @@ mod tests {
         base.anotar_envio(&mut otro, &mut situaciones).unwrap();
         assert_eq!(base.situaciones(EntornoAeat::Pruebas).unwrap()[0].envio_id, 2);
         assert_eq!(base.envios(EntornoAeat::Pruebas, 10).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn busca_registros_por_texto_estado_y_fechas_con_paginas() {
+        use factora_core::verifactu::{EstadoAeatFiltro, FiltroRegistros};
+        let base = BaseDatos::en_memoria().unwrap();
+        let mut anterior = String::new();
+        for n in 1..=7 {
+            let mut r = registro(n, &anterior);
+            r.fecha_expedicion = NaiveDate::from_ymd_opt(2026, 1 + n as u32, 1).unwrap();
+            r.importe_total = Decimal::new(10000 + n * 150, 2);
+            r.huella = factora_core::verifactu::huella(&r);
+            anterior = r.huella.clone();
+            base.anadir_registro(&mut r, &DatosEnvio::default()).unwrap();
+        }
+        let hora = DateTime::parse_from_rfc3339("2026-10-22T12:00:00+02:00").unwrap();
+        let mut envio = EnvioAeat { id: 0, entorno: EntornoAeat::Pruebas, fecha_hora: hora, registros: 3, estado: Some(EstadoEnvio::ParcialmenteCorrecto), csv: None, tiempo_espera: 60, error: None };
+        let situacion = |id, estado| SituacionRegistro { registro_id: id, entorno: EntornoAeat::Pruebas, envio_id: 0, estado, codigo_error: None, descripcion_error: None };
+        let mut situaciones = [
+            situacion(1, EstadoRegistroAeat::Correcto),
+            situacion(2, EstadoRegistroAeat::AceptadoConErrores),
+            situacion(3, EstadoRegistroAeat::Incorrecto),
+        ];
+        base.anotar_envio(&mut envio, &mut situaciones).unwrap();
+
+        let ids = |f: &FiltroRegistros| base.buscar_registros(f).unwrap().registros.iter().map(|r| r.id).collect::<Vec<_>>();
+        let todos = FiltroRegistros::default();
+        assert_eq!(ids(&todos), [7, 6, 5, 4, 3, 2, 1], "los más recientes primero");
+        let pagina = base.buscar_registros(&FiltroRegistros { limite: Some(3), desplazamiento: 3, ..todos.clone() }).unwrap();
+        assert_eq!(pagina.situaciones.iter().map(|s| s.registro_id).collect::<Vec<_>>(), [2, 3], "solo las situaciones de la página");
+        assert_eq!((pagina.total, pagina.registros.iter().map(|r| r.id).collect::<Vec<_>>()), (7, vec![4, 3, 2]));
+        let estado = |e| ids(&FiltroRegistros { estado: Some(e), ..todos.clone() });
+        assert_eq!(estado(EstadoAeatFiltro::Pendiente), [7, 6, 5, 4]);
+        assert_eq!(estado(EstadoAeatFiltro::Aceptado), [1]);
+        assert_eq!(estado(EstadoAeatFiltro::ConErrores), [2]);
+        assert_eq!(estado(EstadoAeatFiltro::Rechazado), [3]);
+        let otro_entorno = FiltroRegistros { estado: Some(EstadoAeatFiltro::Pendiente), entorno: EntornoAeat::Produccion, ..todos.clone() };
+        assert_eq!(ids(&otro_entorno).len(), 7, "las situaciones son de cada entorno");
+        let fechas = FiltroRegistros { desde: NaiveDate::from_ymd_opt(2026, 3, 1), hasta: NaiveDate::from_ymd_opt(2026, 5, 1), ..todos.clone() };
+        assert_eq!(ids(&fechas), [4, 3, 2]);
+        // Texto: número de factura (sin distinguir mayúsculas) o importe (con coma o punto).
+        assert_eq!(ids(&FiltroRegistros { texto: Some("2600003".into()), ..todos.clone() }), [3]);
+        assert_eq!(ids(&FiltroRegistros { texto: Some(" 101,50 ".into()), ..todos.clone() }), [1]);
+        assert_eq!(ids(&FiltroRegistros { texto: Some("101.50".into()), ..todos.clone() }), [1]);
+        assert_eq!(ids(&FiltroRegistros { texto: Some("%".into()), ..todos.clone() }), Vec::<i64>::new(), "el % no es un comodín");
+        let combinado = FiltroRegistros { texto: Some("2600002".into()), estado: Some(EstadoAeatFiltro::Pendiente), ..todos };
+        assert_eq!(base.buscar_registros(&combinado).unwrap().total, 0);
+    }
+
+    #[test]
+    fn busca_envios_por_estado_con_paginas() {
+        let base = BaseDatos::en_memoria().unwrap();
+        let hora = DateTime::parse_from_rfc3339("2026-10-22T12:00:00+02:00").unwrap();
+        for n in 0..5 {
+            let estado = [Some(EstadoEnvio::Correcto), None, Some(EstadoEnvio::Incorrecto), Some(EstadoEnvio::ParcialmenteCorrecto), Some(EstadoEnvio::Correcto)][n];
+            let mut e = EnvioAeat { id: 0, entorno: EntornoAeat::Pruebas, fecha_hora: hora, registros: 1, estado, csv: None, tiempo_espera: 60, error: None };
+            base.anotar_envio(&mut e, &mut []).unwrap();
+        }
+        let ids = |f: FiltroEnvios| base.buscar_envios(&f).unwrap().envios.iter().map(|e| e.id).collect::<Vec<_>>();
+        assert_eq!(ids(FiltroEnvios::default()), [5, 4, 3, 2, 1]);
+        assert_eq!(ids(FiltroEnvios { estado: Some(EstadoEnvioFiltro::Correcto), ..Default::default() }), [5, 1]);
+        assert_eq!(ids(FiltroEnvios { estado: Some(EstadoEnvioFiltro::SinRespuesta), ..Default::default() }), [2]);
+        assert_eq!(ids(FiltroEnvios { estado: Some(EstadoEnvioFiltro::Rechazado), ..Default::default() }), [3]);
+        assert_eq!(ids(FiltroEnvios { estado: Some(EstadoEnvioFiltro::Parcial), ..Default::default() }), [4]);
+        let pagina = base.buscar_envios(&FiltroEnvios { limite: Some(2), desplazamiento: 2, ..Default::default() }).unwrap();
+        assert_eq!((pagina.total, pagina.envios.len()), (5, 2));
+        assert_eq!(ids(FiltroEnvios { entorno: EntornoAeat::Produccion, ..Default::default() }), Vec::<i64>::new());
     }
 }

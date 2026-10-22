@@ -76,7 +76,7 @@ export const tutorialVerifactu: DefinicionTutorial = {
       elemento: marca("verifactu-registros"),
       antes: enRegistros,
       titulo: "La lista de registros",
-      texto: "Uno por cada factura o tique emitido («Alta») y otro por cada factura anulada («Anulación»), en el orden en que se crearon.\n\nLa columna Tipo dice qué clase de factura es: F1 completa, F2 simplificada (tique), F3 factura que sustituye a tiques, y R1, R4 o R5 las rectificativas.",
+      texto: "Uno por cada factura o tique emitido («Alta») y otro por cada factura anulada («Anulación»), los más recientes primero. Si hay muchos, se cargan de 200 en 200: al llegar al final de la lista (o con «Ver más») se traen los anteriores.\n\nLa columna Tipo dice qué clase de factura es: F1 completa, F2 simplificada (tique), F3 factura que sustituye a tiques, y R1, R4 o R5 las rectificativas.",
     },
     {
       elemento: marca("verifactu-registros"),
@@ -91,16 +91,28 @@ export const tutorialVerifactu: DefinicionTutorial = {
       texto: "Cada registro incluye en su cálculo la huella del registro anterior: es como una cadena en la que cada eslabón lleva una marca del anterior.\n\nSi alguien modificara una factura antigua, su huella cambiaría y ya no cuadraría con la que guarda el registro siguiente, y así hasta el final. Por eso una factura emitida no se cambia: si hay un error, se hace una rectificativa o se anula, y eso queda en un registro nuevo.",
     },
     {
+      elemento: marca("verifactu-buscar"),
+      antes: enRegistros,
+      titulo: "Buscar un registro",
+      texto: "Escribe parte del número de factura (por ejemplo, 2600017) o del importe (121,00) y la lista se queda con los registros que coinciden. Mientras escribes se espera un instante antes de buscar. La búsqueda la hace la base de datos, así que va igual de rápido con miles de registros.",
+    },
+    {
+      elemento: marca("verifactu-estado"),
+      antes: enRegistros,
+      titulo: "Filtrar por lo que dice la AEAT",
+      texto: "«Pendientes» son los que aún no se han enviado; «Aceptados», «Con errores» y «Rechazados» son la respuesta de la AEAT (entorno de pruebas). Se puede combinar con la búsqueda y las fechas. «Quitar filtros» (aparece cuando hay alguno) vuelve a verlo todo.",
+    },
+    {
       elemento: "#verifactu-desde",
       antes: enRegistros,
       titulo: "Desde y hasta",
-      texto: "Para ver solo los registros de unas fechas (por ejemplo, un trimestre). Vacío: todos. Solo cambia lo que se ve.",
+      texto: "Para ver solo los registros de unas fechas (por ejemplo, un trimestre). Al entrar se ve el ejercicio de la empresa, para que la lista no crezca sin parar con los años; vacía las dos fechas para verlo todo. Solo cambia lo que se ve.",
     },
     {
       elemento: marca("verifactu-recuento"),
       antes: enRegistros,
       titulo: "Recuento",
-      texto: "Cuántos registros hay en la vista.",
+      texto: "Cuántos registros cumplen el filtro y cuántos están cargados («200 de 1.534 registros»).",
     },
     {
       elemento: marca("verifactu-verificar"),
@@ -188,13 +200,13 @@ export const tutorialVerifactu: DefinicionTutorial = {
       elemento: marca("envio-historial"),
       antes: enEnvio,
       titulo: "Envíos hechos",
-      texto: "Cada envío con su estado, el CSV (el código con el que la AEAT lo identifica) y el error, si lo hubo. Si no hubo respuesta (por ejemplo, sin internet), el envío queda anotado y los registros siguen pendientes.",
+      texto: "Cada envío con su estado, el CSV (el código con el que la AEAT lo identifica) y el error, si lo hubo. Si no hubo respuesta (por ejemplo, sin internet), el envío queda anotado y los registros siguen pendientes.\n\nSe ven los 50 más recientes: «Ver más» (debajo de la lista) trae los anteriores, y los botones de arriba filtran por estado (correctos, parciales, rechazados o sin respuesta).",
     },
     {
       elemento: marca("verifactu-columna-aeat"),
       antes: enRegistros,
       titulo: "La columna AEAT",
-      texto: "En la lista de registros, esta columna dice qué ha contestado la AEAT de cada uno: «Pendiente» si aún no se ha enviado, «Aceptado», «Con errores» o «Rechazado». Pasa el ratón por encima para ver el motivo.",
+      texto: "En la lista de registros, esta columna dice qué ha contestado la AEAT de cada uno: «Pendiente» si aún no se ha enviado, «Aceptado», «Con errores» o «Rechazado». Pasa el ratón por encima para ver el motivo. Con los botones de estado de arriba puedes ver solo los de un estado.",
     },
     // --- Declaración responsable ---
     {
@@ -219,7 +231,7 @@ export const tutorialVerifactu: DefinicionTutorial = {
       elemento: marca("atajos"),
       antes: enRegistros,
       titulo: "Atajos de teclado",
-      texto: "↑ y ↓ recorren los registros, Intro muestra el QR y F5 verifica la cadena.",
+      texto: "↑ y ↓ recorren los registros (al pasar del último cargado se traen más), Intro muestra el QR y F5 verifica la cadena.",
     },
     {
       antes: enRegistros,

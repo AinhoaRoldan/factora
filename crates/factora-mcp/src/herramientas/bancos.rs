@@ -27,6 +27,9 @@ pub struct ApuntesCuenta {
     pub desde: Option<NaiveDate>,
     #[serde(default)]
     pub hasta: Option<NaiveDate>,
+    /// Solo el extracto: texto a buscar en el concepto, las notas o el importe.
+    #[serde(default)]
+    pub texto: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -42,6 +45,13 @@ pub struct CambioApunte {
     pub datos: DatosApunte,
 }
 
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
+pub struct BuscarCuentas {
+    /// Texto a buscar en el nombre, el IBAN, el BIC o las notas.
+    #[serde(default)]
+    pub texto: Option<String>,
+}
+
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct SaldoCuenta {
     pub cuenta_id: i64,
@@ -52,9 +62,10 @@ pub struct SaldoCuenta {
 
 #[tool_router(router = r_bancos, vis = "pub(crate)")]
 impl ServidorFactora {
-    #[tool(description = "Lista las cuentas bancarias con su saldo actual y número de apuntes.")]
-    fn bancos_cuentas_listar(&self) -> Resultado<Listado<CuentaConSaldo>> {
-        self.app()?.bancos.listar_cuentas().map(|c| Json(c.into())).map_err(error)
+    #[tool(description = "Lista las cuentas bancarias con su saldo actual y número de apuntes. Con `texto` solo las que lo \
+        contienen en el nombre, el IBAN, el BIC o las notas.")]
+    fn bancos_cuentas_listar(&self, Parameters(p): Parameters<BuscarCuentas>) -> Resultado<Listado<CuentaConSaldo>> {
+        self.app()?.bancos.buscar_cuentas(p.texto.as_deref()).map(|c| Json(c.into())).map_err(error)
     }
 
     #[tool(description = "Datos de una cuenta bancaria.")]
@@ -104,9 +115,10 @@ impl ServidorFactora {
         self.app()?.bancos.saldo(p.cuenta_id, p.fecha).map(Json).map_err(error)
     }
 
-    #[tool(description = "Extracto entre fechas: saldo anterior, apuntes con saldo acumulado, ingresos, cargos y saldo final.")]
+    #[tool(description = "Extracto entre fechas: saldo anterior, apuntes con saldo acumulado, ingresos, cargos y saldo final. \
+        Con `texto` solo los apuntes que lo contienen en el concepto, las notas o el importe (los saldos siguen siendo los de la cuenta).")]
     fn bancos_extracto(&self, Parameters(p): Parameters<ApuntesCuenta>) -> Resultado<Extracto> {
-        self.app()?.bancos.extracto(p.cuenta_id, p.desde, p.hasta).map(Json).map_err(error)
+        self.app()?.bancos.extracto_buscando(p.cuenta_id, p.desde, p.hasta, p.texto.as_deref()).map(Json).map_err(error)
     }
 
     #[tool(description = "Conceptos bancarios sugeridos (configurables en configuracion_actualizar).")]

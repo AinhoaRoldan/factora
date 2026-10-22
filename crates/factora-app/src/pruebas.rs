@@ -465,6 +465,29 @@ impl RepositorioVerifactu for RepositoriosEnMemoria {
             .cloned()
             .collect())
     }
+    fn buscar_registros(&self, filtro: &factora_core::verifactu::FiltroRegistros) -> Result<factora_core::verifactu::PaginaRegistros, ErrorRepositorio> {
+        let situaciones = self.situaciones_aeat.lock().unwrap();
+        let mut todos: Vec<RegistroFacturacion> = self
+            .registros
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| {
+                let situacion = situaciones.iter().find(|s| s.registro_id == r.id && s.entorno == filtro.entorno).map(|s| s.estado);
+                filtro.coincide(r, situacion)
+            })
+            .cloned()
+            .collect();
+        todos.reverse();
+        let total = todos.len();
+        let registros: Vec<RegistroFacturacion> = todos.into_iter().skip(filtro.desplazamiento).take(filtro.limite_efectivo()).collect();
+        let situaciones = situaciones
+            .iter()
+            .filter(|s| s.entorno == filtro.entorno && registros.iter().any(|r| r.id == s.registro_id))
+            .cloned()
+            .collect();
+        Ok(factora_core::verifactu::PaginaRegistros { total, registros, situaciones })
+    }
     fn datos_envio(&self, registro_id: i64) -> Result<Option<factora_core::verifactu_xml::DatosEnvio>, ErrorRepositorio> {
         Ok(self.datos_envio.lock().unwrap().iter().find(|(id, _)| *id == registro_id).map(|(_, d)| d.clone()))
     }
@@ -526,6 +549,22 @@ impl crate::RepositorioEnviosAeat for RepositoriosEnMemoria {
     fn envios(&self, entorno: factora_core::envio_aeat::EntornoAeat, limite: usize) -> Result<Vec<factora_core::envio_aeat::EnvioAeat>, ErrorRepositorio> {
         Ok(self.envios_aeat.lock().unwrap().iter().rev().filter(|e| e.entorno == entorno).take(limite).cloned().collect())
     }
+    fn buscar_envios(&self, filtro: &factora_core::envio_aeat::FiltroEnvios) -> Result<factora_core::envio_aeat::PaginaEnvios, ErrorRepositorio> {
+        let todos: Vec<_> = self
+            .envios_aeat
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .filter(|e| e.entorno == filtro.entorno && filtro.estado.is_none_or(|f| f.coincide(e.estado)))
+            .cloned()
+            .collect();
+        let total = todos.len();
+        Ok(factora_core::envio_aeat::PaginaEnvios {
+            total,
+            envios: todos.into_iter().skip(filtro.desplazamiento).take(filtro.limite_efectivo()).collect(),
+        })
+    }
     fn situaciones(&self, entorno: factora_core::envio_aeat::EntornoAeat) -> Result<Vec<factora_core::envio_aeat::SituacionRegistro>, ErrorRepositorio> {
         Ok(self.situaciones_aeat.lock().unwrap().iter().filter(|s| s.entorno == entorno).cloned().collect())
     }
@@ -548,9 +587,14 @@ impl RepositorioCorreo for RepositoriosEnMemoria {
         plantillas.extend(plantilla.map(|p| (tipo, p.clone())));
         Ok(())
     }
-    fn mensajes(&self, estado: Option<&EstadoMensaje>) -> Result<Vec<Mensaje>, ErrorRepositorio> {
+    fn mensajes(&self, estado: Option<&EstadoMensaje>, texto: Option<&str>) -> Result<Vec<Mensaje>, ErrorRepositorio> {
         let mensajes = self.mensajes.lock().unwrap();
-        Ok(mensajes.iter().rev().filter(|m| estado.is_none_or(|e| *e == m.estado)).cloned().collect())
+        Ok(mensajes
+            .iter()
+            .rev()
+            .filter(|m| estado.is_none_or(|e| *e == m.estado) && texto.is_none_or(|t| m.datos.coincide(t)))
+            .cloned()
+            .collect())
     }
     fn mensaje(&self, id: i64) -> Result<Option<Mensaje>, ErrorRepositorio> {
         Ok(self.mensajes.lock().unwrap().iter().find(|m| m.id == id).cloned())

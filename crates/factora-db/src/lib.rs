@@ -50,6 +50,7 @@ const MIGRACIONES: &[(&str, &str)] = &[
     migracion!("0013_descuento_cliente"),
     migracion!("0016_recibos_devoluciones"),
     migracion!("0017_envio_aeat"),
+    migracion!("0018_indice_rectifica"),
 ];
 
 /// Conexión compartida a la base de datos de una empresa.
@@ -175,6 +176,21 @@ mod tests {
         migrar(&mut conexion).unwrap();
         let aplicadas: i64 = conexion.query_row("SELECT COUNT(*) FROM _migraciones", [], |f| f.get(0)).unwrap();
         assert_eq!(aplicadas as usize, MIGRACIONES.len());
+    }
+
+    #[test]
+    fn el_listado_de_documentos_usa_el_indice_de_rectificativas() {
+        // Sin índice, «¿la rectifica alguien?» recorría toda la tabla por cada fila del listado.
+        let base = BaseDatos::en_memoria().unwrap();
+        let plan: Vec<String> = base
+            .conexion()
+            .prepare("EXPLAIN QUERY PLAN SELECT EXISTS (SELECT 1 FROM documentos r WHERE r.rectifica = ?1 AND r.estado <> 'anulado')")
+            .unwrap()
+            .query_map([1], |f| f.get::<_, String>(3))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(plan.iter().any(|p| p.contains("documentos_rectifica")), "{plan:?}");
     }
 
     #[test]

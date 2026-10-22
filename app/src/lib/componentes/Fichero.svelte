@@ -22,6 +22,7 @@
   import BarraAtajos, { type Atajo } from "./BarraAtajos.svelte";
   import Confirmacion from "./Confirmacion.svelte";
   import Icono, { type NombreIcono } from "./Icono.svelte";
+  import { VentanaFilas } from "./ventana.svelte";
 
   // Ventana de fichero de FactuCont (clientes, artículos, proveedores, agentes…): lista con
   // búsqueda, selección por teclado, Ins = nuevo, Intro = editar, Supr = borrar (con
@@ -29,6 +30,9 @@
 
   const ESPERA_BUSQUEDA_MS = 200;
   const FILAS_POR_PAGINA = 15;
+  // Con muchas filas (miles) solo se pintan las que se ven más unas de margen: pintar las 10.000
+  // de golpe bloqueaba la ventana más de un minuto (ver «Mediciones» en docs/escalado-200-empresas.md).
+  const vent = new VentanaFilas();
 
   let {
     prefijo,
@@ -79,7 +83,9 @@
   } = $props();
 
   let filtro = $state("");
-  let registros = $state<T[]>([]);
+  // Sin proxy profundo: la lista se sustituye entera al recargar y con miles de filas el proxy
+  // de cada registro (y su seguimiento) costaba más de un segundo por pulsación de tecla.
+  let registros = $state.raw<T[]>([]);
   let seleccionado = $state<number | null>(null);
   let cargando = $state(true);
   let errorLista = $state<string | null>(null);
@@ -92,6 +98,8 @@
 
   let buscador: HTMLInputElement;
   let tabla = $state<HTMLTableElement>();
+  /** Contenedor con la barra de desplazamiento (la cabecera de la tabla va fija dentro de él). */
+  let contenedor = $state<HTMLDivElement>();
   let peticion = 0;
   let temporizadorBusqueda: ReturnType<typeof setTimeout> | undefined;
   let temporizadorAviso: ReturnType<typeof setTimeout> | undefined;
@@ -100,6 +108,11 @@
   const actual = $derived(indice >= 0 ? registros[indice] : null);
   const editorAbierto = $derived(editando !== undefined);
   const idTabla = $derived(`tabla-${prefijo}`);
+  const virtual = $derived(vent.activa(registros.length));
+  /** Filas que se pintan: todas, o las visibles con margen. */
+  const ventana = $derived(vent.rango(registros.length));
+  const rellenos = $derived(vent.rellenos(registros.length, ventana));
+  const filasVisibles = $derived(registros.slice(ventana.inicio, ventana.fin));
 
   const atajos = $derived<Atajo[]>(
     editorAbierto
@@ -121,6 +134,12 @@
   onMount(() => {
     recargar();
     buscador.focus();
+  });
+
+  // Al cambiar la lista (con muchas filas) se vuelve a medir una fila real.
+  $effect(() => {
+    registros;
+    if (virtual) tick().then(() => vent.medir(tabla));
   });
 
   /** Recarga la lista con el filtro actual; descarta respuestas de búsquedas anteriores. */
@@ -167,7 +186,14 @@
 
   async function mostrarSeleccion() {
     await tick();
-    if (seleccionado !== null) document.getElementById(`${prefijo}-fila-${seleccionado}`)?.scrollIntoView({ block: "nearest" });
+    if (seleccionado === null) return;
+    if (!virtual || !contenedor) {
+      document.getElementById(`${prefijo}-fila-${seleccionado}`)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    // La fila puede no estar pintada: se coloca el desplazamiento por cálculo.
+    const posicion = registros.findIndex((r) => r.id === seleccionado);
+    if (posicion >= 0) vent.mostrar(contenedor, posicion);
   }
 
   function seleccionar(posicion: number) {
@@ -350,13 +376,18 @@
       </div>
     {/if}
 
-    <div class="min-h-0 flex-1 overflow-auto">
+    <div
+      class="min-h-0 flex-1 overflow-auto"
+      bind:this={contenedor}
+      bind:clientHeight={vent.altoVisible}
+      onscroll={() => (vent.desplazamiento = contenedor?.scrollTop ?? 0)}
+    >
       <table
         id={idTabla}
         bind:this={tabla}
         role="grid"
         aria-label={titulo}
-        aria-rowcount={registros.length}
+        aria-rowcount={registros.length + 1}
         aria-activedescendant={seleccionado !== null ? `${prefijo}-fila-${seleccionado}` : undefined}
         tabindex="0"
         class="tabla w-full table-fixed border-separate border-spacing-0 text-[13px]"
@@ -374,9 +405,13 @@
           </tr>
         </thead>
         <tbody>
-          {#each registros as registro (registro.id)}
+          {#if ventana.inicio > 0}
+            <tr class="relleno" aria-hidden="true" style:height="{rellenos.antes}px"><td colspan={columnas.length}></td></tr>
+          {/if}
+          {#each filasVisibles as registro, i (registro.id)}
             <tr
               id="{prefijo}-fila-{registro.id}"
+              aria-rowindex={ventana.inicio + i + 2}
               aria-selected={registro.id === seleccionado}
               onclick={() => (seleccionado = registro.id)}
               ondblclick={() => {
@@ -387,6 +422,9 @@
               {@render fila(registro)}
             </tr>
           {/each}
+          {#if ventana.fin < registros.length}
+            <tr class="relleno" aria-hidden="true" style:height="{rellenos.despues}px"><td colspan={columnas.length}></td></tr>
+          {/if}
         </tbody>
       </table>
 
@@ -473,6 +511,12 @@
   .tabla :global(td.derecha) {
     text-align: right;
     font-variant-numeric: tabular-nums;
+  }
+  /* Filas vacías que sustituyen a las que no se pintan: solo ocupan su alto. */
+  .tabla tbody tr.relleno :global(td) {
+    height: auto;
+    padding: 0;
+    border: 0;
   }
   .tabla tbody tr:hover :global(td) {
     background: color-mix(in srgb, var(--fondo) 70%, var(--superficie));

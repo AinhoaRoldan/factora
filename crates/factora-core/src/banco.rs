@@ -154,9 +154,46 @@ pub struct Extracto {
     /// Saldo al empezar el día `desde` (o el saldo inicial si no hay fecha inicial).
     pub saldo_anterior: Decimal,
     pub lineas: Vec<LineaExtracto>,
+    /// Apuntes del periodo antes de buscar por texto (los mismos que `lineas` si no se busca).
+    pub apuntes_periodo: usize,
     pub ingresos: Decimal,
     pub cargos: Decimal,
     pub saldo_final: Decimal,
+}
+
+/// Texto sin espacios sobrantes (`None` si queda vacío) y su versión para buscar importes: los
+/// decimales se escriben con coma («25,50») pero se comparan con punto.
+fn texto_de_busqueda(texto: &str) -> Option<(String, String)> {
+    let t = texto.trim().to_lowercase();
+    (!t.is_empty()).then(|| {
+        let importe = t.replace(',', ".");
+        (t, importe)
+    })
+}
+
+/// ¿Contiene el apunte lo buscado en su concepto, sus notas o su importe («-25,50», «1500»)?
+pub fn apunte_coincide(a: &DatosApunte, texto: &str) -> bool {
+    let Some((t, importe)) = texto_de_busqueda(texto) else { return true };
+    a.concepto.to_lowercase().contains(&t) || a.notas.to_lowercase().contains(&t) || format!("{:.2}", a.importe).contains(&importe)
+}
+
+/// ¿Contiene la cuenta lo buscado en su nombre, IBAN, BIC o notas (el IBAN, con o sin espacios)?
+pub fn cuenta_coincide(c: &DatosCuenta, texto: &str) -> bool {
+    let Some((t, _)) = texto_de_busqueda(texto) else { return true };
+    let sin_espacios: String = t.split_whitespace().collect();
+    c.nombre.to_lowercase().contains(&t)
+        || c.iban.to_lowercase().contains(&sin_espacios)
+        || c.bic.to_lowercase().contains(&sin_espacios)
+        || c.notas.to_lowercase().contains(&t)
+}
+
+impl Extracto {
+    /// Se queda con los apuntes que contienen `texto` (concepto, notas o importe). El saldo
+    /// acumulado de cada línea y los totales no cambian: son los de la cuenta, no los de la búsqueda.
+    pub fn buscar(mut self, texto: &str) -> Self {
+        self.lineas.retain(|l| apunte_coincide(&l.apunte.datos, texto));
+        self
+    }
 }
 
 /// Extracto de la cuenta. `apuntes` puede venir en cualquier orden: se ordena por fecha y
@@ -191,6 +228,7 @@ pub fn extracto(cuenta: &Cuenta, apuntes: &[Apunte], desde: Option<NaiveDate>, h
         desde,
         hasta,
         saldo_anterior: redondear(saldo_anterior),
+        apuntes_periodo: lineas.len(),
         lineas,
         ingresos: redondear(ingresos),
         cargos: redondear(cargos),
@@ -266,5 +304,39 @@ mod tests {
 
         let todo = extracto(&c, &apuntes, None, None);
         assert_eq!((todo.saldo_anterior, todo.lineas.len(), todo.saldo_final), (dec!(1000), 4, dec!(1275)));
+    }
+
+    #[test]
+    fn buscar_en_el_extracto_por_concepto_notas_e_importe_conserva_saldos() {
+        let c = cuenta();
+        let mut a1 = apunte(1, fecha(5, 1), dec!(200));
+        a1.datos.concepto = "Transferencia Ñandú".into();
+        let mut a2 = apunte(2, fecha(6, 1), dec!(-50.25));
+        a2.datos.concepto = "Recibo luz".into();
+        a2.datos.notas = "Factura 7781".into();
+        let a3 = apunte(3, fecha(7, 1), dec!(1500));
+        let e = extracto(&c, &[a1, a2, a3], None, None);
+        let ids = |e: Extracto| e.lineas.iter().map(|l| (l.apunte.id, l.saldo)).collect::<Vec<_>>();
+        assert_eq!(e.apuntes_periodo, 3);
+        assert_eq!(ids(e.clone().buscar("  ")), [(1, dec!(1200)), (2, dec!(1149.75)), (3, dec!(2649.75))]);
+        assert_eq!(ids(e.clone().buscar("TRANSFER")), [(1, dec!(1200))]);
+        assert_eq!(ids(e.clone().buscar("7781")), [(2, dec!(1149.75))], "en las notas; el saldo es el de la cuenta");
+        assert_eq!(ids(e.clone().buscar("-50,25")), [(2, dec!(1149.75))], "importe con coma y signo");
+        assert_eq!(ids(e.clone().buscar("1500,00")), [(3, dec!(2649.75))], "importe con dos decimales");
+        assert!(ids(e.clone().buscar("zzz")).is_empty());
+        let buscado = e.buscar("luz");
+        assert_eq!((buscado.apuntes_periodo, buscado.saldo_final), (3, dec!(2649.75)), "los totales no cambian");
+    }
+
+    #[test]
+    fn buscar_cuentas_por_nombre_iban_bic_o_notas() {
+        let mut datos = DatosCuenta { nombre: "Banco Duero".into(), iban: "ES9121000418450200051332".into(), bic: "CAIXESBB".into(), ..Default::default() };
+        datos.notas = "Recibos domiciliados".into();
+        assert!(cuenta_coincide(&datos, ""));
+        assert!(cuenta_coincide(&datos, "duero"));
+        assert!(cuenta_coincide(&datos, "ES91 2100 0418"), "el IBAN, con espacios");
+        assert!(cuenta_coincide(&datos, "caixes"));
+        assert!(cuenta_coincide(&datos, "domiciliados"));
+        assert!(!cuenta_coincide(&datos, "santander"));
     }
 }

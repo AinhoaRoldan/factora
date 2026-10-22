@@ -220,6 +220,105 @@ fn codificar(texto: &str) -> String {
         .collect()
 }
 
+/// Lo que la AEAT dice de un registro, para filtrar la lista (el entorno va aparte).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum EstadoAeatFiltro {
+    /// Sin situación en el entorno: todavía no se ha enviado.
+    Pendiente,
+    Aceptado,
+    ConErrores,
+    Rechazado,
+}
+
+impl EstadoAeatFiltro {
+    /// Estado del filtro que corresponde a la situación de un registro (`None` = pendiente).
+    pub fn de_situacion(estado: Option<crate::envio_aeat::EstadoRegistroAeat>) -> Self {
+        use crate::envio_aeat::EstadoRegistroAeat as E;
+        match estado {
+            None => Self::Pendiente,
+            Some(E::Correcto) => Self::Aceptado,
+            Some(E::AceptadoConErrores) => Self::ConErrores,
+            Some(E::Incorrecto) => Self::Rechazado,
+        }
+    }
+}
+
+/// Filtro de la lista de registros: se resuelve en la base de datos, página a página.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct FiltroRegistros {
+    #[serde(default)]
+    pub desde: Option<NaiveDate>,
+    #[serde(default)]
+    pub hasta: Option<NaiveDate>,
+    /// Texto que debe aparecer en el número de factura o en el importe.
+    #[serde(default)]
+    pub texto: Option<String>,
+    /// Estado ante la AEAT en `entorno`.
+    #[serde(default)]
+    pub estado: Option<EstadoAeatFiltro>,
+    /// Entorno de las situaciones (por omisión, pruebas).
+    #[serde(default)]
+    pub entorno: crate::envio_aeat::EntornoAeat,
+    /// Máximo de registros devueltos (por omisión 200).
+    #[serde(default)]
+    pub limite: Option<usize>,
+    #[serde(default)]
+    pub desplazamiento: usize,
+}
+
+/// Registros por página si el filtro no dice otra cosa.
+pub const REGISTROS_POR_PAGINA: usize = 200;
+/// Tope de registros por página.
+pub const MAXIMO_REGISTROS_POR_PAGINA: usize = 1000;
+
+impl FiltroRegistros {
+    pub fn limite_efectivo(&self) -> usize {
+        self.limite.unwrap_or(REGISTROS_POR_PAGINA).clamp(1, MAXIMO_REGISTROS_POR_PAGINA)
+    }
+
+    /// Texto de búsqueda sin espacios sobrantes (`None` si queda vacío).
+    pub fn texto_limpio(&self) -> Option<String> {
+        self.texto.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_string)
+    }
+
+    /// Texto a buscar dentro del importe: el decimal se guarda con punto («121.00»), pero se
+    /// puede escribir con coma.
+    pub fn texto_importe(&self) -> Option<String> {
+        self.texto_limpio().map(|t| t.replace(',', "."))
+    }
+
+    /// ¿Cumple el registro el filtro? Es la definición que la base de datos replica en SQL.
+    pub fn coincide(&self, r: &RegistroFacturacion, situacion: Option<crate::envio_aeat::EstadoRegistroAeat>) -> bool {
+        if self.desde.is_some_and(|d| r.fecha_expedicion < d) || self.hasta.is_some_and(|h| r.fecha_expedicion > h) {
+            return false;
+        }
+        if self.estado.is_some_and(|e| e != EstadoAeatFiltro::de_situacion(situacion)) {
+            return false;
+        }
+        match self.texto_limpio() {
+            None => true,
+            Some(t) => {
+                let en_serie = r.num_serie.to_lowercase().contains(&t.to_lowercase());
+                en_serie || r.importe_total.to_string().contains(&t.replace(',', "."))
+            }
+        }
+    }
+}
+
+/// Una página de registros (los más recientes primero) y cuántos cumplen el filtro en total.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct PaginaRegistros {
+    pub total: usize,
+    pub registros: Vec<RegistroFacturacion>,
+    /// Lo que dijo la AEAT (en el entorno del filtro) de los registros de la página; sin fila =
+    /// pendiente de enviar.
+    pub situaciones: Vec<crate::envio_aeat::SituacionRegistro>,
+}
+
 #[cfg(test)]
 mod tests {
     use rust_decimal_macros::dec;
@@ -358,5 +457,38 @@ mod tests {
             "https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR?nif=12345671F&numserie=B%2F2600007&fecha=20-10-2026&importe=121.00"
         );
         assert!(url_qr(&r, false).starts_with("https://prewww2.aeat.es/"));
+    }
+
+    #[test]
+    fn el_filtro_de_registros_busca_en_serie_importe_fechas_y_estado() {
+        use crate::envio_aeat::EstadoRegistroAeat as E;
+        let r = RegistroFacturacion {
+            id: 1,
+            documento_id: 1,
+            tipo: TipoRegistro::Alta,
+            nif_emisor: "12345671F".into(),
+            num_serie: "A-2026/17".into(),
+            fecha_expedicion: NaiveDate::from_ymd_opt(2026, 5, 3).unwrap(),
+            tipo_factura: Some(TipoFactura::F1),
+            cuota_total: dec!(21.00),
+            importe_total: dec!(121.00),
+            huella_anterior: String::new(),
+            huella: String::new(),
+            fecha_hora: DateTime::parse_from_rfc3339("2026-05-03T12:00:00+02:00").unwrap(),
+        };
+        let con = |f: FiltroRegistros| f.coincide(&r, None);
+        assert!(con(FiltroRegistros::default()));
+        assert!(con(FiltroRegistros { texto: Some("a-2026".into()), ..Default::default() }), "sin distinguir mayúsculas");
+        assert!(con(FiltroRegistros { texto: Some("121,00".into()), ..Default::default() }), "importe con coma");
+        assert!(!con(FiltroRegistros { texto: Some("999".into()), ..Default::default() }));
+        assert!(con(FiltroRegistros { texto: Some("   ".into()), ..Default::default() }), "texto vacío = sin filtro");
+        assert!(!con(FiltroRegistros { desde: NaiveDate::from_ymd_opt(2026, 6, 1), ..Default::default() }));
+        assert!(con(FiltroRegistros { hasta: NaiveDate::from_ymd_opt(2026, 5, 3), ..Default::default() }));
+        let estado = |e, s| FiltroRegistros { estado: Some(e), ..Default::default() }.coincide(&r, s);
+        assert!(estado(EstadoAeatFiltro::Pendiente, None) && !estado(EstadoAeatFiltro::Aceptado, None));
+        assert!(estado(EstadoAeatFiltro::Rechazado, Some(E::Incorrecto)));
+        assert!(estado(EstadoAeatFiltro::ConErrores, Some(E::AceptadoConErrores)));
+        assert_eq!(FiltroRegistros { limite: Some(0), ..Default::default() }.limite_efectivo(), 1);
+        assert_eq!(FiltroRegistros { limite: Some(99999), ..Default::default() }.limite_efectivo(), MAXIMO_REGISTROS_POR_PAGINA);
     }
 }

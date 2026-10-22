@@ -11,7 +11,7 @@
 use std::sync::Arc;
 
 use factora_core::envio_aeat::{
-    DecisionEnvio, ESPERA_INICIAL, EntornoAeat, EntradaDecision, EnvioAeat, ErrorRespuesta, EstadoEnvio, EstadoRegistroAeat, RespuestaEnvio,
+    DecisionEnvio, ESPERA_INICIAL, EntornoAeat, EntradaDecision, EnvioAeat, ErrorRespuesta, EstadoEnvio, EstadoRegistroAeat, FiltroEnvios, PaginaEnvios, RespuestaEnvio,
     SituacionRegistro, decidir, fallos_seguidos, interpretar_respuesta, segundos_de_espera,
 };
 use factora_core::verifactu::{RegistroFacturacion, TipoRegistro, registro_repetido};
@@ -68,6 +68,8 @@ pub trait RepositorioEnviosAeat: Send + Sync {
     /// Los más recientes primero.
     fn envios(&self, entorno: EntornoAeat, limite: usize) -> Result<Vec<EnvioAeat>, ErrorRepositorio>;
     fn situaciones(&self, entorno: EntornoAeat) -> Result<Vec<SituacionRegistro>, ErrorRepositorio>;
+    /// Una página de envíos que cumplen el filtro, los más recientes primero.
+    fn buscar_envios(&self, filtro: &FiltroEnvios) -> Result<PaginaEnvios, ErrorRepositorio>;
 }
 
 /// Puerto: transporte HTTPS con certificado de cliente.
@@ -180,6 +182,11 @@ impl ServicioEnvioAeat {
 
     pub fn envios(&self, entorno: EntornoAeat, limite: usize) -> Result<Vec<EnvioAeat>, ErrorApp> {
         Ok(self.repositorio.envios(entorno, limite)?)
+    }
+
+    /// «Envíos hechos»: página filtrada por estado, con el total que cumple el filtro.
+    pub fn buscar_envios(&self, filtro: &FiltroEnvios) -> Result<PaginaEnvios, ErrorApp> {
+        Ok(self.repositorio.buscar_envios(filtro)?)
     }
 
     pub fn situaciones(&self, entorno: EntornoAeat) -> Result<Vec<SituacionRegistro>, ErrorApp> {

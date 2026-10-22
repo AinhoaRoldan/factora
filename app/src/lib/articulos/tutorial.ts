@@ -45,7 +45,7 @@ const PASOS_EDITOR: Paso[] = [
   {
     elemento: campo("articulo-familia"),
     titulo: "Familia",
-    texto: "Agrupa artículos parecidos (pinturas, herramientas…) para filtrar la lista, sacar listados o subir precios de un grupo entero. Las familias se crean en Listas.",
+    texto: "Agrupa artículos parecidos (pinturas, herramientas…) para filtrar la lista, sacar listados o subir precios de un grupo entero. Las familias se crean en Listas.\n\nEn las listas desplegables puedes escribir para ir a una opción («Pi» salta a «Pinturas»); si hay más de 15, lo que escribas filtra la lista (Retroceso borra y Esc quita el filtro).",
   },
   {
     elemento: campo("articulo-codigo_barras"),
@@ -56,7 +56,7 @@ const PASOS_EDITOR: Paso[] = [
   {
     elemento: campo("articulo-proveedor_id"),
     titulo: "Proveedor habitual",
-    texto: "A quién se lo compras normalmente. Sirve para sacar las existencias, el inventario o la tarifa de precios de un solo proveedor.",
+    texto: "A quién se lo compras normalmente. Sirve para sacar las existencias, el inventario o la tarifa de precios de un solo proveedor. Si tienes muchos, escribe parte de su nombre con la lista abierta para filtrarla.",
   },
   {
     elemento: campo("articulo-referencia_proveedor"),

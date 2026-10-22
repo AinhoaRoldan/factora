@@ -79,13 +79,20 @@ impl RepositorioCorreo for BaseDatos {
         .map_err(error)
     }
 
-    fn mensajes(&self, estado: Option<&EstadoMensaje>) -> Result<Vec<Mensaje>, ErrorRepositorio> {
+    fn mensajes(&self, estado: Option<&EstadoMensaje>, texto: Option<&str>) -> Result<Vec<Mensaje>, ErrorRepositorio> {
         let conexion = self.conexion();
+        // Misma definición que `DatosMensaje::coincide` (`instr` evita los comodines de LIKE). Los
+        // destinatarios se guardan como lista JSON, que contiene sus direcciones tal cual.
         let mut consulta = conexion
-            .prepare_cached("SELECT * FROM mensajes WHERE ?1 IS NULL OR estado = ?1 ORDER BY id DESC")
+            .prepare_cached(
+                "SELECT * FROM mensajes
+                 WHERE (?1 IS NULL OR estado = ?1)
+                   AND (?2 IS NULL OR instr(lower(asunto), lower(?2)) > 0 OR instr(lower(para), lower(?2)) > 0 OR instr(lower(cc), lower(?2)) > 0)
+                 ORDER BY id DESC",
+            )
             .map_err(error)?;
         let mut mensajes: Vec<Mensaje> = consulta
-            .query_map([estado.map(texto_enum)], cabecera)
+            .query_map(params![estado.map(texto_enum), texto], cabecera)
             .map_err(error)?
             .collect::<Result<_, _>>()
             .map_err(error)?;
@@ -169,15 +176,47 @@ mod tests {
         let mut m = mensaje();
         base.guardar_mensaje(&mut m).unwrap();
         assert_eq!(base.mensaje(m.id).unwrap(), Some(m.clone()));
-        let resumen = &base.mensajes(None).unwrap()[0];
+        let resumen = &base.mensajes(None, None).unwrap()[0];
         assert_eq!((resumen.adjuntos[0].tamano, resumen.adjuntos[0].contenido.len()), (6, 0), "el listado no carga el contenido");
 
         m.estado = EstadoMensaje::Enviado;
         m.enviado = Some(m.creado);
         base.guardar_mensaje(&mut m).unwrap();
-        assert!(base.mensajes(Some(&EstadoMensaje::Pendiente)).unwrap().is_empty());
+        assert!(base.mensajes(Some(&EstadoMensaje::Pendiente), None).unwrap().is_empty());
         assert_eq!(base.mensaje(m.id).unwrap().unwrap().adjuntos.len(), 1, "actualizar no duplica adjuntos");
         assert!(base.borrar_mensaje(m.id).unwrap());
+    }
+
+    #[test]
+    fn busca_mensajes_por_destinatario_o_asunto_con_estado() {
+        let base = BaseDatos::en_memoria().unwrap();
+        let datos = [
+            ("ana@x.es", "Factura 2600017", EstadoMensaje::Pendiente),
+            ("luis@Lopez.es", "Presupuesto", EstadoMensaje::Enviado),
+            ("pedro@y.es", "100% garantizado", EstadoMensaje::Pendiente),
+        ];
+        for (para, asunto, estado) in datos {
+            let mut m = mensaje();
+            m.datos.para = vec![para.into()];
+            m.datos.asunto = asunto.into();
+            m.estado = estado;
+            base.guardar_mensaje(&mut m).unwrap();
+        }
+        let asuntos = |estado: Option<&EstadoMensaje>, texto: Option<&str>| {
+            base.mensajes(estado, texto).unwrap().into_iter().map(|m| m.datos.asunto).collect::<Vec<_>>()
+        };
+        assert_eq!(asuntos(None, None).len(), 3);
+        assert_eq!(asuntos(None, Some("lopez")), ["Presupuesto"], "destinatario, sin distinguir mayúsculas");
+        assert_eq!(asuntos(None, Some("2600017")), ["Factura 2600017"], "asunto");
+        assert_eq!(asuntos(Some(&EstadoMensaje::Enviado), Some("factura")), Vec::<String>::new(), "se combina con el estado");
+        assert_eq!(asuntos(Some(&EstadoMensaje::Pendiente), Some("y.es")), ["100% garantizado"]);
+        assert_eq!(asuntos(None, Some("100%")), ["100% garantizado"], "el % no es un comodín");
+        assert_eq!(asuntos(None, Some("%")), ["100% garantizado"]);
+        let mut con_copia = mensaje();
+        con_copia.datos.cc = vec!["asesor@gestoria.es".into()];
+        con_copia.datos.asunto = "Con copia".into();
+        base.guardar_mensaje(&mut con_copia).unwrap();
+        assert_eq!(asuntos(None, Some("gestoria")), ["Con copia"], "también la copia");
     }
 
     #[test]

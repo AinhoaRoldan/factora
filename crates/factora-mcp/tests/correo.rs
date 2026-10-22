@@ -23,6 +23,10 @@ async fn enviar_una_factura_por_correo_a_una_carpeta() {
         .await;
     assert_eq!(s.ok("correo_enviar_pendientes", json!({})).await["enviados"], 1);
     assert_eq!(s.ok("correo_mensajes", json!({"estado": "enviado"})).await["total"], 1);
+    // Buscador por destinatario y asunto.
+    assert_eq!(s.ok("correo_mensajes", json!({"texto": "FACTURA 2600001"})).await["total"], 1);
+    assert_eq!(s.ok("correo_mensajes", json!({"texto": "no existe"})).await["total"], 0);
+    assert_eq!(s.ok("correo_mensajes", json!({"estado": "pendiente", "texto": "factura"})).await["total"], 0);
     let eml = std::fs::read_dir(carpeta.path()).unwrap().next().unwrap().unwrap().path();
     assert!(std::fs::read_to_string(eml).unwrap().contains("Factura 2600001.pdf"));
 }

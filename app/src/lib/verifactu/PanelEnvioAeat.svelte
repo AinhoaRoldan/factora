@@ -2,15 +2,15 @@
   import { onDestroy, onMount } from "svelte";
   import * as api from "../api";
   import { mensajeError } from "../errores";
-  import { formatearFechaHora } from "../numeros";
   import { sesion } from "../sesion.svelte";
-  import type { Configuracion, EnvioAeat, RegistroConProblema, ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
+  import type { Configuracion, RegistroConProblema, ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
   import Casilla from "../componentes/Casilla.svelte";
   import Icono from "../componentes/Icono.svelte";
   import DialogoEnvioAeat from "./DialogoEnvioAeat.svelte";
   import DialogoEnvioAutomatico from "./DialogoEnvioAutomatico.svelte";
   import DialogoMensajeAeat from "./DialogoMensajeAeat.svelte";
   import DialogoSubsanar from "./DialogoSubsanar.svelte";
+  import PanelEnviosHechos from "./PanelEnviosHechos.svelte";
   import { COLOR_TONO, estadoEnvio, estadoRegistro, textoEspera, textoErrorRegistro } from "./envio";
   import { envioAutomatico } from "./envioAutomatico.svelte";
 
@@ -22,7 +22,8 @@
   const ENTORNO = "pruebas" as const;
 
   let previa = $state<VistaPreviaEnvio | null>(null);
-  let envios = $state<EnvioAeat[]>([]);
+  /** Sube con cada recarga para que «Envíos hechos» vuelva a su primera página. */
+  let recarga = $state(0);
   let problemas = $state<RegistroConProblema[]>([]);
   let aSubsanar = $state<RegistroConProblema | null>(null);
   let certificado = $state<ResumenCertificado | null>(null);
@@ -62,7 +63,7 @@
     try {
       previa = await api.verifactu.vistaPreviaEnvio(ENTORNO);
       espera = previa.espera;
-      envios = await api.verifactu.envios(ENTORNO);
+      recarga += 1;
       problemas = await api.verifactu.conProblemas(ENTORNO);
       configuracion = await api.configuracion.obtener();
       automatico = configuracion.envio_automatico_aeat;
@@ -241,31 +242,7 @@
     </section>
   {/if}
 
-  <section class="u-tarjeta p-0!" data-tutorial="envio-historial">
-    <header class="px-4 py-3">
-      <h2 class="u-titulo">Envíos hechos</h2>
-      <p class="text-[12px] text-texto-2">Los más recientes primero.</p>
-    </header>
-    <table class="u-listado border-t border-borde" aria-label="Envíos a la AEAT">
-      <colgroup><col class="w-44" /><col class="w-24" /><col class="w-32" /><col class="w-48" /><col /></colgroup>
-      <thead><tr><th>Fecha</th><th>Registros</th><th>Estado</th><th>CSV</th><th>Error</th></tr></thead>
-      <tbody>
-        {#each envios as e (e.id)}
-          {@const estado = estadoEnvio(e)}
-          <tr>
-            <td class="tabular-nums">{formatearFechaHora(e.fecha_hora.slice(0, 19))}</td>
-            <td class="tabular-nums">{e.registros}</td>
-            <td><span class="estado" style:--color={COLOR_TONO[estado.tono]}><span class="punto" aria-hidden="true"></span>{estado.texto}</span></td>
-            <td class="font-mono text-[12px]">{e.csv ?? ""}</td>
-            <td class="text-texto-2" title={e.error ?? ""}>{e.error ?? ""}</td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-    {#if !cargando && envios.length === 0}
-      <p class="border-t border-borde px-4 py-6 text-center text-[13px] text-texto-2">Todavía no has enviado nada a la AEAT.</p>
-    {/if}
-  </section>
+  <PanelEnviosHechos {recarga} />
 </div>
 
 {#if aConfirmar !== null && previa}
