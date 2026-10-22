@@ -30,7 +30,7 @@
   import ChipEstado from "../componentes/ChipEstado.svelte";
   import SalidaDocumento from "../salida/SalidaDocumento.svelte";
   import Confirmacion from "../componentes/Confirmacion.svelte";
-  import Dialogo from "../componentes/DialogoAccion.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
   import BuscadorCliente from "./BuscadorCliente.svelte";

@@ -5,7 +5,7 @@
   import { fechaHora, tamano } from "../formato";
   import type { InfoCopia, ResumenEmpresa } from "../tipos";
   import Casilla from "../componentes/Casilla.svelte";
-  import Dialogo from "../componentes/DialogoModal.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialDialogoRestaurar } from "./tutorial";

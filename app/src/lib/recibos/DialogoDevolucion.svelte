@@ -5,7 +5,7 @@
   import { erroresFormulario } from "../formularios";
   import type { ClaseDevolucion, Devolucion, DevolucionDetallada, ReciboRemesado, ResumenRemesa } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
-  import Dialogo from "../componentes/DialogoModal.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
   import SelectorFecha from "../componentes/SelectorFecha.svelte";

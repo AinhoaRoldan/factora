@@ -7,7 +7,7 @@
   import Campo from "../componentes/Campo.svelte";
   import CampoImporte from "../componentes/CampoImporte.svelte";
   import CampoSugerencias from "../componentes/CampoSugerencias.svelte";
-  import Dialogo from "../componentes/DialogoModal.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import SelectorFecha from "../componentes/SelectorFecha.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";

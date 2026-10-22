@@ -7,7 +7,7 @@
   import Campo from "../componentes/Campo.svelte";
   import CampoFecha from "../componentes/CampoFechaCalendario.svelte";
   import Casilla from "../componentes/Casilla.svelte";
-  import Dialogo from "../componentes/DialogoAccion.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Segmentado from "../componentes/Segmentado.svelte";
   import Selector from "../componentes/Selector.svelte";

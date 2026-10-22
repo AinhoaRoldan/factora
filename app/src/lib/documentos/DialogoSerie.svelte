@@ -1,6 +1,6 @@
 <script lang="ts">
   import Campo from "../componentes/Campo.svelte";
-  import Dialogo from "../componentes/DialogoAccion.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialSerie } from "./tutorial";
 

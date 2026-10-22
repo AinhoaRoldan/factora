@@ -6,7 +6,7 @@
   import type { Cliente, DatosReciboManual, ReciboManual, ReciboManualDetallado } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import CampoImporte from "../componentes/CampoImporte.svelte";
-  import Dialogo from "../componentes/DialogoModal.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
   import SelectorFecha from "../componentes/SelectorFecha.svelte";

@@ -3,7 +3,7 @@
   import { errorDe, mensajeError } from "../errores";
   import type { Documento } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
-  import Dialogo from "../componentes/DialogoAccion.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialAnular } from "./tutorial";

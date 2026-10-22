@@ -6,7 +6,7 @@
   import { fecha as formatoFecha } from "../formato";
   import type { EstadoEjercicios } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
-  import Dialogo from "../componentes/DialogoModal.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
 

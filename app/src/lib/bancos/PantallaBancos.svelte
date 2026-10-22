@@ -9,7 +9,7 @@
   import BarraAtajos, { type Atajo } from "../componentes/BarraAtajos.svelte";
   import Campo from "../componentes/Campo.svelte";
   import Confirmacion from "../componentes/Confirmacion.svelte";
-  import Dialogo from "../componentes/DialogoModal.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import SelectorFecha from "../componentes/SelectorFecha.svelte";
   import EditorApunte from "./EditorApunte.svelte";

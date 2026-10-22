@@ -22,6 +22,12 @@ const fuente = ficherosSvelte(RAIZ)
  * (`id="proveedor-{campo}"` + `texto("nombre", …)`). `control` limita a qué etiqueta pertenece. */
 function existeId(id: string, control = "[\\w-]+"): boolean {
   if (new RegExp(`<(${control})[^>]*\\sid="${id}"`).test(fuente)) return true;
+  // Ids con el prefijo de una propiedad (`id="{id}-titulo"` en Dialogo.svelte): vale si algún
+  // componente da ese prefijo, con `id="prefijo"` o como valor por omisión (`id = "prefijo"`).
+  const sufijo = id.match(/^(.+)-(titulo|descripcion)$/);
+  if (sufijo && fuente.includes(`id="{id}-${sufijo[2]}"`)) {
+    if (fuente.includes(`id="${sufijo[1]}"`) || fuente.includes(`id = "${sufijo[1]}"`)) return true;
+  }
   return [...id.matchAll(/-/g)].some((m) => {
     const prefijo = id.slice(0, m.index! + 1);
     const resto = id.slice(m.index! + 1);

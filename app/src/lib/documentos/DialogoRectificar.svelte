@@ -9,7 +9,7 @@
   import { numeroVisible } from "./configuracion";
   import Campo from "../componentes/Campo.svelte";
   import CampoNumero from "../componentes/CampoNumero.svelte";
-  import Dialogo from "../componentes/DialogoAccion.svelte";
+  import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Segmentado from "../componentes/Segmentado.svelte";
 
