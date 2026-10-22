@@ -60,6 +60,8 @@ pub struct Configuracion {
     pub texto_duplicado: String,
     /// Sugerencias del concepto de los apuntes bancarios.
     pub conceptos_bancarios: Vec<String>,
+    /// Huella del certificado electrónico de la empresa en el almacén de certificados.
+    pub certificado: Option<String>,
 }
 
 impl Default for Configuracion {
@@ -80,6 +82,7 @@ impl Default for Configuracion {
             texto_copia: "COPIA".into(),
             texto_duplicado: "DUPLICADO".into(),
             conceptos_bancarios: CONCEPTOS_POR_DEFECTO.iter().map(ToString::to_string).collect(),
+            certificado: None,
         }
     }
 }
@@ -90,6 +93,7 @@ impl Configuracion {
         self.texto_copia = self.texto_copia.trim().to_string();
         self.texto_duplicado = self.texto_duplicado.trim().to_string();
         self.limite_tique = redondear(self.limite_tique);
+        self.certificado = self.certificado.map(|c| c.trim().to_lowercase()).filter(|c| !c.is_empty());
         let mut conceptos: Vec<String> = Vec::new();
         for c in self.conceptos_bancarios.iter().map(|c| c.trim()).filter(|c| !c.is_empty()) {
             if !conceptos.iter().any(|x| x.eq_ignore_ascii_case(c)) {

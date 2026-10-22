@@ -32,6 +32,13 @@ export async function elegirCsv(): Promise<string | null> {
   return typeof elegido === "string" ? elegido : null;
 }
 
+/** Certificado electrónico (.p12, .pfx) que importar, o null si se cancela. */
+export async function elegirCertificado(): Promise<string | null> {
+  const filtros = [{ name: "Certificado electrónico (PKCS#12)", extensions: ["p12", "pfx"] }];
+  const elegido = await open({ title: "Importar un certificado electrónico", multiple: false, directory: false, filters: filtros });
+  return typeof elegido === "string" ? elegido : null;
+}
+
 /** Carpeta elegida por el usuario, o null si se cancela. */
 export async function elegirCarpeta(titulo: string): Promise<string | null> {
   const elegido = await open({ title: titulo, multiple: false, directory: true });

@@ -20,3 +20,8 @@ Cargo.lock.bak
 # Tauri: esquemas generados en cada compilación
 /app/src-tauri/gen/schemas/
 /.claude/
+
+# Certificados electrónicos: nunca en git
+*.p12
+*.pfx
+!crates/factora-certificados/tests/datos/*.p12

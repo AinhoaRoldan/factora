@@ -859,6 +859,8 @@ export interface Configuracion {
   texto_copia: string;
   texto_duplicado: string;
   conceptos_bancarios: string[];
+  /** Huella del certificado electrónico de la empresa (almacén de certificados). */
+  certificado: string | null;
 }
 
 /** `factora_core::albaranes::AlbaranPorFacturar`. */
@@ -1736,4 +1738,27 @@ export interface TrazaLote {
   entradas: string;
   salidas: string;
   movimientos: MovimientoLote[];
+}
+
+/** `factora_core::certificado::EstadoCertificado`. */
+export type EstadoCertificado =
+  | { tipo: "futuro" }
+  | { tipo: "vigente" }
+  | { tipo: "caduca_pronto"; dias: number }
+  | { tipo: "caducado" };
+
+/** `factora_app::ResumenCertificado`: datos públicos del certificado y su situación hoy. */
+export interface ResumenCertificado {
+  huella: string;
+  titular: string;
+  nif_titular: string | null;
+  entidad: string | null;
+  nif_entidad: string | null;
+  emisor: string;
+  numero_serie: string;
+  valido_desde: Fecha;
+  valido_hasta: Fecha;
+  autenticacion_cliente: boolean;
+  estado: EstadoCertificado;
+  clave_guardada: boolean;
 }

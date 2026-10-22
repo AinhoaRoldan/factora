@@ -1,20 +1,22 @@
-//! Estado de la sesión de escritorio: gestor de empresas y empresa abierta.
+//! Estado de la sesión de escritorio: gestor de empresas, empresa abierta y certificados.
 
 use std::path::PathBuf;
 use std::sync::RwLock;
 
-use factora_app::{Aplicacion, ErrorApp, GestorEmpresas};
+use factora_app::{Aplicacion, ErrorApp, GestorCertificados, GestorEmpresas};
 
 pub struct Estado {
     pub empresas: GestorEmpresas,
+    /// Almacén de certificados, común a todas las empresas.
+    pub certificados: GestorCertificados,
     abierta: RwLock<Option<Aplicacion>>,
     /// Fichero donde se recuerda la última empresa abierta.
     ultima: PathBuf,
 }
 
 impl Estado {
-    pub fn new(empresas: GestorEmpresas, ultima: PathBuf) -> Self {
-        let estado = Self { empresas, abierta: RwLock::new(None), ultima };
+    pub fn new(empresas: GestorEmpresas, certificados: GestorCertificados, ultima: PathBuf) -> Self {
+        let estado = Self { empresas, certificados, abierta: RwLock::new(None), ultima };
         estado.abrir_inicial();
         estado
     }

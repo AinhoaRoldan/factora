@@ -17,7 +17,7 @@ use crate::comandos::{
     agentes, articulos, bancos, catalogos, clientes, configuracion, correo, documentos, edicion, empresas, fiscal,
     impresion, informes, proveedores, utilidades, verifactu, remesas, etiquetas, variantes,
 };
-use crate::comandos::importacion;
+use crate::comandos::{certificados, importacion};
 use crate::estado::Estado;
 
 /// Variable de entorno para usar otro directorio de empresas (pruebas…). La misma que el MCP.
@@ -34,11 +34,13 @@ pub fn run() {
                 .map_or_else(|| datos.join("empresas"), PathBuf::from);
             let almacen = AlmacenSqlite::new(&directorio)
                 .map_err(|e| format!("no se puede preparar el directorio de empresas {}: {e}", directorio.display()))?;
+            let certificados = factora_certificados::gestor(directorio.join("certificados"))
+                .map_err(|e| format!("no se puede preparar el almacén de certificados: {e}"))?;
             let ultima = directorio.join("ultima-empresa");
             let empresas = GestorEmpresas::new(Arc::new(almacen))
                 .con_maquetador(Arc::new(factora_print::MaquetadorTypst))
                 .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre));
-            app.manage(Estado::new(empresas, ultima));
+            app.manage(Estado::new(empresas, certificados, ultima));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -219,6 +221,13 @@ pub fn run() {
             variantes::lotes_disponibles,
             variantes::caducidades_lotes,
             variantes::trazar_lote,
+            certificados::listar_certificados,
+            certificados::certificados_empresa,
+            certificados::llavero_disponible,
+            certificados::importar_certificado,
+            certificados::eliminar_certificado,
+            certificados::recordar_clave_certificado,
+            certificados::comprobar_certificado,
         ])
         .run(tauri::generate_context!())
         .expect("error al ejecutar Factora");

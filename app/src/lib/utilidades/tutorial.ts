@@ -1,8 +1,8 @@
-// Tutorial de Utilidades (F1). Recorre los siete apartados cambiando de pestaña con el puntero.
+// Tutorial de Utilidades (F1). Recorre los ocho apartados cambiando de pestaña con el puntero.
 // Abre las ventanas de restaurar y de archivar solo para enseñarlas y las cancela; no hace copias,
-// no optimiza, no borra, no archiva ni importa (tampoco elige ni analiza ningún CSV). Solo escribe
-// un código de barras de prueba, que no se guarda en ningún sitio. Al salir vuelve al apartado
-// que estaba abierto.
+// no optimiza, no borra, no archiva ni importa (ni CSV ni certificados) y no toca el almacén de
+// certificados. Solo escribe un código de barras de prueba, que no se guarda en ningún sitio. Al
+// salir vuelve al apartado que estaba abierto.
 
 import {
   abrirCon,
@@ -101,13 +101,13 @@ export const tutorialUtilidades: DefinicionTutorial = {
       antes: recordarApartado,
       titulo: "Bienvenido a Utilidades",
       texto:
-        "Aquí están las tareas de mantenimiento: copias de seguridad, reparar la base de datos, cerrar años antiguos, borrar documentos en bloque, probar códigos de barras e importar datos de FactuCont o de una hoja de cálculo.\n\nVamos a verlas todas, pero tranquilo: en esta demostración no se ejecuta ninguna. Al terminar volverás al apartado en que estabas.\n\nUsa → para avanzar, ← para volver y Esc para salir.",
+        "Aquí están las tareas de mantenimiento: copias de seguridad, reparar la base de datos, cerrar años antiguos, borrar documentos en bloque, probar códigos de barras, importar datos de FactuCont o de una hoja de cálculo y guardar tus certificados electrónicos.\n\nVamos a verlas todas, pero tranquilo: en esta demostración no se ejecuta ninguna. Al terminar volverás al apartado en que estabas.\n\nUsa → para avanzar, ← para volver y Esc para salir.",
     },
     {
       elemento: marca("utilidades-pestanas"),
       antes: en("copias"),
       titulo: "Los apartados",
-      texto: "Una pestaña por herramienta. Salta con Ctrl+1 a Ctrl+7, o con ← y → cuando una pestaña tiene el foco.",
+      texto: "Una pestaña por herramienta. Salta con Ctrl+1 a Ctrl+8, o con ← y → cuando una pestaña tiene el foco.",
     },
 
     // --- Copias ---
@@ -437,6 +437,43 @@ export const tutorialUtilidades: DefinicionTutorial = {
       titulo: "La vista previa",
       texto:
         "Después de analizar verás:\n• Las columnas del fichero y a qué dato de Factora va cada una. Se reconocen por su nombre (también los de FactuCont); si alguna no te convence, cámbiala en su lista o elige «(no importar)».\n• Cuántas filas son nuevas, cuántas se actualizan o se saltan y cuántas se rechazan.\n• Las filas rechazadas, con el motivo (un NIF mal escrito, un IVA que no existe…), para que las corrijas en el fichero.\n\nCuando lo veas bien, «Importar» y confirmar.",
+    },
+
+    // --- Certificados ---
+    {
+      elemento: "#pestana-certificados",
+      antes: en("csv"),
+      clic: true,
+      titulo: "Certificados",
+      texto: "El certificado electrónico es tu firma digital: lo necesita Factora para enviar a Hacienda. Pulsa «Hazlo por mí» y abro el apartado.",
+    },
+    {
+      elemento: marca("certificados-intro"),
+      antes: en("certificados"),
+      titulo: "Un almacén para todas las empresas",
+      texto:
+        "Los certificados se guardan una vez y los puede usar cualquier empresa: si llevas varias (por ejemplo, una asesoría), cada una elige el suyo.\n\nEl fichero se guarda cifrado con su contraseña. La contraseña, solo si lo pides, va al llavero del sistema (el mismo que usan el navegador y el correo), nunca a los ficheros de Factora.",
+    },
+    {
+      elemento: marca("certificados-importar"),
+      antes: en("certificados"),
+      titulo: "Importar…",
+      texto:
+        "Elige el fichero .p12 o .pfx que exportaste del navegador o que te dio la FNMT y escribe su contraseña. Se comprueba al momento. No lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("certificados-lista"),
+      antes: en("certificados"),
+      titulo: "Los certificados guardados",
+      texto:
+        "Cada uno con su titular, su NIF (y el de la empresa que representa, si es de representante), hasta cuándo vale y su estado. Avisa un mes antes de que caduque: renuévalo a tiempo en la web de quien lo emitió.\n\n«En uso» marca el de la empresa abierta.",
+    },
+    {
+      elemento: marca("certificados-acciones"),
+      antes: en("certificados"),
+      titulo: "Qué puedes hacer con uno",
+      texto:
+        "Selecciónalo en la lista y aparecen sus datos y los botones:\n• Usar en esta empresa: será el que se use para enviar sus facturas.\n• Comprobar: abre la clave con la contraseña y mira que siga vigente.\n• Recordar u olvidar la contraseña.\n• Eliminar: lo quita de Factora (tu fichero original no se toca).",
     },
     {
       elemento: marca("atajos"),

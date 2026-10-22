@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, RwLock};
 
-use factora_app::{Aplicacion, ErrorApp, GestorEmpresas};
+use factora_app::{Aplicacion, ErrorApp, GestorCertificados, GestorEmpresas};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Json;
 use rmcp::model::{Implementation, ServerCapabilities, ServerConfig};
@@ -24,13 +24,14 @@ pub(crate) fn error(e: ErrorApp) -> String {
 #[derive(Clone)]
 pub struct ServidorFactora {
     pub(crate) empresas: GestorEmpresas,
+    pub(crate) certificados: GestorCertificados,
     abierta: Arc<RwLock<Option<Aplicacion>>>,
     #[allow(dead_code, reason = "lo usa la macro tool_handler")]
     tool_router: ToolRouter<Self>,
 }
 
 impl ServidorFactora {
-    pub fn new(empresas: GestorEmpresas, abierta: Option<Aplicacion>) -> Self {
+    pub fn new(empresas: GestorEmpresas, certificados: GestorCertificados, abierta: Option<Aplicacion>) -> Self {
         let tool_router = Self::r_empresas()
             + Self::r_clientes()
             + Self::r_documentos()
@@ -53,10 +54,10 @@ impl ServidorFactora {
             + Self::r_importacion()
             + Self::r_remesas()
             + Self::r_etiquetas()
-
             + Self::r_variantes()
-            + Self::r_trazabilidad();
-        Self { empresas, abierta: Arc::new(RwLock::new(abierta)), tool_router }
+            + Self::r_trazabilidad()
+            + Self::r_certificados();
+        Self { empresas, certificados, abierta: Arc::new(RwLock::new(abierta)), tool_router }
     }
 
     /// Casos de uso de la empresa abierta.

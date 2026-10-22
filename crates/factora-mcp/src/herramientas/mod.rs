@@ -7,6 +7,7 @@ mod avisos;
 mod bancos;
 mod calculo;
 mod catalogos;
+mod certificados;
 mod clientes;
 mod codigo_barras;
 mod configuracion;

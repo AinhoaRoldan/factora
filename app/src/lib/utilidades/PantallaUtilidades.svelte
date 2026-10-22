@@ -10,6 +10,7 @@
   import PanelOptimizar from "./PanelOptimizar.svelte";
   import PanelImportarFactuCont from "./PanelImportarFactuCont.svelte";
   import PanelImportarCsv from "./PanelImportarCsv.svelte";
+  import PanelCertificados from "../certificados/PanelCertificados.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialUtilidades } from "./tutorial";
 
@@ -25,6 +26,7 @@
     { id: "codigos", nombre: "Códigos de barras", icono: "codigo_barras", panel: PanelCodigosBarras },
     { id: "importar", nombre: "Importar de FactuCont", icono: "importar", panel: PanelImportarFactuCont },
     { id: "csv", nombre: "Importar CSV", icono: "lista", panel: PanelImportarCsv },
+    { id: "certificados", nombre: "Certificados", icono: "candado", panel: PanelCertificados },
   ];
 
   const atajos: Atajo[] = [

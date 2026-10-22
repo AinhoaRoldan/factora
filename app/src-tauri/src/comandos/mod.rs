@@ -4,6 +4,7 @@ pub mod agentes;
 pub mod articulos;
 pub mod bancos;
 pub mod catalogos;
+pub mod certificados;
 pub mod clientes;
 pub mod configuracion;
 pub mod correo;

@@ -225,6 +225,22 @@ export const utilidades = {
     llamar<ResumenEmpresa & { ejercicio: number }>("cambiar_ejercicio_en_curso", { ejercicio }),
 };
 
+/** Almacén de certificados electrónicos, común a todas las empresas. */
+export const certificados = {
+  listar: () => llamar<T.ResumenCertificado[]>("listar_certificados"),
+  /** Los que tienen como titular (persona o entidad) a la empresa abierta. */
+  deEmpresa: () => llamar<T.ResumenCertificado[]>("certificados_empresa"),
+  llaveroDisponible: () => llamar<boolean>("llavero_disponible"),
+  importar: (ruta: string, clave: string, recordar: boolean) =>
+    llamar<T.ResumenCertificado>("importar_certificado", { ruta, clave, recordar }),
+  eliminar: (huella: string) => llamar<void>("eliminar_certificado", { huella }),
+  /** Recuerda la contraseña en el llavero del sistema, o la olvida con `null`. */
+  recordarClave: (huella: string, clave: string | null) =>
+    llamar<T.ResumenCertificado>("recordar_clave_certificado", { huella, clave }),
+  /** Abre la clave privada (con la contraseña dada o la recordada) y comprueba la vigencia. */
+  comprobar: (huella: string, clave: string | null) => llamar<T.ResumenCertificado>("comprobar_certificado", { huella, clave }),
+};
+
 export const configuracion = {
   obtener: () => llamar<Configuracion>("obtener_configuracion"),
   actualizar: (configuracion: Configuracion) => llamar<Configuracion>("actualizar_configuracion", { configuracion }),

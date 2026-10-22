@@ -10,6 +10,7 @@ pub mod albaranes;
 pub mod articulo;
 pub mod banco;
 pub mod calculo;
+pub mod certificado;
 pub mod cliente;
 pub mod codigo_barras;
 pub mod configuracion;

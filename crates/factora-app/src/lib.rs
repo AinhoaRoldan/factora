@@ -9,6 +9,7 @@ mod bancos;
 mod bienes;
 mod borrado;
 mod calculo;
+mod certificados;
 mod clientes;
 mod cobros;
 mod codigos_barras;
@@ -50,6 +51,10 @@ pub use bancos::{CuentaConSaldo, RepositorioBancos, Saldo, ServicioBancos};
 pub use bienes::{RepositorioBienes, ServicioBienes};
 pub use borrado::{DocumentoOmitido, InformeBorrado, RangoDocumentos, ServicioBorradoRango};
 pub use calculo::ServicioCalculo;
+pub use certificados::{
+    ArchivoCertificados, CustodioClaves, ErrorLectura, GestorCertificados, Identidad, LectorCertificados,
+    ResumenCertificado, SinCustodio,
+};
 pub use clientes::{RepositorioClientes, ServicioClientes};
 pub use cobros::{CobroPlazo, ResultadoCobro, ServicioCobros};
 pub use codigos_barras::{CodigoBarras, ServicioCodigosBarras};

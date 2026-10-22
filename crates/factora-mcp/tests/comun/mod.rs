@@ -5,7 +5,8 @@
 
 use std::sync::Arc;
 
-use factora_app::GestorEmpresas;
+use factora_app::{GestorCertificados, GestorEmpresas, RelojSistema, SinCustodio};
+use factora_certificados::{ArchivoEnDisco, LectorPkcs12};
 use factora_db::AlmacenSqlite;
 use factora_mcp::ServidorFactora;
 use rmcp::model::{CallToolRequestParams, CallToolResult, ClientConfig};
@@ -35,7 +36,14 @@ pub async fn sin_empresa() -> Sesion {
         .con_maquetador(Arc::new(factora_print::MaquetadorTypst))
         .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre));
     let (transporte_servidor, transporte_cliente) = tokio::io::duplex(1 << 20);
-    let servidor = ServidorFactora::new(empresas, None);
+    // Sin llavero: las pruebas no tocan el del usuario.
+    let certificados = GestorCertificados::new(
+        Arc::new(LectorPkcs12),
+        Arc::new(ArchivoEnDisco::new(directorio.path().join("certificados")).unwrap()),
+        Arc::new(SinCustodio),
+        Arc::new(RelojSistema),
+    );
+    let servidor = ServidorFactora::new(empresas, certificados, None);
     tokio::spawn(async move { servidor.serve(transporte_servidor).await.unwrap().waiting().await });
     Sesion { cliente: ClientePrueba.serve(transporte_cliente).await.unwrap(), _directorio: directorio }
 }

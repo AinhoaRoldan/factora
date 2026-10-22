@@ -124,7 +124,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | # | Función | Estado |
 |---|---|---|
 | 73 | Registro de facturación encadenado (huella SHA-256) y QR | ✅ |
-| 74 | Certificados y envío a la AEAT | ➖ |
+| 74 | Certificados y envío a la AEAT | 🟡 almacén de certificados hecho (PKCS#12 propio con BER y cifrados antiguos, llavero del sistema, uno por empresa); falta el envío Veri*factu |
 
 Fila 19 (diferencia intencionada): no se elige impresora dentro de Factora. Imprimir (Ctrl+P en
 documentos y mostrador) genera el PDF y lo abre con el visor de PDF del sistema, que ofrece su diálogo
