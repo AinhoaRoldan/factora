@@ -1,5 +1,6 @@
 //! Casos de uso de Contabilidad: libros registro, modelos 303/130/111/115/347/390/180/190,
-//! liquidaciones guardadas, exportación CSV y reordenación de gastos.
+//! liquidaciones guardadas, exportación CSV, ficheros de presentación de los modelos anuales,
+//! versiones imprimibles (PDF) de libros y modelos y reordenación de gastos.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -9,7 +10,11 @@ use factora_core::dinero::redondear;
 use factora_core::documento::{Documento, Estado, FiltroDocumentos, TipoDocumento};
 use factora_core::empresa::DatosEmpresa;
 use factora_core::fiscal::bienes::{Bien, LibroBienes};
+use factora_core::fiscal::autoliquidaciones::{fichero_111, fichero_115, fichero_130, fichero_303};
 use factora_core::fiscal::epigrafes::ClasificadorEpigrafes;
+use factora_core::fiscal::fichero390::fichero_390;
+use factora_core::fiscal::impresos;
+use factora_core::fiscal::presentacion::{FicheroAeat, OpcionesPresentacion, fichero_347, fichero_retenciones};
 use factora_core::fiscal::irpf::{EntradaIrpf, Modelo130, OpcionesIrpf, calcular_130};
 use factora_core::fiscal::iva::{EntradaIva, IvaBien, Modelo303, Modelo390, OpcionesIva, ResumenTrimestre, calcular_303};
 use factora_core::fiscal::libros::{LibroRegistro, libro_contable};
@@ -19,6 +24,7 @@ use factora_core::fiscal::registro::{Apunte, Libro};
 use factora_core::fiscal::reordenar::{CambioNumero, reordenar};
 use factora_core::fiscal::retenciones::{Modelo111, Modelo115, ResumenAnualRetenciones};
 use factora_core::fiscal::terceros::{CriterioTerceros, Modelo347, OperacionesTercero, terceros_que_superan};
+use factora_core::informes::Informe;
 use factora_core::nif::{self, TipoNif};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
@@ -79,6 +85,115 @@ pub struct FicheroExportado {
     pub nombre: String,
     pub contenido: String,
     pub filas: usize,
+}
+
+/// Libros y modelos imprimibles (PDF).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum Impreso {
+    LibroEmitidas,
+    LibroRecibidas,
+    /// Libro de bienes de inversión (siempre del ejercicio entero).
+    LibroBienes,
+    #[serde(rename = "modelo_303")]
+    Modelo303,
+    /// Solo trimestral.
+    #[serde(rename = "modelo_130")]
+    Modelo130,
+    #[serde(rename = "modelo_111")]
+    Modelo111,
+    #[serde(rename = "modelo_115")]
+    Modelo115,
+    /// Los modelos anuales usan el ejercicio del periodo.
+    #[serde(rename = "modelo_390")]
+    Modelo390,
+    #[serde(rename = "modelo_180")]
+    Modelo180,
+    #[serde(rename = "modelo_190")]
+    Modelo190,
+    #[serde(rename = "modelo_347")]
+    Modelo347,
+}
+
+impl Impreso {
+    pub fn anual(self) -> bool {
+        matches!(self, Self::LibroBienes | Self::Modelo390 | Self::Modelo180 | Self::Modelo190 | Self::Modelo347)
+    }
+
+    /// Nombre de fichero propuesto.
+    pub fn nombre_fichero(self, periodo: PeriodoFiscal) -> String {
+        let base = match self {
+            Self::LibroEmitidas => "libro-emitidas",
+            Self::LibroRecibidas => "libro-recibidas",
+            Self::LibroBienes => "libro-bienes-inversion",
+            Self::Modelo303 => "modelo-303",
+            Self::Modelo130 => "modelo-130",
+            Self::Modelo111 => "modelo-111",
+            Self::Modelo115 => "modelo-115",
+            Self::Modelo390 => "modelo-390",
+            Self::Modelo180 => "modelo-180",
+            Self::Modelo190 => "modelo-190",
+            Self::Modelo347 => "modelo-347",
+        };
+        if self.anual() || periodo.periodo == Periodo::Anual {
+            format!("{base}-{}.pdf", periodo.ejercicio)
+        } else {
+            format!("{base}-{}-{}.pdf", periodo.ejercicio, periodo.periodo.codigo())
+        }
+    }
+}
+
+/// Modelos con fichero de presentación de la AEAT: los trimestrales (303, 130, 111, 115) y los
+/// resúmenes anuales (390, 347, 190, 180).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum ModeloFichero {
+    #[serde(rename = "modelo_303")]
+    Modelo303,
+    #[serde(rename = "modelo_130")]
+    Modelo130,
+    #[serde(rename = "modelo_111")]
+    Modelo111,
+    #[serde(rename = "modelo_115")]
+    Modelo115,
+    #[serde(rename = "modelo_347")]
+    Modelo347,
+    #[serde(rename = "modelo_180")]
+    Modelo180,
+    #[serde(rename = "modelo_190")]
+    Modelo190,
+    #[serde(rename = "modelo_390")]
+    Modelo390,
+}
+
+impl ModeloFichero {
+    pub fn codigo(self) -> &'static str {
+        match self {
+            Self::Modelo303 => "303",
+            Self::Modelo130 => "130",
+            Self::Modelo111 => "111",
+            Self::Modelo115 => "115",
+            Self::Modelo347 => "347",
+            Self::Modelo180 => "180",
+            Self::Modelo190 => "190",
+            Self::Modelo390 => "390",
+        }
+    }
+
+    /// Resumen anual (usa el ejercicio del periodo); los demás son trimestrales.
+    pub fn anual(self) -> bool {
+        matches!(self, Self::Modelo347 | Self::Modelo180 | Self::Modelo190 | Self::Modelo390)
+    }
+
+    /// Nombre de fichero propuesto (el mismo que pone el generador).
+    pub fn nombre_fichero(self, periodo: PeriodoFiscal) -> String {
+        if self.anual() {
+            format!("modelo-{}-{}.txt", self.codigo(), periodo.ejercicio)
+        } else {
+            format!("modelo-{}-{}-{}.txt", self.codigo(), periodo.ejercicio, periodo.periodo.codigo())
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -166,7 +281,7 @@ impl ServicioFiscal {
         let iva_bienes: Vec<IvaBien> = bienes
             .iter()
             .filter(|b| b.datos.gasto_id.is_none() && periodo.contiene(b.datos.fecha_adquisicion))
-            .map(|b| IvaBien { base: redondear(b.datos.valor_adquisicion), cuota: b.datos.cuota_iva() })
+            .map(|b| IvaBien { tipo: b.datos.iva, base: redondear(b.datos.valor_adquisicion), cuota: b.datos.cuota_iva() })
             .collect();
         let entrada = EntradaIva {
             periodo,
@@ -303,6 +418,56 @@ impl ServicioFiscal {
         let criterio =
             CriterioTerceros { umbral, excluir_retenciones: false, epigrafes: &empresa.epigrafes_gasto, clasificador: self.clasificador.as_ref() };
         Ok(terceros_que_superan(&self.todos(desde, hasta)?, &criterio))
+    }
+
+    // ----- Ficheros de presentación e impresos -----
+
+    /// Fichero de presentación de un modelo con el diseño de registro de la AEAT (ver
+    /// `factora_core::fiscal::presentacion`, `fichero390` y `autoliquidaciones`). Los
+    /// trimestrales piden un trimestre y se calculan con las opciones por defecto; los anuales
+    /// usan el ejercicio del periodo.
+    pub fn fichero_modelo(&self, modelo: ModeloFichero, periodo: PeriodoFiscal, opciones: &OpcionesPresentacion) -> Result<FicheroAeat, ErrorApp> {
+        let empresa = self.empresa()?;
+        let ejercicio = periodo.ejercicio;
+        if !modelo.anual() {
+            trimestral(periodo)?;
+        }
+        let mut fichero = match modelo {
+            ModeloFichero::Modelo303 => fichero_303(&self.modelo_303(periodo, &opciones.iva.clone().unwrap_or_default())?, &empresa),
+            ModeloFichero::Modelo130 => fichero_130(&self.modelo_130(periodo, &opciones.irpf.clone().unwrap_or_default())?, &empresa),
+            ModeloFichero::Modelo111 => fichero_111(&self.modelo_111(periodo)?, &empresa),
+            ModeloFichero::Modelo115 => fichero_115(&self.modelo_115(periodo)?, &empresa),
+            ModeloFichero::Modelo347 => fichero_347(&self.modelo_347(ejercicio)?, &empresa, opciones),
+            ModeloFichero::Modelo180 => fichero_retenciones(&self.modelo_180(ejercicio)?, &empresa, opciones),
+            ModeloFichero::Modelo190 => fichero_retenciones(&self.modelo_190(ejercicio)?, &empresa, opciones),
+            ModeloFichero::Modelo390 => {
+                let presenta_347 = !self.modelo_347(ejercicio)?.declarados.is_empty();
+                fichero_390(&self.modelo_390(ejercicio)?, &empresa, presenta_347)
+            }
+        };
+        if fichero.registros <= 1 && matches!(modelo, ModeloFichero::Modelo347 | ModeloFichero::Modelo180 | ModeloFichero::Modelo190) {
+            let aviso = format!("No hay nada que declarar en el {} de {ejercicio}: el fichero solo lleva el declarante.", modelo.codigo());
+            fichero.avisos.insert(0, aviso);
+        }
+        Ok(fichero)
+    }
+
+    /// Versión imprimible de un libro o modelo (tabla que el maquetador pasa a PDF).
+    pub fn impreso(&self, impreso: Impreso, periodo: PeriodoFiscal) -> Result<Informe, ErrorApp> {
+        let ejercicio = periodo.ejercicio;
+        Ok(match impreso {
+            Impreso::LibroEmitidas => impresos::libro_registro(&self.libro(Libro::Emitidas, periodo)?, &[]),
+            Impreso::LibroRecibidas => impresos::libro_registro(&self.libro(Libro::Recibidas, periodo)?, &self.empresa()?.epigrafes_gasto),
+            Impreso::LibroBienes => impresos::libro_bienes(&LibroBienes::new(ejercicio, &self.bienes.listar_bienes()?, false)),
+            Impreso::Modelo303 => impresos::modelo_303(&self.modelo_303(periodo, &OpcionesIva::default())?),
+            Impreso::Modelo130 => impresos::modelo_130(&self.modelo_130(periodo, &OpcionesIrpf::default())?),
+            Impreso::Modelo111 => impresos::modelo_111(&self.modelo_111(periodo)?),
+            Impreso::Modelo115 => impresos::modelo_115(&self.modelo_115(periodo)?),
+            Impreso::Modelo390 => impresos::modelo_390(&self.modelo_390(ejercicio)?),
+            Impreso::Modelo180 => impresos::resumen_retenciones(&self.modelo_180(ejercicio)?),
+            Impreso::Modelo190 => impresos::resumen_retenciones(&self.modelo_190(ejercicio)?),
+            Impreso::Modelo347 => impresos::modelo_347(&self.modelo_347(ejercicio)?),
+        })
     }
 
     // ----- Liquidaciones guardadas -----
@@ -549,6 +714,82 @@ mod tests {
         let contable = app.fiscal.exportar(Exportacion::ContableEmitidas, PeriodoFiscal::anual(2026)).unwrap();
         assert_eq!((contable.nombre.as_str(), contable.filas), ("contable-emitidas-2026.csv", 2));
         assert_eq!(app.fiscal.exportar(Exportacion::LibroBienes, t(1)).unwrap().nombre, "libro-bienes-inversion-2026.csv");
+    }
+
+    /// Registros de un fichero de 347/180/190.
+    fn registros(f: &FicheroAeat) -> Vec<&str> {
+        f.contenido.split_terminator("\r\n").collect()
+    }
+
+    #[test]
+    fn ficheros_de_presentacion_de_los_modelos_anuales() {
+        let app = app();
+        let mut d = DatosDocumento::nuevo(TipoDocumento::Factura, fecha(3, 1));
+        d.tercero = Tercero { nombre: "Cliente Grande".into(), nif: "75546719E".into(), codigo_postal: "46001".into(), ..Default::default() };
+        d.lineas = vec![Linea { descripcion: "x".into(), precio: dec!(5000), iva: dec!(21), ..Default::default() }];
+        app.documentos.crear(d, true).unwrap();
+        let profesional = Condiciones { retencion: dec!(15), ..Default::default() };
+        documento(&app, TipoDocumento::Gasto, fecha(4, 1), "22222222J", dec!(1000), profesional);
+
+        let f347 = app.fiscal.fichero_modelo(ModeloFichero::Modelo347, PeriodoFiscal::anual(2026), &OpcionesPresentacion::default()).unwrap();
+        assert_eq!((f347.nombre.as_str(), f347.registros), ("modelo-347-2026.txt", 2));
+        let declarado = registros(&f347)[1];
+        assert_eq!(&declarado[17..26], "75546719E");
+        assert_eq!(&declarado[76..78], "46", "provincia del código postal del documento");
+        assert_eq!(&declarado[82..98], " 000000000605000");
+
+        let f190 = app.fiscal.fichero_modelo(ModeloFichero::Modelo190, PeriodoFiscal::anual(2026), &OpcionesPresentacion::default()).unwrap();
+        assert_eq!(f190.registros, 2);
+        assert_eq!(&registros(&f190)[1][77..80], "G01");
+        let f180 = app.fiscal.fichero_modelo(ModeloFichero::Modelo180, t(2), &OpcionesPresentacion::default()).unwrap();
+        assert_eq!(f180.registros, 1);
+        assert!(f180.avisos[0].starts_with("No hay nada que declarar"));
+
+        let f390 = app.fiscal.fichero_modelo(ModeloFichero::Modelo390, PeriodoFiscal::anual(2026), &OpcionesPresentacion::default()).unwrap();
+        assert!(f390.contenido.starts_with("<T390020260A0000>"));
+        let p1 = &f390.contenido[f390.contenido.find("<T39001000>").unwrap()..];
+        assert_eq!(&p1[429..430], "1", "marca de que se presenta el 347");
+        assert_eq!(ModeloFichero::Modelo390.nombre_fichero(t(3)), f390.nombre);
+
+        // Trimestrales: piden trimestre y nombran el fichero con él.
+        let f303 = app.fiscal.fichero_modelo(ModeloFichero::Modelo303, t(1), &OpcionesPresentacion::default()).unwrap();
+        assert_eq!((f303.nombre.as_str(), f303.registros), ("modelo-303-2026-1T.txt", 2));
+        assert_eq!(f303.nombre, ModeloFichero::Modelo303.nombre_fichero(t(1)));
+        // Posición 12: indicador de página complementaria (en blanco); 13: tipo de declaración.
+        assert!(f303.contenido.contains("<T30301000> I"), "sale a ingresar");
+        let f111 = app.fiscal.fichero_modelo(ModeloFichero::Modelo111, t(2), &OpcionesPresentacion::default()).unwrap();
+        assert!(f111.contenido.starts_with("<T111020262T0000>"));
+        let f130 = app.fiscal.fichero_modelo(ModeloFichero::Modelo130, t(1), &OpcionesPresentacion::default()).unwrap();
+        assert!(f130.contenido.contains("<T13001000> I12345671F"));
+        let anual = PeriodoFiscal::anual(2026);
+        assert!(app.fiscal.fichero_modelo(ModeloFichero::Modelo115, anual, &OpcionesPresentacion::default()).is_err());
+    }
+
+    #[test]
+    fn impresos_de_libros_y_modelos() {
+        let app = app();
+        venta(&app, fecha(1, 10), dec!(100));
+        let libro = app.fiscal.impreso(Impreso::LibroEmitidas, t(1)).unwrap();
+        assert_eq!((libro.titulo.as_str(), libro.filas.len()), ("Libro registro de facturas emitidas", 1));
+        for impreso in [
+            Impreso::LibroRecibidas,
+            Impreso::LibroBienes,
+            Impreso::Modelo303,
+            Impreso::Modelo130,
+            Impreso::Modelo111,
+            Impreso::Modelo115,
+            Impreso::Modelo390,
+            Impreso::Modelo180,
+            Impreso::Modelo190,
+            Impreso::Modelo347,
+        ] {
+            let informe = app.fiscal.impreso(impreso, t(1)).unwrap();
+            assert!(!informe.titulo.is_empty(), "{impreso:?}");
+        }
+        assert!(app.fiscal.impreso(Impreso::Modelo130, PeriodoFiscal::anual(2026)).is_err());
+        assert_eq!(Impreso::Modelo303.nombre_fichero(t(2)), "modelo-303-2026-2T.pdf");
+        assert_eq!(Impreso::Modelo347.nombre_fichero(t(2)), "modelo-347-2026.pdf");
+        assert_eq!(Impreso::LibroEmitidas.nombre_fichero(PeriodoFiscal::anual(2026)), "libro-emitidas-2026.pdf");
     }
 
     #[test]

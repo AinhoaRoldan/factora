@@ -3,6 +3,8 @@
   import type { Liquidacion, Modelo130, OpcionesIrpf, PeriodoFiscal } from "../tipos";
   import Casilla from "../componentes/Casilla.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import BotonGuardar from "./BotonGuardar.svelte";
+  import { destinoAeat, destinoPdf } from "./exportaciones";
   import LineaModelo from "./LineaModelo.svelte";
   import Resultado from "./Resultado.svelte";
   import Tarjeta from "./Tarjeta.svelte";
@@ -75,6 +77,24 @@
     <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
       <Casilla id="irpf-tiques" etiqueta="Incluir ventas en mostrador en los ingresos" bind:checked={opciones.incluir_tiques} />
       <div class="ml-auto flex items-center gap-2">
+        <BotonGuardar
+          etiqueta="Imprimir (PDF)"
+          icono="imprimir"
+          deshabilitado={!modelo}
+          data-tutorial="contabilidad-130-pdf"
+          titulo="Resumen del 130 con las opciones por defecto"
+          destino={() => destinoPdf("modelo_130", periodo)}
+          {onaviso}
+        />
+        <BotonGuardar
+          etiqueta="Fichero para la AEAT"
+          icono="guardar"
+          deshabilitado={!modelo}
+          data-tutorial="contabilidad-130-aeat"
+          titulo="Fichero para importar en el formulario del 130 de la Sede, con las opciones marcadas"
+          destino={() => destinoAeat("modelo_130", periodo, { irpf: $state.snapshot(opciones) })}
+          {onaviso}
+        />
         {#if guardada}
           <span class="text-[12px] text-texto-2">Guardado el {fecha(guardada.fecha)}</span>
           <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={olvidar} data-tutorial="contabilidad-130-olvidar">Olvidar</button>

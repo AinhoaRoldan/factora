@@ -162,11 +162,11 @@
     {:else if pestana === "130"}
       <Vista130 {periodo} onaviso={avisar} />
     {:else if pestana === "retenciones"}
-      <VistaRetenciones {periodo} />
+      <VistaRetenciones {periodo} onaviso={avisar} />
     {:else if pestana === "libros"}
       <VistaLibros {periodo} onaviso={avisar} />
     {:else if pestana === "anuales"}
-      <VistaResumenes {ejercicio} />
+      <VistaResumenes {ejercicio} onaviso={avisar} />
     {:else if pestana === "bienes"}
       <VistaBienes {ejercicio} onaviso={avisar} />
     {:else}
@@ -175,8 +175,8 @@
   </div>
 
   <p class="text-[11px] text-texto-2" data-tutorial="contabilidad-aviso">
-    Cálculo orientativo para preparar las declaraciones; Factora no presenta modelos ante la AEAT. Revisa los datos
-    antes de presentarlos.
+    Cálculo orientativo para preparar las declaraciones; Factora no presenta modelos ante la AEAT (genera los ficheros
+    para presentarlos tú en su Sede). Revisa los datos antes de presentarlos.
   </p>
 </div>
 

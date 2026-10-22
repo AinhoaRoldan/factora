@@ -70,7 +70,7 @@ pub use articulos::{ActualizarPrecioCompra, RepositorioArticulos, ServicioArticu
 pub use avisos::{AvisoAlbaranes, ServicioAvisos};
 pub use catalogos::{RepositorioFormasPago, RepositorioListas, ServicioFormasPago, ServicioListas};
 pub use edicion::{ResultadoEdicion, ServicioEdicion};
-pub use fiscal::{Exportacion, FicheroExportado, RepositorioFiscal, ServicioFiscal};
+pub use fiscal::{Exportacion, FicheroExportado, Impreso, ModeloFichero, RepositorioFiscal, ServicioFiscal};
 pub use informes::{
     DescripcionInforme, MenuInforme, ParametroInforme, ServicioInformes, SolicitudInforme, TipoParametro,
 };

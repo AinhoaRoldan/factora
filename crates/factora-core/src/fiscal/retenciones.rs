@@ -62,7 +62,13 @@ pub struct BloqueRetenciones {
 pub struct Perceptor {
     pub nif: String,
     pub nombre: String,
+    /// Código postal del último gasto (provincia del perceptor en el 180/190).
+    #[serde(default)]
+    pub codigo_postal: String,
     pub renta: Renta,
+    /// Último % de retención aplicado (el 180 pide el último; el 190 elige la subclave con él).
+    #[serde(default)]
+    pub tipo_retencion: Decimal,
     /// Clave de percepción (190).
     pub clave: String,
     pub documentos: usize,
@@ -90,12 +96,18 @@ pub fn perceptores(recibidas: &[Apunte], epigrafes: &[String], clasificador: &dy
         let p = mapa.entry((renta, clave)).or_insert_with(|| Perceptor {
             nif: a.nif.clone(),
             nombre: a.tercero.clone(),
+            codigo_postal: String::new(),
             renta,
+            tipo_retencion: Decimal::ZERO,
             clave: renta.clave().into(),
             documentos: 0,
             base: Decimal::ZERO,
             retenciones: Decimal::ZERO,
         });
+        if !a.codigo_postal.trim().is_empty() {
+            p.codigo_postal = a.codigo_postal.trim().to_string();
+        }
+        p.tipo_retencion = a.tipo_retencion;
         p.documentos += 1;
         p.base += a.base_imponible;
         p.retenciones += a.retencion;

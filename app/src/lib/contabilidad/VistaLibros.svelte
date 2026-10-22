@@ -3,7 +3,8 @@
   import type { Exportacion, LibroFiscal, LibroRegistro, PeriodoFiscal } from "../tipos";
   import Icono from "../componentes/Icono.svelte";
   import Segmentos from "./Segmentos.svelte";
-  import DialogoExportar from "./DialogoExportar.svelte";
+  import BotonGuardar from "./BotonGuardar.svelte";
+  import { destinoCsv, destinoPdf } from "./exportaciones";
   import { fecha, importe, porcentaje, textoError } from "./formato";
 
   let { periodo, onaviso }: { periodo: PeriodoFiscal; onaviso: (texto: string) => void } = $props();
@@ -11,7 +12,6 @@
   let libro = $state<LibroFiscal>("emitidas");
   let datos = $state<LibroRegistro | null>(null);
   let error = $state<string | null>(null);
-  let exportando = $state<{ tipo: Exportacion; titulo: string } | null>(null);
   let peticion = 0;
 
   const LIBROS = [
@@ -35,12 +35,12 @@
     }
   }
 
-  function exportar(contable: boolean) {
+  function csv(contable: boolean) {
     const tipo: Exportacion = contable
       ? libro === "emitidas" ? "contable_emitidas" : "contable_recibidas"
       : libro === "emitidas" ? "libro_emitidas" : "libro_recibidas";
     const nombre = libro === "emitidas" ? "emitidas" : "recibidas";
-    exportando = { tipo, titulo: contable ? `Libro para el contable de ${nombre}` : `Libro de facturas ${nombre}` };
+    return destinoCsv(tipo, periodo, contable ? `Libro para el contable de ${nombre}` : `Libro de facturas ${nombre}`);
   }
 </script>
 
@@ -48,19 +48,23 @@
   <div class="flex flex-wrap items-center gap-2">
     <Segmentos id="libro" etiqueta="Libro" opciones={LIBROS} bind:valor={libro} />
     <div class="ml-auto flex gap-2">
-      <button type="button" class="boton boton-secundario" disabled={!datos} onclick={() => exportar(false)} data-tutorial="contabilidad-exportar-libro">
-        <Icono nombre="exportar" /> Exportar libro (CSV)
-      </button>
-      <button
-        type="button"
-        class="boton boton-secundario"
-        disabled={!datos}
+      <BotonGuardar
+        etiqueta="Imprimir (PDF)"
+        icono="imprimir"
+        deshabilitado={!datos}
+        data-tutorial="contabilidad-libro-pdf"
+        destino={() => destinoPdf(libro === "emitidas" ? "libro_emitidas" : "libro_recibidas", periodo)}
+        {onaviso}
+      />
+      <BotonGuardar etiqueta="Exportar libro (CSV)" deshabilitado={!datos} data-tutorial="contabilidad-exportar-libro" destino={() => csv(false)} {onaviso} />
+      <BotonGuardar
+        etiqueta="Libro para el contable"
+        deshabilitado={!datos}
         data-tutorial="contabilidad-libro-contable"
-        title="Una fila por documento y una columna por cada % de IVA, recargo y retención"
-        onclick={() => exportar(true)}
-      >
-        <Icono nombre="exportar" /> Libro para el contable
-      </button>
+        titulo="Una fila por documento y una columna por cada % de IVA, recargo y retención"
+        destino={() => csv(true)}
+        {onaviso}
+      />
     </div>
   </div>
 
@@ -139,16 +143,3 @@
     </div>
   {/if}
 </div>
-
-{#if exportando}
-  <DialogoExportar
-    exportacion={exportando.tipo}
-    {periodo}
-    titulo={exportando.titulo}
-    oncerrar={() => (exportando = null)}
-    onexportado={(texto) => {
-      exportando = null;
-      onaviso(texto);
-    }}
-  />
-{/if}

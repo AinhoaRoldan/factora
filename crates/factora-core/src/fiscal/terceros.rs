@@ -28,6 +28,11 @@ pub const UMBRAL_347: Decimal = Decimal::from_parts(300_506, 0, 0, false, 2);
 pub struct OperacionesTercero {
     pub nif: String,
     pub nombre: String,
+    /// Código postal y país del último documento (domicilio del declarado en el fichero).
+    #[serde(default)]
+    pub codigo_postal: String,
+    #[serde(default)]
+    pub pais: String,
     pub lado: Lado,
     /// A: adquisiciones (proveedores); B: entregas (clientes).
     pub clave: String,
@@ -64,6 +69,8 @@ pub fn terceros_que_superan(apuntes: &[Apunte], criterio: &CriterioTerceros<'_>)
         let t = mapa.entry((lado as u8, clave)).or_insert_with(|| OperacionesTercero {
             nif: a.nif.clone(),
             nombre: a.tercero.clone(),
+            codigo_postal: String::new(),
+            pais: String::new(),
             lado,
             clave: if lado == Lado::Compra { "A" } else { "B" }.into(),
             documentos: 0,
@@ -71,6 +78,10 @@ pub fn terceros_que_superan(apuntes: &[Apunte], criterio: &CriterioTerceros<'_>)
             trimestres: [Decimal::ZERO; 4],
         });
         let importe = a.importe_operacion();
+        if !a.codigo_postal.trim().is_empty() || !a.pais.trim().is_empty() {
+            t.codigo_postal = a.codigo_postal.trim().to_string();
+            t.pais = a.pais.trim().to_string();
+        }
         t.documentos += 1;
         t.importe += importe;
         t.trimestres[Periodo::trimestre_de(a.fecha).indice().unwrap_or(0)] += importe;

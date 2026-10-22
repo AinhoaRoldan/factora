@@ -1,6 +1,7 @@
 // Tutorial de Contabilidad (F1). Recorre los siete apartados cambiando de pestaña con el puntero,
 // explica cada modelo y sus casillas en lenguaje llano y abre un bien de inversión de ejemplo que
-// se cancela al final. No guarda liquidaciones, no exporta, no reordena: solo señala y explica.
+// se cancela al final. No guarda liquidaciones, no exporta ni guarda PDF o ficheros de la AEAT, no
+// reordena: solo señala y explica.
 
 import {
   abrirCon,
@@ -312,6 +313,19 @@ export const tutorialContabilidad: DefinicionTutorial = {
       titulo: "Olvidar",
       texto: "Borra la liquidación guardada de este trimestre; a partir de entonces se vuelve a calcular con los datos actuales.",
     },
+    {
+      elemento: marca("contabilidad-303-pdf"),
+      antes: en("303"),
+      titulo: "Imprimir (PDF)",
+      texto:
+        "Guarda un PDF con el resumen del 303 del trimestre: casillas, importes y avisos. Te sirve para revisarlo con calma o archivarlo junto a lo presentado; no es el impreso oficial.\n\nNo lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("contabilidad-303-aeat"),
+      antes: en("303"),
+      titulo: "Fichero para la AEAT",
+      texto: "Prepara el fichero del 303 del trimestre con las opciones que tengas marcadas (ventas en mostrador, bienes de inversión, devolución). Factora no envía nada a Hacienda: el fichero se importa en el formulario del modelo de la Sede electrónica de la AEAT, donde lo revisas y lo presentas tú. Al guardarlo te avisa de lo que no puede saber.\n\nNo lo pulsamos: es solo una demostración.",
+    },
 
     // --- 130 ---
     {
@@ -391,6 +405,18 @@ export const tutorialContabilidad: DefinicionTutorial = {
       texto:
         "Guarda el resultado presentado para que la casilla 05 de los trimestres siguientes use esa cifra. «Olvidar» lo borra si te equivocaste.\n\nNo lo pulsamos: es solo una demostración.",
     },
+    {
+      elemento: marca("contabilidad-130-pdf"),
+      antes: en("130"),
+      titulo: "Imprimir (PDF)",
+      texto: "Guarda en PDF el resumen del 130 del trimestre, casilla por casilla, para revisarlo o archivarlo.",
+    },
+    {
+      elemento: marca("contabilidad-130-aeat"),
+      antes: en("130"),
+      titulo: "Fichero para la AEAT",
+      texto: "Prepara el fichero del 130 del trimestre con las opciones marcadas. Factora no envía nada a Hacienda: el fichero se importa en el formulario del modelo de la Sede electrónica de la AEAT, donde lo revisas y lo presentas tú. Al guardarlo te avisa de lo que no puede saber.\n\nNo lo pulsamos: es solo una demostración.",
+    },
 
     // --- Retenciones ---
     {
@@ -421,6 +447,18 @@ export const tutorialContabilidad: DefinicionTutorial = {
       titulo: "Modelo 115",
       texto:
         "Retenciones del alquiler de locales u oficinas. Ejemplo: alquiler de 800 € con un 19 % de retención: pagas 152 € menos al casero y se los ingresas a Hacienda.\n\nEl 111 y el 115 se presentan en los 20 primeros días del mes siguiente a cada trimestre (también el del 4.º, en enero).",
+    },
+    {
+      elemento: marca("contabilidad-retenciones-pdf"),
+      antes: en("retenciones"),
+      titulo: "PDF del 111 y del 115",
+      texto: "Cada botón guarda en PDF el resumen de su modelo con la lista de perceptores, para revisarlo o archivarlo.",
+    },
+    {
+      elemento: marca("contabilidad-retenciones-aeat"),
+      antes: en("retenciones"),
+      titulo: "Ficheros del 111 y del 115",
+      texto: "Cada botón prepara el fichero de su modelo del trimestre. Factora no envía nada a Hacienda: el fichero se importa en el formulario del modelo de la Sede electrónica de la AEAT, donde lo revisas y lo presentas tú. Al guardarlo te avisa de lo que no puede saber.\n\nNo lo pulsamos: es solo una demostración.",
     },
 
     // --- Libros ---
@@ -472,6 +510,13 @@ export const tutorialContabilidad: DefinicionTutorial = {
       texto: "Un fichero con una fila por documento y una columna para cada tipo de IVA, recargo y retención: el formato que suelen pedir las gestorías.",
     },
     {
+      elemento: marca("contabilidad-libro-pdf"),
+      antes: enLibro("recibidas"),
+      titulo: "Imprimir (PDF)",
+      texto:
+        "Guarda el libro que estás viendo en un PDF listo para imprimir: una fila por documento, los totales y el desglose por tipo de IVA. Es la forma cómoda de archivar los libros de cada trimestre.",
+    },
+    {
       elemento: marca("contabilidad-exportar-libro"),
       antes: enLibro("recibidas"),
       clic: true,
@@ -508,6 +553,19 @@ export const tutorialContabilidad: DefinicionTutorial = {
       antes: enResumen("390"),
       titulo: "Elige el resumen",
       texto: "390 (IVA), 347 (clientes y proveedores), 190 (retenciones del 111) y 180 (retenciones del 115).",
+    },
+    {
+      elemento: marca("contabilidad-resumen-pdf"),
+      antes: enResumen("390"),
+      titulo: "Imprimir (PDF)",
+      texto: "Guarda en PDF el resumen elegido (390, 347, 190 o 180) para revisarlo o archivarlo.",
+    },
+    {
+      elemento: marca("contabilidad-resumen-aeat"),
+      antes: enResumen("390"),
+      titulo: "Fichero para la AEAT",
+      texto:
+        "Prepara el fichero oficial del modelo elegido para presentarlo tú en la Sede electrónica de la AEAT: el 347, el 190 y el 180 con su diseño de registro, y el 390 para importarlo en su formulario.\n\nAl guardarlo, Factora te avisa de lo que falta (un código postal, el teléfono de contacto, datos de las nóminas…). Revísalo antes de presentar: Factora no envía nada a Hacienda.\n\nNo lo pulsamos: es solo una demostración.",
     },
     {
       elemento: marca("contabilidad-390-anual"),
@@ -592,6 +650,12 @@ export const tutorialContabilidad: DefinicionTutorial = {
       antes: en("bienes"),
       titulo: "Exportar libro",
       texto: "Guarda el libro de bienes de inversión del año en un fichero CSV para tu asesor.",
+    },
+    {
+      elemento: marca("contabilidad-bienes-pdf"),
+      antes: en("bienes"),
+      titulo: "Imprimir (PDF)",
+      texto: "El libro de bienes de inversión del año en PDF, con lo amortizado en el año, lo acumulado y lo pendiente de cada bien.",
     },
     {
       elemento: marca("contabilidad-bienes-editar"),

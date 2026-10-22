@@ -1,11 +1,12 @@
 use chrono::NaiveDate;
-use factora_app::{Exportacion, FicheroExportado};
+use factora_app::{Exportacion, FicheroExportado, Impreso, ModeloFichero};
 use factora_core::fiscal::bienes::{Bien, CuadroAmortizacion, DatosBien, LibroBienes};
 use factora_core::fiscal::irpf::{Modelo130, OpcionesIrpf};
 use factora_core::fiscal::iva::{Modelo303, Modelo390, OpcionesIva};
 use factora_core::fiscal::libros::LibroRegistro;
 use factora_core::fiscal::liquidacion::{Liquidacion, ModeloLiquidacion};
 use factora_core::fiscal::periodo::{Periodo, PeriodoFiscal};
+use factora_core::fiscal::presentacion::{FicheroAeat, OpcionesPresentacion};
 use factora_core::fiscal::registro::Libro;
 use factora_core::fiscal::reordenar::CambioNumero;
 use factora_core::fiscal::retenciones::{Modelo111, Modelo115, ResumenAnualRetenciones};
@@ -106,6 +107,51 @@ pub struct Exportado {
     pub fichero: FicheroExportado,
     /// Ruta en la que se ha escrito, si se pidió.
     pub ruta: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct PeticionFicheroModelo {
+    /// modelo_303, modelo_130, modelo_111, modelo_115 (trimestrales) o modelo_347, modelo_180,
+    /// modelo_190, modelo_390 (anuales).
+    pub modelo: ModeloFichero,
+    pub ejercicio: i32,
+    /// Trimestre ("1T".."4T") de los modelos trimestrales; los anuales lo ignoran.
+    #[serde(default = "anual")]
+    pub periodo: Periodo,
+    /// Teléfono y persona de contacto, número de justificante y referencia catastral (180).
+    #[serde(default)]
+    pub opciones: OpcionesPresentacion,
+    /// Ruta donde escribir el fichero (ISO-8859-1); sin ruta solo se devuelve el contenido.
+    #[serde(default)]
+    pub ruta: Option<String>,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct FicheroModelo {
+    #[serde(flatten)]
+    pub fichero: FicheroAeat,
+    /// Ruta en la que se ha escrito, si se pidió.
+    pub ruta: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct PeticionImpreso {
+    /// libro_emitidas, libro_recibidas, libro_bienes, modelo_303, modelo_130, modelo_111,
+    /// modelo_115, modelo_390, modelo_180, modelo_190 o modelo_347.
+    pub impreso: Impreso,
+    pub ejercicio: i32,
+    /// Periodo ("1T".."4T" o "0A"); los libros de bienes y los modelos anuales usan el ejercicio.
+    #[serde(default = "anual")]
+    pub periodo: Periodo,
+    /// Fichero PDF de salida.
+    pub ruta: String,
+}
+
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct PdfEscrito {
+    pub ruta: String,
+    pub bytes: usize,
+    pub titulo: String,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -231,6 +277,28 @@ impl ServidorFactora {
             std::fs::write(ruta, &fichero.contenido).map_err(|e| format!("no se puede escribir {ruta}: {e}"))?;
         }
         Ok(Json(Exportado { fichero, ruta: p.ruta }))
+    }
+
+    #[tool(description = "Fichero de presentación de un modelo con el diseño de registro de la AEAT: trimestrales 303, \
+        130, 111 y 115 (para importar en su formulario; indicar `periodo`) o anuales 347, 180 y 190 (registros de 500 \
+        posiciones) y 390 (para su formulario). Devuelve el contenido, el número de registros o páginas y los avisos de \
+        datos que faltan; si se indica `ruta`, lo escribe en ISO-8859-1.")]
+    fn fiscal_fichero_modelo(&self, Parameters(p): Parameters<PeticionFicheroModelo>) -> Resultado<FicheroModelo> {
+        let fichero = self.app()?.fiscal.fichero_modelo(p.modelo, PeriodoFiscal::new(p.ejercicio, p.periodo), &p.opciones).map_err(error)?;
+        if let Some(ruta) = &p.ruta {
+            std::fs::write(ruta, fichero.bytes()).map_err(|e| format!("no se puede escribir {ruta}: {e}"))?;
+        }
+        Ok(Json(FicheroModelo { fichero, ruta: p.ruta }))
+    }
+
+    #[tool(description = "PDF de un libro (emitidas, recibidas, bienes de inversión) o del resumen de un modelo \
+        (303, 130, 111, 115, 390, 180, 190, 347) de un periodo, escrito en `ruta`.")]
+    fn fiscal_imprimir(&self, Parameters(p): Parameters<PeticionImpreso>) -> Resultado<PdfEscrito> {
+        let app = self.app()?;
+        let informe = app.fiscal.impreso(p.impreso, PeriodoFiscal::new(p.ejercicio, p.periodo)).map_err(error)?;
+        let pdf = app.impresion.informe_pdf(&informe).map_err(error)?;
+        std::fs::write(&p.ruta, &pdf).map_err(|e| format!("no se puede escribir {}: {e}", p.ruta))?;
+        Ok(Json(PdfEscrito { ruta: p.ruta, bytes: pdf.len(), titulo: informe.titulo }))
     }
 
     #[tool(description = "Lista los bienes de inversión.")]
