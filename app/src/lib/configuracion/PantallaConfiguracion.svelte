@@ -12,6 +12,7 @@
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
+  import DialogoCopiarConfiguracion from "./DialogoCopiarConfiguracion.svelte";
   import { tutorialConfiguracion } from "./tutorial";
 
   usarTutorial(tutorialConfiguracion);
@@ -32,6 +33,7 @@
   let guardando = $state(false);
   let aviso = $state<string | null>(null);
   let restablecer = $state(false);
+  let copiando = $state(false);
 
   const atajos: Atajo[] = [
     { teclas: ["Ctrl+Intro"], accion: "Guardar" },
@@ -216,12 +218,29 @@
               aria-invalid={errores.conceptos_bancarios ? "true" : undefined} aria-describedby="config-conceptos_bancarios-mensaje"></textarea>
           </Campo>
         </section>
+
+        <section class="tarjeta col-span-2 flex items-center gap-4" data-tutorial="config-copiar">
+          <div class="min-w-0">
+            <h2 class="titulo mb-1!">Copiar a otras empresas</h2>
+            <p class="text-[13px] text-texto-2">
+              Para no repetir el mismo cambio en cada empresa: copia los tipos de IVA, las formas de pago, las listas y estas opciones
+              a las empresas que elijas. {cambiada ? "Guarda antes los cambios: se copia lo guardado." : ""}
+            </p>
+          </div>
+          <button type="button" class="boton boton-secundario ml-auto shrink-0" disabled={cambiada} onclick={() => (copiando = true)} data-tutorial="config-copiar-boton">
+            <Icono nombre="exportar" /> Copiar a otras empresas…
+          </button>
+        </section>
       </div>
     {/if}
   </div>
 </div>
 
 <BarraAtajos {atajos} />
+
+{#if copiando}
+  <DialogoCopiarConfiguracion oncerrar={() => (copiando = false)} />
+{/if}
 
 {#if restablecer}
   <Confirmacion

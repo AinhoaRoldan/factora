@@ -9,6 +9,7 @@
   import Dialogo from "../componentes/Dialogo.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
+  import DialogoCierreVarias from "./DialogoCierreVarias.svelte";
 
   // Otros → Suprimir un ejercicio. **Diferencia intencionada**: Factora no borra documentos
   // (obligación de conservar las facturas); archiva el ejercicio con una copia y lo cierra.
@@ -20,6 +21,7 @@
   let destino = $state<string | null>(null);
   let archivando = $state(false);
   let errorArchivo = $state<string | null>(null);
+  let cerrandoVarias = $state(false);
 
   const anios = $derived.by(() => {
     if (!estado) return [];
@@ -139,8 +141,26 @@
         </tbody>
       </table>
     </section>
+
+    <section class="u-tarjeta flex items-center gap-4" data-tutorial="utilidades-cerrar-varias">
+      <div class="grid size-10 shrink-0 place-items-center rounded-full bg-acento-suave text-acento"><Icono nombre="empresa" tamano={20} /></div>
+      <div class="min-w-0">
+        <h2 class="u-titulo">Cerrar el ejercicio en varias empresas</h2>
+        <p class="u-texto">
+          Para una gestoría: elige un año y las empresas en las que archivarlo. Ves antes qué pasaría con cada una, haces copia
+          de todas y recibes un informe por empresa.
+        </p>
+      </div>
+      <button type="button" class="boton boton-secundario ml-auto shrink-0" onclick={() => (cerrandoVarias = true)} data-tutorial="utilidades-cerrar-varias-boton">
+        <Icono nombre="archivar" /> Cerrar en varias…
+      </button>
+    </section>
   {/if}
 </div>
+
+{#if cerrandoVarias}
+  <DialogoCierreVarias oncerrar={() => (cerrandoVarias = false)} onhecho={cargar} />
+{/if}
 
 {#if aArchivar !== null}
   <Dialogo id="archivar" titulo="Archivar el ejercicio {aArchivar}" ancho="max-w-lg" oncerrar={() => (aArchivar = null)}

@@ -4,9 +4,11 @@
   import * as api from "../api";
   import { elegirCarpetaFactuCont } from "../dialogos";
   import { mensajeError } from "../errores";
-    import type { AnalisisFactuCont, InformeImportacion } from "../tipos";
+    import type { AnalisisFactuCont, EstadoImportacionEmpresa, InformeImportacion, InformeImportacionMasiva } from "../tipos";
   import Campo from "../componentes/Campo.svelte";
   import Icono from "../componentes/Icono.svelte";
+  import BarraAvance from "../multiempresa/BarraAvance.svelte";
+  import { seguirAvance } from "../multiempresa/avance.svelte";
 
   // Asistente «Importar desde FactuCont»: carpeta → análisis y empresa → informe.
   // Toda la lógica está en el caso de uso (ServicioImportacion); aquí solo se presenta.
@@ -14,20 +16,31 @@
   let {
     onabrir,
     oncancelar,
+    oncambio,
   }: {
     /** Abrir la empresa recién importada. */
     onabrir: (codigo: string) => void | Promise<void>;
     oncancelar?: () => void;
+    /** Se han creado empresas nuevas (para que la lista de empresas se vuelva a leer). */
+    oncambio?: () => void;
   } = $props();
 
-  type Paso = "carpeta" | "empresa" | "informe";
+  type Paso = "carpeta" | "empresa" | "informe" | "todas";
   const PASOS: { id: Paso; nombre: string }[] = [
     { id: "carpeta", nombre: "Carpeta" },
     { id: "empresa", nombre: "Empresa" },
     { id: "informe", nombre: "Informe" },
   ];
 
+  const avance = seguirAvance("factucont");
+  const ESTADOS: Record<EstadoImportacionEmpresa, { texto: string; clase: string }> = {
+    importada: { texto: "Importada", clase: "text-estado-cobrada" },
+    saltada: { texto: "Se salta", clase: "text-texto-2" },
+    fallida: { texto: "Error", clase: "text-peligro" },
+  };
+
   let paso = $state<Paso>("carpeta");
+  let informeTodas = $state<InformeImportacionMasiva | null>(null);
   let carpeta = $state("");
   let analisis = $state<AnalisisFactuCont | null>(null);
   let activa = $state(0);
@@ -41,7 +54,7 @@
 
   const elegida = $derived(analisis?.empresas[activa] ?? null);
   const avisos = $derived([...(analisis?.avisos ?? []), ...(elegida?.avisos ?? [])]);
-  const indicePaso = $derived(PASOS.findIndex((p) => p.id === paso));
+  const indicePaso = $derived(paso === "todas" ? 2 : PASOS.findIndex((p) => p.id === paso));
 
   $effect(() => {
     if (paso === "carpeta") entradaCarpeta?.focus();
@@ -90,6 +103,25 @@
     botonAbrir?.focus();
   }
 
+  /** Importa todas las empresas de la carpeta; las que ya existen (mismo NIF) se saltan. */
+  async function importarTodas() {
+    if (ocupado || !analisis) return;
+    ocupado = true;
+    error = null;
+    informeTodas = null;
+    avance.reiniciar();
+    paso = "todas";
+    try {
+      informeTodas = await api.multiempresa.importarTodasFactuCont({ carpeta, empresas: null, incluir_existentes: false });
+      if (informeTodas.importadas > 0) oncambio?.();
+    } catch (e) {
+      error = mensajeError(e);
+      paso = "empresa";
+    } finally {
+      ocupado = false;
+    }
+  }
+
   async function abrir() {
     if (!informe || ocupado) return;
     ocupado = true;
@@ -119,10 +151,13 @@
     const enBoton = e.target instanceof HTMLElement && e.target.closest("button");
     if (e.key === "Escape") {
       e.preventDefault();
-      if (paso === "informe") otra();
+      if (paso === "todas") {
+        if (!ocupado) paso = "empresa";
+      } else if (paso === "informe") otra();
       else atras();
     } else if (e.key === "Enter" && !enBoton) {
       e.preventDefault();
+      if (paso === "todas") return;
       if (paso === "carpeta") analizar();
       else if (paso === "empresa") importar();
       else abrir();
@@ -233,6 +268,40 @@
         {#each avisos as a, i (i)}<li class="flex items-start gap-1.5"><Icono nombre="alerta" tamano={13} clase="mt-px shrink-0" />{a}</li>{/each}
       </ul>
     {/if}
+  {:else if paso === "todas"}
+    {#if ocupado}
+      <BarraAvance avance={avance.actual} texto="Importando" />
+    {:else if informeTodas}
+      <div class="flex items-center gap-3" aria-live="polite" data-tutorial="importar-todas-informe">
+        <div class="grid size-9 shrink-0 place-items-center rounded-full bg-acento-suave text-acento"><Icono nombre="hecho" /></div>
+        <div class="min-w-0">
+          <h3 class="text-[14px] font-semibold">
+            {informeTodas.importadas} importadas, {informeTodas.saltadas} saltadas{informeTodas.fallidas ? `, ${informeTodas.fallidas} con error` : ""}
+          </h3>
+          <p class="text-[12px] text-texto-2">Las que ya existen en Factora con el mismo NIF no se vuelven a importar.</p>
+        </div>
+      </div>
+      <div class="seleccionable max-h-72 overflow-y-auto rounded-md border border-borde">
+        <table class="tabla-fc">
+          <thead><tr><th>Empresa en FactuCont</th><th>Resultado</th><th class="num">Registros</th><th>Detalle</th></tr></thead>
+          <tbody>
+            {#each informeTodas.empresas as r (r.origen.codigo)}
+              <tr>
+                <td>{r.origen.codigo} · {r.origen.nombre || "(sin nombre)"}</td>
+                <td class={ESTADOS[r.estado].clase}>{ESTADOS[r.estado].texto}{r.empresa ? ` → ${r.empresa.codigo}` : ""}</td>
+                <td class="num">{r.cifras ? total(r.cifras.registros) : ""}</td>
+                <td class="text-texto-2">
+                  {#if r.cifras}
+                    {[r.cifras.omitidos && `${r.cifras.omitidos} omitidos`, r.cifras.descuadres && `${r.cifras.descuadres} descuadres`, r.cifras.avisos && `${r.cifras.avisos} avisos`].filter(Boolean).join(" · ")}
+                  {:else}{r.motivo}{/if}
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <p class="text-[12px] text-texto-2">El detalle de omitidos, descuadres y avisos de una empresa se ve importándola sola desde «Otra carpeta».</p>
+    {/if}
   {:else if paso === "informe" && informe}
     <div class="flex items-center gap-3">
       <div class="grid size-9 shrink-0 place-items-center rounded-full bg-acento-suave text-acento"><Icono nombre="hecho" /></div>
@@ -300,9 +369,19 @@
       <button type="button" class="boton boton-secundario mr-auto" onclick={atras} disabled={ocupado}>
         <Icono nombre="izquierda" /> Otra carpeta
       </button>
+      {#if (analisis?.empresas.length ?? 0) > 1}
+        <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={importarTodas} data-tutorial="importar-todas">
+          <Icono nombre="empresa" /> Importar todas ({analisis?.empresas.length})
+        </button>
+      {/if}
       <button type="button" class="boton boton-primario" disabled={ocupado || !elegida} onclick={importar}>
         <Icono nombre="importar" /> {ocupado ? "Importando…" : "Importar"} <kbd>Intro</kbd>
       </button>
+    {:else if paso === "todas"}
+      <button type="button" class="boton boton-secundario mr-auto" onclick={() => (paso = "empresa")} disabled={ocupado}>
+        <Icono nombre="izquierda" /> Volver
+      </button>
+      {#if oncancelar}<button type="button" class="boton boton-primario" onclick={oncancelar} disabled={ocupado}>Terminar</button>{/if}
     {:else}
       <button type="button" class="boton boton-secundario mr-auto" onclick={otra} disabled={ocupado}>Importar otra</button>
       <button type="button" class="boton boton-primario" bind:this={botonAbrir} onclick={abrir} disabled={ocupado}>

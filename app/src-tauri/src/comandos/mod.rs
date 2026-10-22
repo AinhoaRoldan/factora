@@ -14,6 +14,7 @@ pub mod empresas;
 pub mod fiscal;
 pub mod impresion;
 pub mod informes;
+pub mod multiempresa;
 pub mod proveedores;
 pub mod utilidades;
 pub mod verifactu;

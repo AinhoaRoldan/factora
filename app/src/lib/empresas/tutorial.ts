@@ -190,7 +190,13 @@ export const tutorialBienvenida: DefinicionTutorial = {
       elemento: marca("selector-empresa-lista"),
       antes: cerrarAsistente,
       titulo: "Tus empresas",
-      texto: "Cada fila es una empresa con su nombre, su código de 5 cifras y su NIF. Elige una con un clic o con ↑ y ↓ (Re Pág y Av Pág saltan de ocho en ocho) y ábrela con Intro o doble clic.\n\nSi tienes muchas, las últimas que has abierto salen arriba, en «Recientes».",
+      texto: "Cada fila es una empresa con su nombre, su código de 5 cifras, su NIF, su ejercicio en curso y la fecha en que se escribió en ella por última vez («Modificada»). Elige una con un clic o con ↑ y ↓ (Re Pág y Av Pág saltan de ocho en ocho) y ábrela con Intro o doble clic.\n\nSi tienes muchas, las últimas que has abierto salen arriba, en «Últimas abiertas».",
+    },
+    {
+      elemento: marca("selector-empresa-orden"),
+      antes: cerrarAsistente,
+      titulo: "Ordenar las empresas",
+      texto: "«Código» las pone por su número, «Nombre» por orden alfabético (sin contar tildes ni mayúsculas) y «Recientes» primero las que se han tocado hace menos: la fecha es la última vez que se escribió en el fichero de la empresa, sea un documento o un ajuste. Factora recuerda tu elección. Mientras buscas, mandan las mejores coincidencias.",
     },
     {
       elemento: marca("bienvenida-abrir"),
@@ -202,7 +208,13 @@ export const tutorialBienvenida: DefinicionTutorial = {
       elemento: marca("bienvenida-importar"),
       antes: cerrarAsistente,
       titulo: "Importar desde FactuCont",
-      texto: "Si venías usando FactuCont, este asistente trae sus datos a una empresa nueva de Factora, para no tener que teclearlos otra vez.",
+      texto: "Si venías usando FactuCont, este asistente trae sus datos a una empresa nueva de Factora, para no tener que teclearlos otra vez. Si tu carpeta de FactuCont tiene varias empresas, «Importar todas» las trae de una vez: salta las que ya tienes (mismo NIF) y te da un informe por empresa.",
+    },
+    {
+      elemento: marca("bienvenida-importar-csv"),
+      antes: cerrarAsistente,
+      titulo: "Importar empresas desde un CSV",
+      texto: "Para dar de alta muchas empresas de golpe desde una hoja de cálculo guardada como CSV (nombre y NIF obligatorios, y opcionalmente dirección, teléfono, correo, IBAN, ejercicio…). Antes de crear nada ves qué pasará con cada fila; las empresas cuyo NIF ya existe no se duplican. Pulsa F1 dentro del asistente para el detalle.",
     },
     {
       elemento: marca("bienvenida-nueva"),
@@ -223,6 +235,12 @@ export const tutorialBienvenida: DefinicionTutorial = {
       antes: abrirAsistente,
       titulo: "Importar desde aquí",
       texto: "Lo tienes también aquí, por si empezaste a crear la empresa y prefieres traerla de FactuCont.",
+    },
+    {
+      elemento: marca("asistente-importar-csv"),
+      antes: abrirAsistente,
+      titulo: "Importar CSV desde aquí",
+      texto: "También puedes dar de alta muchas empresas de golpe desde un CSV, sin pasar por el asistente de una sola empresa.",
     },
     {
       elemento: marca("asistente-cancelar"),
@@ -388,12 +406,77 @@ export const tutorialCambiarEmpresa: DefinicionTutorial = {
     {
       elemento: marca("selector-empresa-lista"),
       titulo: "La lista",
-      texto: "Las últimas empresas que has abierto salen arriba, en «Recientes». Al abrir otra, la actual se cierra: lo que ya has guardado queda guardado.",
+      texto: "Las últimas empresas que has abierto salen arriba, en «Últimas abiertas». Con «Ordenar por» eliges si el resto va por código, por nombre o por actividad reciente. Al abrir otra, la actual se cierra: lo que ya has guardado queda guardado.",
     },
     {
       elemento: marca("cambiar-empresa-todas"),
       titulo: "Nueva empresa o importar",
       texto: "Te lleva a la pantalla de bienvenida, donde puedes crear una empresa nueva o traerla desde FactuCont.",
+    },
+  ],
+};
+
+// ---------------------------------------------------------------- Importar empresas desde un CSV
+
+/** Asistente «Importar empresas desde un CSV» de la bienvenida. Solo explica: no examina ficheros ni crea empresas. */
+export const tutorialCsvEmpresas: DefinicionTutorial = {
+  titulo: "Importar empresas desde un CSV",
+  pasos: [
+    {
+      elemento: campo("csv-empresas-ruta"),
+      titulo: "El fichero",
+      texto:
+        "Una hoja de cálculo guardada como CSV («Guardar como… CSV» en Excel o LibreOffice). La primera fila lleva los nombres de las columnas. Hacen falta el nombre y el NIF; son opcionales el código (5 cifras; vacío lo asigna Factora), la razón social, la dirección, el código postal, la población, la provincia, el teléfono, el correo, el IBAN, el ejercicio y el recargo de equivalencia.",
+    },
+    {
+      elemento: marca("csv-empresas-examinar"),
+      titulo: "Examinar…",
+      texto: "Elige el fichero y lo analiza al momento. Analizar no crea ninguna empresa.",
+    },
+    {
+      elemento: campo("csv-empresas-ejercicio"),
+      titulo: "Ejercicio en curso",
+      texto: "Es el año que se pone a las empresas cuyo fichero no trae columna de ejercicio. Si la trae, manda la del fichero.",
+    },
+    {
+      elemento: marca("csv-empresas-analizar"),
+      titulo: "Analizar",
+      texto: "Lee el fichero y te enseña qué pasará con cada fila (también con Intro). Todavía no se crea nada.",
+    },
+    {
+      elemento: marca("csv-empresas-lectura"),
+      titulo: "Separador y codificación",
+      texto: "Se detectan solos. Si ves columnas mal partidas o letras raras (acentos mal), cámbialos aquí y se vuelve a leer.",
+    },
+    {
+      elemento: marca("csv-empresas-columnas"),
+      titulo: "Columnas",
+      texto: "A qué dato de la empresa va cada columna. Se reconocen por su nombre (Nombre, CIF, Teléfono, Localidad…); si alguna no se reconoce, elígela a mano. «(no importar)» la ignora.",
+    },
+    {
+      elemento: marca("csv-empresas-resumen"),
+      titulo: "El resumen",
+      texto: "Cuántas filas hay y cuántas se crearán (nuevas), cuántas se saltan porque la empresa ya existe o se repite en el fichero (duplicadas) y cuántas no valen (rechazadas).",
+    },
+    {
+      elemento: marca("csv-empresas-filas"),
+      titulo: "Vista previa",
+      texto: "Fila a fila: la acción, el código que tendrá la empresa y sus datos.",
+    },
+    {
+      elemento: marca("csv-empresas-problemas"),
+      titulo: "Las que no se importan",
+      texto: "Cada fila duplicada o rechazada con su motivo: «ya existe la empresa 00005 con este NIF», «NIF no válido»… Corrige el fichero y vuelve a analizarlo si quieres que entren.",
+    },
+    {
+      elemento: marca("csv-empresas-importar"),
+      titulo: "Crear las empresas",
+      texto: "Crea las nuevas, con su configuración por omisión, después de pedirte confirmación. Ninguna queda abierta. No lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("csv-empresas-informe"),
+      titulo: "El informe",
+      texto: "Cuántas empresas se han creado y cuáles no entraron y por qué. Importar otra vez el mismo fichero no duplica nada: las que ya existen se saltan.",
     },
   ],
 };

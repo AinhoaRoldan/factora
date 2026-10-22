@@ -56,7 +56,8 @@ impl ServidorFactora {
             + Self::r_etiquetas()
             + Self::r_variantes()
             + Self::r_trazabilidad()
-            + Self::r_certificados();
+            + Self::r_certificados()
+            + Self::r_multiempresa();
         Self { empresas, certificados, abierta: Arc::new(RwLock::new(abierta)), tool_router }
     }
 

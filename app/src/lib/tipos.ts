@@ -748,6 +748,10 @@ export interface ResumenEmpresa {
   codigo: string;
   nombre: string;
   nif: string;
+  /** Ejercicio en curso. */
+  ejercicio: number;
+  /** Última escritura en el fichero de la empresa ("AAAA-MM-DDTHH:MM:SS", hora local); puede faltar. */
+  modificada?: string | null;
 }
 
 export interface ManifiestoCopia {
@@ -759,6 +763,8 @@ export interface ManifiestoCopia {
   creada: string;
   empresa: ResumenEmpresa;
   ejercicio: number | null;
+  /** La hizo la copia automática programada (las únicas que se podan solas). */
+  programada?: boolean;
 }
 
 export interface InfoCopia {
@@ -1921,4 +1927,200 @@ export interface ResultadoEnBloque {
   correctos: number;
   omitidos: number;
   fallidos: { huella: string; titular: string; motivo: string }[];
+}
+
+// --- Varias empresas a la vez (gestoría) ---
+
+/** Evento `avance-multiempresa` mientras avanza una operación sobre varias empresas. */
+export interface AvanceMultiempresa {
+  tarea: "copias" | "csv-empresas" | "factucont" | "impuestos" | "cierre" | "configuracion";
+  hecho: number;
+  total: number;
+  /** «00001 · Nombre» de la empresa en curso; vacío al terminar. */
+  empresa: string;
+}
+
+export interface ResultadoCopiaEmpresa {
+  empresa: ResumenEmpresa;
+  copia: InfoCopia | null;
+  error: string | null;
+}
+
+export interface InformeCopiaMasiva {
+  programada: boolean;
+  empresas: ResultadoCopiaEmpresa[];
+  correctas: number;
+  fallidas: number;
+  podadas: string[];
+  errores_poda: string[];
+}
+
+export type FrecuenciaCopia = "diaria" | "semanal";
+
+export interface AjustesCopias {
+  activadas: boolean;
+  frecuencia: FrecuenciaCopia;
+  hora: number;
+  conservar: number;
+  ultima: string | null;
+  ultima_correctas: number;
+  ultima_fallidas: number;
+}
+
+export interface OpcionesEmpresasCsv {
+  separador: string | null;
+  codificacion: CodificacionCsv | null;
+  columnas: string[] | null;
+  ejercicio: number | null;
+}
+
+export type AccionEmpresaCsv = "nueva" | "duplicada" | "rechazada";
+
+export interface FilaEmpresaCsv {
+  linea: number;
+  nombre: string;
+  nif: string;
+  codigo: string;
+  accion: AccionEmpresaCsv;
+  motivo: string;
+}
+
+export interface ResumenEmpresasCsv {
+  filas: number;
+  nuevas: number;
+  duplicadas: number;
+  rechazadas: number;
+}
+
+export interface VistaPreviaEmpresasCsv {
+  codificacion: CodificacionCsv;
+  separador: string;
+  cabeceras: string[];
+  columnas: string[];
+  campos: CampoCsv[];
+  filas: FilaEmpresaCsv[];
+  problemas: FilaEmpresaCsv[];
+  resumen: ResumenEmpresasCsv;
+}
+
+export interface InformeEmpresasCsv {
+  resumen: ResumenEmpresasCsv;
+  creadas: ResumenEmpresa[];
+  problemas: FilaEmpresaCsv[];
+}
+
+export interface OpcionesImportacionMasiva {
+  carpeta: string;
+  /** Códigos de FactuCont; null = todas. */
+  empresas: string[] | null;
+  incluir_existentes: boolean;
+}
+
+export type EstadoImportacionEmpresa = "importada" | "saltada" | "fallida";
+
+export interface ResultadoImportacionEmpresa {
+  origen: EmpresaFactuCont;
+  estado: EstadoImportacionEmpresa;
+  empresa: ResumenEmpresa | null;
+  cifras: { registros: number; omitidos: number; descuadres: number; avisos: number } | null;
+  motivo: string;
+}
+
+export interface InformeImportacionMasiva {
+  carpeta: string;
+  empresas: ResultadoImportacionEmpresa[];
+  importadas: number;
+  saltadas: number;
+  fallidas: number;
+}
+
+export interface ImpuestoTrimestre {
+  modelo: "303" | "130" | "111" | "115";
+  aplica: boolean;
+  a_ingresar: Decimal;
+  a_compensar: Decimal;
+  a_devolver: Decimal;
+  con_importe: boolean;
+  guardado: boolean;
+  nota: string;
+}
+
+export interface ImpuestosEmpresa {
+  empresa: ResumenEmpresa;
+  impuestos: ImpuestoTrimestre[];
+  total_a_ingresar: Decimal;
+  error: string | null;
+}
+
+export interface SolicitudImpuestos {
+  ejercicio: number;
+  periodo: "1T" | "2T" | "3T" | "4T";
+  empresas: string[] | null;
+}
+
+export interface InformeImpuestos {
+  periodo: { ejercicio: number; periodo: string };
+  empresas: ImpuestosEmpresa[];
+  con_importe: number;
+  con_error: number;
+}
+
+export interface SolicitudCierre {
+  ejercicio: number;
+  empresas: string[];
+  confirmar: boolean;
+  avanzar_en_curso: boolean;
+}
+
+export type EstadoCierre = "archivable" | "archivado" | "ya_archivado" | "no_archivable" | "fallido";
+
+export interface ResultadoCierreEmpresa {
+  empresa: ResumenEmpresa;
+  estado: EstadoCierre;
+  motivo: string;
+  copia: string | null;
+}
+
+export interface InformeCierre {
+  ejercicio: number;
+  simulado: boolean;
+  empresas: ResultadoCierreEmpresa[];
+  archivadas: number;
+  fallidas: number;
+}
+
+export type ElementoConfiguracion =
+  | "tipos_iva"
+  | "epigrafes"
+  | "formas_pago"
+  | "familias"
+  | "rutas"
+  | "conceptos_bancarios"
+  | "funcionamiento"
+  | "textos";
+
+export interface SolicitudCopiaConfiguracion {
+  origen: string;
+  destinos: string[];
+  elementos: ElementoConfiguracion[];
+  actualizar_formas_pago: boolean;
+  confirmar: boolean;
+}
+
+export type EstadoCopiaConfiguracion = "cambiaria" | "aplicada" | "sin_cambios" | "fallida";
+
+export interface ResultadoCopiaConfiguracion {
+  empresa: ResumenEmpresa;
+  estado: EstadoCopiaConfiguracion;
+  cambios: { elemento: ElementoConfiguracion; detalle: string }[];
+  error: string | null;
+}
+
+export interface InformeCopiaConfiguracion {
+  origen: ResumenEmpresa;
+  simulado: boolean;
+  empresas: ResultadoCopiaConfiguracion[];
+  aplicadas: number;
+  sin_cambios: number;
+  fallidas: number;
 }

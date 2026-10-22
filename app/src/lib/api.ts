@@ -314,6 +314,25 @@ export const importacion = {
   importarCsv: (ruta: string, opciones: T.OpcionesCsv) => llamar<T.InformeCsv>("importar_csv", { ruta, opciones }),
 };
 
+/** Operaciones sobre varias empresas a la vez (gestoría). Avisan de su avance con el evento `avance-multiempresa`. */
+export const multiempresa = {
+  copiarTodas: (empresas: string[] | null = null) => llamar<T.InformeCopiaMasiva>("copiar_todas_empresas", { empresas }),
+  ajustesCopias: () => llamar<T.AjustesCopias>("ajustes_copias"),
+  guardarAjustesCopias: (ajustes: T.AjustesCopias) => llamar<T.AjustesCopias>("guardar_ajustes_copias", { ajustes }),
+  ejecutarCopiaProgramada: () => llamar<T.InformeCopiaMasiva>("ejecutar_copia_programada"),
+  camposCsvEmpresas: () => llamar<T.CampoCsv[]>("campos_csv_empresas"),
+  analizarCsvEmpresas: (ruta: string, opciones: T.OpcionesEmpresasCsv) =>
+    llamar<T.VistaPreviaEmpresasCsv>("analizar_csv_empresas", { ruta, opciones }),
+  importarCsvEmpresas: (ruta: string, opciones: T.OpcionesEmpresasCsv) =>
+    llamar<T.InformeEmpresasCsv>("importar_csv_empresas", { ruta, opciones }),
+  importarTodasFactuCont: (opciones: T.OpcionesImportacionMasiva) =>
+    llamar<T.InformeImportacionMasiva>("importar_todas_factucont", { opciones }),
+  impuestosPendientes: (solicitud: T.SolicitudImpuestos) => llamar<T.InformeImpuestos>("impuestos_pendientes", { solicitud }),
+  cerrarEjercicio: (solicitud: T.SolicitudCierre) => llamar<T.InformeCierre>("cerrar_ejercicio_en_empresas", { solicitud }),
+  copiarConfiguracion: (solicitud: T.SolicitudCopiaConfiguracion) =>
+    llamar<T.InformeCopiaConfiguracion>("copiar_configuracion", { solicitud }),
+};
+
 export const impresion = {
   /** Genera el PDF (el backend decide original, copia o duplicado) y lo abre con el visor del sistema. */
   imprimir: (id: number, copias: number, abrir = true) => llamar<string>("imprimir_documento", { id, copias, abrir }),

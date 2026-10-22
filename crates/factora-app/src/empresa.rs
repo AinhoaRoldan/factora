@@ -3,6 +3,7 @@ use std::sync::Arc;
 use factora_core::empresa::{self, DatosEmpresa, ResumenEmpresa};
 
 use crate::copias::ArchivoCopias;
+use crate::copias_masivas::RepositorioAjustes;
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::{Aplicacion, ClienteAeat, EnviadorCorreo, GestorCertificados, IndiceUsos, Maquetador, UsoCertificado};
 
@@ -39,12 +40,21 @@ impl ServicioEmpresa {
 /// Puerto: almacén de empresas (un fichero por empresa en un directorio, en SQLite).
 pub trait AlmacenEmpresas: Send + Sync {
     fn listar(&self) -> Result<Vec<ResumenEmpresa>, ErrorRepositorio>;
+    /// Códigos de las empresas, en orden. Si el almacén puede darlos sin abrir cada empresa
+    /// (con cientos, `listar` tarda), debe sobrescribirlo.
+    fn codigos(&self) -> Result<Vec<String>, ErrorRepositorio> {
+        Ok(self.listar()?.into_iter().map(|e| e.codigo).collect())
+    }
     fn existe(&self, codigo: &str) -> Result<bool, ErrorRepositorio>;
     /// Crea la empresa con sus datos (ya validados) y la deja abierta.
     fn crear(&self, datos: &DatosEmpresa) -> Result<Aplicacion, ErrorRepositorio>;
     fn abrir(&self, codigo: &str) -> Result<Aplicacion, ErrorRepositorio>;
     /// Copias de seguridad de las empresas del almacén, si las admite.
     fn copias(&self) -> Option<&dyn ArchivoCopias> {
+        None
+    }
+    /// Ajustes globales de la aplicación (copias programadas…), si el almacén los guarda.
+    fn ajustes(&self) -> Option<&dyn RepositorioAjustes> {
         None
     }
 }
@@ -96,7 +106,7 @@ impl GestorEmpresas {
     }
 
     pub fn siguiente_codigo(&self) -> Result<String, ErrorApp> {
-        let mayor = self.almacen.listar()?.iter().filter_map(|e| e.codigo.parse::<u32>().ok()).max();
+        let mayor = self.almacen.codigos()?.iter().filter_map(|c| c.parse::<u32>().ok()).max();
         Ok(format!("{:05}", mayor.map_or(1, |n| n + 1)))
     }
 

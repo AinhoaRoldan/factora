@@ -12,13 +12,14 @@
   import VistaResumenes from "./VistaResumenes.svelte";
   import VistaRetenciones from "./VistaRetenciones.svelte";
   import VistaUtilidades from "./VistaUtilidades.svelte";
+  import VistaVariasEmpresas from "./VistaVariasEmpresas.svelte";
   import { NOMBRES_PERIODO } from "./formato";
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialContabilidad } from "./tutorial";
 
   usarTutorial(tutorialContabilidad);
 
-  type Pestana = "303" | "130" | "retenciones" | "libros" | "anuales" | "bienes" | "utilidades";
+  type Pestana = "303" | "130" | "retenciones" | "libros" | "anuales" | "bienes" | "utilidades" | "varias";
   const PESTANAS: { id: Pestana; nombre: string; detalle: string; anual?: boolean }[] = [
     { id: "303", nombre: "IVA", detalle: "Modelo 303" },
     { id: "130", nombre: "IRPF", detalle: "Modelo 130" },
@@ -27,6 +28,7 @@
     { id: "anuales", nombre: "Resúmenes anuales", detalle: "390, 347, 190, 180", anual: true },
     { id: "bienes", nombre: "Bienes de inversión", detalle: "Amortización", anual: true },
     { id: "utilidades", nombre: "Utilidades", detalle: "Reordenar, terceros" },
+    { id: "varias", nombre: "Varias empresas", detalle: "Pendientes de todas" },
   ];
 
   const hoy = new Date();
@@ -50,7 +52,7 @@
   const actual = $derived(PESTANAS.find((p) => p.id === pestana)!);
 
   const atajos = $derived<Atajo[]>([
-    { teclas: ["Ctrl+1…7"], accion: "Cambiar de apartado" },
+    { teclas: ["Ctrl+1…8"], accion: "Cambiar de apartado" },
     { teclas: ["Alt+←", "Alt+→"], accion: "Periodo anterior / siguiente" },
     ...(pestana === "bienes"
       ? [
@@ -86,7 +88,7 @@
   }
 
   function teclado(e: KeyboardEvent) {
-    if (e.ctrlKey && /^[1-7]$/.test(e.key)) {
+    if (e.ctrlKey && /^[1-8]$/.test(e.key)) {
       e.preventDefault();
       pestana = PESTANAS[Number(e.key) - 1].id;
     } else if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
@@ -169,6 +171,8 @@
       <VistaResumenes {ejercicio} onaviso={avisar} />
     {:else if pestana === "bienes"}
       <VistaBienes {ejercicio} onaviso={avisar} />
+    {:else if pestana === "varias"}
+      <VistaVariasEmpresas {periodo} onaviso={avisar} />
     {:else}
       <VistaUtilidades {periodo} onaviso={avisar} />
     {/if}

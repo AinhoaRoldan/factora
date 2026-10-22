@@ -233,8 +233,8 @@ pub struct Importacion {
 /// Caso de uso: analizar una carpeta de FactuCont e importar una de sus empresas.
 #[derive(Clone)]
 pub struct ServicioImportacion {
-    empresas: GestorEmpresas,
-    lector: Arc<dyn LectorFactuCont>,
+    pub(crate) empresas: GestorEmpresas,
+    pub(crate) lector: Arc<dyn LectorFactuCont>,
     reloj: Arc<dyn Reloj>,
 }
 
@@ -278,10 +278,11 @@ impl ServicioImportacion {
     fn crear_empresa(&self, datos: &DatosFactuCont, codigo_destino: Option<&str>) -> Result<(Aplicacion, Vec<String>), ErrorApp> {
         let mut empresa = datos.empresa.clone();
         empresa.ejercicio = datos.documentos.iter().map(|d| d.clave.ejercicio).max().unwrap_or_else(|| self.reloj.hoy().year());
-        let existentes: HashSet<String> = self.empresas.listar()?.into_iter().map(|e| e.codigo).collect();
+        // Solo hace falta saber si el código está libre: sin abrir cada empresa (con cientos tarda).
+        let libre = es_codigo_empresa(&empresa.codigo) && !self.empresas.almacen.existe(&empresa.codigo)?;
         empresa.codigo = match codigo_destino.map(str::trim).filter(|c| !c.is_empty()) {
             Some(codigo) => codigo.to_string(),
-            None if es_codigo_empresa(&empresa.codigo) && !existentes.contains(&empresa.codigo) => empresa.codigo,
+            None if libre => empresa.codigo,
             None => String::new(),
         };
         guardar_saneando(empresa, sanear_empresa, |d| self.empresas.crear(d))

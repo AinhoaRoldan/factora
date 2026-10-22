@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use factora_app::{
-    AnalisisFactuCont, ErrorApp, Importacion, InformeCsv, InformeImportacion, OpcionesCsv, ServicioImportacion,
-    VistaPreviaCsv,
+    AnalisisFactuCont, ErrorApp, Importacion, InformeCsv, InformeImportacion, InformeImportacionMasiva, OpcionesCsv,
+    OpcionesImportacionMasiva, ServicioImportacion, VistaPreviaCsv, sin_progreso,
 };
 use factora_core::importacion_csv::{CampoCsv, DestinoCsv};
 use factora_core::validacion::ErrorCampo;
@@ -83,6 +83,14 @@ impl ServidorFactora {
             self.importador().importar(&p.carpeta, &p.empresa, p.codigo_destino.as_deref()).map_err(error)?;
         self.cambiar_empresa(app);
         Ok(Json(informe))
+    }
+
+    #[tool(description = "Importa TODAS las empresas de una carpeta de FactuCont (o las indicadas en `empresas`, por su \
+        código de FactuCont), cada una en una empresa nueva de Factora, igual que importacion_ejecutar. Las que ya \
+        existen en Factora con el mismo NIF se saltan (salvo incluir_existentes: true) y un fallo en una no detiene a \
+        las demás. Devuelve un informe por empresa con cifras (registros, omitidos, descuadres, avisos). Ninguna queda abierta.")]
+    fn importacion_ejecutar_todas(&self, Parameters(p): Parameters<OpcionesImportacionMasiva>) -> Resultado<InformeImportacionMasiva> {
+        self.importador().importar_todas(&p, &sin_progreso).map(Json).map_err(error)
     }
 
     #[tool(description = "Campos de Factora a los que puede ir una columna de un CSV según el destino (clientes, \

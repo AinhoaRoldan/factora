@@ -728,6 +728,7 @@ impl MantenimientoBase for RepositoriosEnMemoria {
                 creada: datos.creada,
                 empresa: datos.empresa.clone(),
                 ejercicio: datos.ejercicio,
+                programada: datos.programada,
             },
         })
     }

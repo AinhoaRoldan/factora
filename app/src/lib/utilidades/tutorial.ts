@@ -1,7 +1,7 @@
 // Tutorial de Utilidades (F1). Recorre los ocho apartados cambiando de pestaña con el puntero.
 // Abre las ventanas de restaurar y de archivar solo para enseñarlas y las cancela; no hace copias,
-// no optimiza, no borra, no archiva ni importa (ni CSV ni certificados) y no toca el almacén de
-// certificados. Solo escribe un código de barras de prueba, que no se guarda en ningún sitio. Al
+// no optimiza, no borra, no archiva ni importa (ni CSV ni certificados), no copia las demás empresas,
+// no cambia las copias automáticas y no toca el almacén de certificados. Solo escribe un código de barras de prueba, que no se guarda en ningún sitio. Al
 // salir vuelve al apartado que estaba abierto.
 
 import {
@@ -137,11 +137,89 @@ export const tutorialUtilidades: DefinicionTutorial = {
       texto: "Igual, pero eligiendo tú dónde: un pendrive, un disco externo, una carpeta sincronizada con la nube…",
     },
     {
+      elemento: marca("utilidades-copia-todas"),
+      antes: en("copias"),
+      titulo: "Copia de todas las empresas",
+      texto:
+        "Para una gestoría: hace una copia de cada empresa, una tras otra, sin cerrar el programa. Una barra te dice por cuál va; si alguna falla, sigue con las demás y al terminar te lista cuáles no se copiaron y por qué.\n\nNo pisa ninguna copia anterior.",
+    },
+    {
+      elemento: marca("utilidades-copiar-todas"),
+      antes: en("copias"),
+      titulo: "Copiar todas",
+      texto: "Lanza la copia de todas las empresas. No lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("utilidades-programadas"),
+      antes: en("copias"),
+      titulo: "Copias automáticas",
+      texto:
+        "Para no depender de acordarte: Factora hace solo la copia de todas las empresas mientras está abierto. Es un ajuste general del programa, no de una empresa.",
+    },
+    {
+      elemento: marca("utilidades-programadas-activar"),
+      antes: en("copias"),
+      titulo: "Activarlas",
+      texto: "Vienen desactivadas. Marca la casilla y pulsa Guardar para que empiecen.",
+    },
+    {
+      elemento: marca("utilidades-programadas-frecuencia"),
+      antes: en("copias"),
+      titulo: "Cada día o cada semana",
+      texto:
+        "«Cada día» hace una copia por día natural; «Cada semana», una cada siete días. «No antes de las…» evita copiar en plena jornada: se hace cuando pasa esa hora y el programa está abierto.",
+    },
+    {
+      elemento: marca("utilidades-programadas-conservar"),
+      antes: en("copias"),
+      titulo: "Cuántas conservar",
+      texto:
+        "De cada empresa se guardan las últimas N copias automáticas; al hacer una nueva se borra la más antigua que sobre. Solo se borran copias automáticas: las que haces tú y las de archivar un ejercicio no se borran nunca.",
+    },
+    {
+      elemento: marca("utilidades-programadas-ahora"),
+      antes: en("copias"),
+      titulo: "Hacerla ahora",
+      texto: "Para probar los ajustes sin esperar: hace ya la copia automática de todas las empresas. No lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("utilidades-programadas-estado"),
+      antes: en("copias"),
+      titulo: "Cómo fue la última vez",
+      texto: "Cuándo se hizo la última copia automática y cuántas empresas se copiaron bien y cuántas con error.",
+    },
+    {
       elemento: marca("utilidades-copias"),
       antes: en("copias"),
       titulo: "Copias guardadas",
       texto:
-        "Las copias de la carpeta de copias, de la más nueva a la más antigua: cuándo se hicieron, de qué empresa, si son completas o el archivo de un ejercicio, y su tamaño.\n\nMuévete con ↑ y ↓; Intro o doble clic abre la ventana para restaurarla.",
+        "Las copias de todas las empresas, de la más nueva a la más antigua: cuándo se hicieron, de qué empresa, si son completas, programadas o el archivo de un ejercicio, y su tamaño.\n\nCon muchas empresas, usa los filtros de arriba para encontrar la que buscas. Muévete por la lista con ↑ y ↓; Intro o doble clic abre la ventana para restaurarla.",
+    },
+    {
+      elemento: marca("utilidades-copias-buscar"),
+      antes: en("copias"),
+      titulo: "Buscar una copia",
+      texto:
+        "Escribe parte del nombre de la empresa, su código, su NIF o el nombre del fichero; vale cualquier orden de palabras y no importan las tildes. Esc borra lo escrito.",
+    },
+    {
+      elemento: marca("utilidades-copias-fechas"),
+      antes: en("copias"),
+      titulo: "Entre dos fechas",
+      texto: "Deja solo las copias hechas entre esos días (ambos incluidos). Vacío es «cualquiera».",
+    },
+    {
+      elemento: marca("utilidades-copias-tipo"),
+      antes: en("copias"),
+      titulo: "Qué tipo de copia",
+      texto: "«Manuales» son las que haces tú, «Programadas» las automáticas y «De ejercicio» las que se hacen al archivar un año.",
+    },
+    {
+      elemento: marca("utilidades-copias-empresa"),
+      antes: en("copias"),
+      titulo: "Solo una empresa",
+      texto:
+        "Aquí ves cuántas copias se muestran. Marca una copia y pulsa «Solo la empresa de la copia marcada» para ver únicamente las de esa empresa; la etiqueta se quita con su cruz. «Quitar filtros» lo deja todo como estaba.",
     },
     {
       elemento: marca("utilidades-restaurar-fichero"),
@@ -228,6 +306,13 @@ export const tutorialUtilidades: DefinicionTutorial = {
       titulo: "Archivar…",
       texto:
         "Solo aparece en los años anteriores al ejercicio en curso que aún no están archivados. Pulsa «Hazlo por mí» y abro la ventana para que la veas; no archivaremos nada.",
+    },
+    {
+      elemento: marca("utilidades-cerrar-varias"),
+      antes: en("ejercicios"),
+      titulo: "Cerrar el ejercicio en varias empresas",
+      texto:
+        "Para una gestoría: en vez de archivar el año empresa por empresa, elige el año y las empresas (con buscador) y Factora te enseña antes qué pasaría con cada una. Solo si confirmas, hace la copia de seguridad de cada una y cierra el año; al final te da un informe por empresa.\n\nDentro de esa ventana, F1 explica cada parte. No la abrimos: es solo una demostración.",
     },
     {
       elemento: campo("archivar-destino"),
@@ -375,7 +460,7 @@ export const tutorialUtilidades: DefinicionTutorial = {
       antes: en("importar"),
       titulo: "Cómo funciona",
       texto:
-        "Son tres pasos: eliges la carpeta de datos de FactuCont, eliges la empresa que quieres traer y Factora la copia en una empresa nueva, con un informe al final.\n\nLos ficheros de FactuCont solo se leen y la empresa que tienes abierta no cambia.",
+        "Son tres pasos: eliges la carpeta de datos de FactuCont, eliges la empresa que quieres traer y Factora la copia en una empresa nueva, con un informe al final.\n\nSi la carpeta tiene varias empresas, el botón «Importar todas» (aparece al analizarla) las trae todas de una vez: crea una empresa nueva por cada una, se salta las que ya tienes en Factora con el mismo NIF para no duplicarlas, sigue aunque alguna falle y al final da un informe por empresa.\n\nLos ficheros de FactuCont solo se leen y la empresa que tienes abierta no cambia.",
     },
     {
       elemento: campo("importar-carpeta"),
@@ -533,6 +618,56 @@ export const tutorialUtilidades: DefinicionTutorial = {
     {
       titulo: "¡Listo!",
       texto: "Ya conoces las utilidades. Recuerda: una copia de seguridad a tiempo evita muchos disgustos. Pulsa F1 en cualquier pantalla para ver su tutorial.",
+    },
+  ],
+};
+
+/** Ventana «Cerrar el ejercicio en varias empresas». Solo explica: no simula ni archiva nada. */
+export const tutorialCierreVarias: DefinicionTutorial = {
+  titulo: "Cerrar el ejercicio en varias empresas",
+  pasos: [
+    {
+      elemento: campo("cierre-ejercicio"),
+      titulo: "Ejercicio a cerrar",
+      texto: "El año que quieres archivar. Debe ser anterior al ejercicio en curso de cada empresa (salvo que marques la opción de pasarlo al siguiente).",
+    },
+    {
+      elemento: marca("cierre-varias-avanzar"),
+      titulo: "Pasar el ejercicio en curso al siguiente",
+      texto:
+        "En enero, el año que acabas de terminar sigue siendo el ejercicio en curso y un ejercicio en curso no se puede archivar. Con esta casilla, las empresas en ese caso pasan antes su ejercicio en curso al siguiente.",
+    },
+    {
+      elemento: marca("elegir-empresas-buscar"),
+      titulo: "Buscar empresas",
+      texto: "Escribe parte del nombre, el código o el NIF para filtrar la lista. Lo que ya habías marcado se conserva al cambiar de filtro.",
+    },
+    {
+      elemento: marca("elegir-empresas-lista"),
+      titulo: "Elegir las empresas",
+      texto: "Clic o Espacio marcan y desmarcan la empresa del cursor; ↑ y ↓ mueven el cursor. No hay «todas a ciegas»: tienes que elegir las empresas.",
+    },
+    {
+      elemento: marca("elegir-empresas-acciones"),
+      titulo: "Elegir las que se ven",
+      texto: "Marca de golpe todas las empresas que cumplen el filtro (por ejemplo, las de un mismo gestor) o quita las que se ven.",
+    },
+    {
+      elemento: marca("cierre-varias-simular"),
+      titulo: "Ver qué pasaría",
+      texto:
+        "Comprueba cada empresa sin cambiar nada y dice si se puede archivar, si ya estaba archivado o por qué no se puede. Hay que pasar por aquí antes de archivar.",
+    },
+    {
+      elemento: marca("cierre-varias-archivar"),
+      titulo: "Archivar",
+      texto:
+        "Solo se activa después de ver qué pasaría y si no has cambiado nada desde entonces. Pide una confirmación aparte. Hace la copia de seguridad de cada empresa antes de cerrar el año y no borra nada. No lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("cierre-varias-informe"),
+      titulo: "El informe",
+      texto: "Una fila por empresa: archivada (con el nombre de su copia), ya archivada, no se puede (con el motivo) o error. Un error en una empresa no detiene a las demás.",
     },
   ],
 };

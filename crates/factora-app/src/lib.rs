@@ -15,6 +15,13 @@ mod cobros;
 mod codigos_barras;
 mod configuracion;
 mod copias;
+mod copias_masivas;
+mod cierre_masivo;
+mod copiar_configuracion;
+mod empresas_csv;
+mod importacion_masiva;
+mod multiempresa;
+mod panorama_fiscal;
 mod correo;
 mod documentos;
 mod ejercicios;
@@ -67,6 +74,21 @@ pub use copias::{
     ArchivoCopias, DatosCopia, EXTENSION_COPIA, InfoCopia, InformeOptimizacion, MantenimientoBase, ManifiestoCopia,
     OpcionesRestauracion, ServicioMantenimiento,
 };
+pub use cierre_masivo::{EstadoCierre, InformeCierre, ResultadoCierreEmpresa, SolicitudCierre};
+pub use copias_masivas::{InformeCopiaMasiva, RepositorioAjustes, ResultadoCopiaEmpresa};
+pub use copiar_configuracion::{
+    CambioConfiguracion, ElementoConfiguracion, EstadoCopiaConfiguracion, InformeCopiaConfiguracion,
+    ResultadoCopiaConfiguracion, SolicitudCopiaConfiguracion,
+};
+pub use empresas_csv::{
+    AccionEmpresaCsv, FilaEmpresaCsv, InformeEmpresasCsv, OpcionesEmpresasCsv, ResumenEmpresasCsv, VistaPreviaEmpresasCsv,
+};
+pub use importacion_masiva::{
+    CifrasImportacion, EstadoImportacionEmpresa, InformeImportacionMasiva, OpcionesImportacionMasiva,
+    ResultadoImportacionEmpresa,
+};
+pub use multiempresa::{Avance, Progreso, sin_progreso};
+pub use panorama_fiscal::{ImpuestoTrimestre, ImpuestosEmpresa, InformeImpuestos, SolicitudImpuestos};
 pub use documentos::{OpcionesConversion, PropuestaTercero, RepositorioDocumentos, ServicioDocumentos};
 pub use ejercicios::{ReglaEjercicioCerrado, RepositorioEjercicios, ServicioEjercicios};
 pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioEmpresa};

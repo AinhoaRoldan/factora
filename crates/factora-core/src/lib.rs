@@ -42,6 +42,8 @@ pub mod listados_maestros;
 pub mod variantes;
 pub mod trazabilidad;
 pub mod importacion_csv;
+pub mod copias_programadas;
+pub mod empresas_csv;
 
 #[cfg(test)]
 mod pruebas_xsd;

@@ -1,6 +1,7 @@
 //! Persistencia de Factora en SQLite: un fichero por empresa.
 
 mod agentes;
+mod ajustes;
 mod almacen;
 mod articulos;
 mod bancos;

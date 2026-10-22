@@ -44,17 +44,32 @@ fn borrar_sqlite(ruta: &Path) {
 
 fn nombre_copia(datos: &DatosCopia) -> String {
     let momento = datos.creada.format("%Y%m%d-%H%M%S");
+    let marca = if datos.programada { "-programada" } else { "" };
     match datos.ejercicio {
-        Some(e) => format!("{}-ejercicio-{e}-{momento}.{EXTENSION_COPIA}", datos.empresa.codigo),
-        None => format!("{}-{momento}.{EXTENSION_COPIA}", datos.empresa.codigo),
+        Some(e) => format!("{}-ejercicio-{e}-{momento}{marca}.{EXTENSION_COPIA}", datos.empresa.codigo),
+        None => format!("{}-{momento}{marca}.{EXTENSION_COPIA}", datos.empresa.codigo),
     }
+}
+
+/// Primer nombre libre: el automático lleva la hora al segundo, así que dos copias seguidas de la
+/// misma empresa (a mano y programada, o en un mismo segundo) llegarían a coincidir y la segunda
+/// pisaría a la primera. Se añade `-2`, `-3`… antes de la extensión.
+fn sin_pisar(ruta: PathBuf) -> PathBuf {
+    if !ruta.exists() {
+        return ruta;
+    }
+    let base = ruta.with_extension("");
+    (2..)
+        .map(|n| PathBuf::from(format!("{}-{n}.{EXTENSION_COPIA}", base.display())))
+        .find(|candidata| !candidata.exists())
+        .expect("hay algún nombre libre")
 }
 
 /// Ruta final de la copia: un fichero, o un nombre automático dentro de un directorio.
 fn ruta_destino(destino: Option<&Path>, por_omision: Option<PathBuf>, datos: &DatosCopia) -> Result<PathBuf, ErrorRepositorio> {
     let ruta = match destino {
-        None => por_omision.ok_or_else(|| fallo("indica dónde guardar la copia"))?.join(nombre_copia(datos)),
-        Some(d) if d.is_dir() || d.to_string_lossy().ends_with(std::path::MAIN_SEPARATOR) => d.join(nombre_copia(datos)),
+        None => sin_pisar(por_omision.ok_or_else(|| fallo("indica dónde guardar la copia"))?.join(nombre_copia(datos))),
+        Some(d) if d.is_dir() || d.to_string_lossy().ends_with(std::path::MAIN_SEPARATOR) => sin_pisar(d.join(nombre_copia(datos))),
         Some(d) if d.extension().is_none() => d.with_extension(EXTENSION_COPIA),
         Some(d) => d.to_path_buf(),
     };
@@ -132,6 +147,7 @@ impl MantenimientoBase for BaseDatos {
                 creada: datos.creada,
                 empresa: datos.empresa.clone(),
                 ejercicio: datos.ejercicio,
+                programada: datos.programada,
             };
             escribir_zip(&ruta, &manifiesto, &base)?;
             leer_manifiesto(&ruta)
@@ -169,8 +185,22 @@ impl ArchivoCopias for AlmacenSqlite {
             .filter(|p| p.extension().is_some_and(|x| x == EXTENSION_COPIA || x == "zip"))
             .filter_map(|p| leer_manifiesto(&p).ok())
             .collect();
-        copias.sort_by(|a, b| b.manifiesto.creada.cmp(&a.manifiesto.creada).then_with(|| b.ruta.cmp(&a.ruta)));
+        // A igual hora, la de nombre más largo es posterior (`…-2.factora` tras `….factora`).
+        copias.sort_by(|a, b| {
+            b.manifiesto.creada.cmp(&a.manifiesto.creada).then_with(|| (b.ruta.len(), &b.ruta).cmp(&(a.ruta.len(), &a.ruta)))
+        });
         Ok(copias)
+    }
+
+    fn borrar_copia_programada(&self, ruta: &Path) -> Result<(), ErrorRepositorio> {
+        let directorio = self.directorio().join(DIRECTORIO_COPIAS);
+        if ruta.parent() != Some(directorio.as_path()) {
+            return Err(fallo(format!("{} no está en la carpeta de copias: no se borra", ruta.display())));
+        }
+        if !leer_manifiesto(ruta)?.manifiesto.programada {
+            return Err(fallo(format!("{} no es una copia programada: no se borra", ruta.display())));
+        }
+        std::fs::remove_file(ruta).map_err(|e| fallo(format!("no se puede borrar {}: {e}", ruta.display())))
     }
 
     fn restaurar_copia(&self, origen: &Path, codigo: &str) -> Result<(), ErrorRepositorio> {
