@@ -7,6 +7,7 @@ use factora_core::documento::{Documento, Estado, TipoDocumento};
 
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::reglas::ReglaDocumentos;
+use crate::{GestorCertificados, ServicioEmpresa};
 
 /// Puerto: configuración de la empresa abierta (una por base de datos).
 pub trait RepositorioConfiguracion: Send + Sync {
@@ -18,11 +19,18 @@ pub trait RepositorioConfiguracion: Send + Sync {
 #[derive(Clone)]
 pub struct ServicioConfiguracion {
     repositorio: Arc<dyn RepositorioConfiguracion>,
+    /// Almacén de certificados al que avisar cuando la empresa cambia de certificado (índice de uso).
+    uso_certificados: Option<(GestorCertificados, ServicioEmpresa)>,
 }
 
 impl ServicioConfiguracion {
     pub fn new(repositorio: Arc<dyn RepositorioConfiguracion>) -> Self {
-        Self { repositorio }
+        Self { repositorio, uso_certificados: None }
+    }
+
+    /// Cada vez que se guarde la configuración, anota en el almacén qué certificado usa la empresa.
+    pub fn con_uso_certificados(self, certificados: GestorCertificados, empresa: ServicioEmpresa) -> Self {
+        Self { uso_certificados: Some((certificados, empresa)), ..self }
     }
 
     pub fn obtener(&self) -> Result<Configuracion, ErrorApp> {
@@ -32,6 +40,12 @@ impl ServicioConfiguracion {
     pub fn actualizar(&self, configuracion: Configuracion) -> Result<Configuracion, ErrorApp> {
         let configuracion = configuracion.validar()?;
         self.repositorio.guardar_configuracion(&configuracion)?;
+        // El índice es una ayuda que se puede reconstruir: si falla, no estropea el guardado.
+        if let Some((certificados, empresa)) = &self.uso_certificados
+            && let Ok(datos) = empresa.obtener()
+        {
+            let _ = certificados.anotar_uso(&datos.codigo, configuracion.certificado.as_deref());
+        }
         Ok(configuracion)
     }
 

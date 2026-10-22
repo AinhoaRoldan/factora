@@ -1879,3 +1879,46 @@ export interface CorreccionRegistro {
   descripcion: string | null;
   destinatario: PersonaRegistro | null;
 }
+
+/** `factora_core::certificado::ResumenCaducidades`: cuántos certificados piden atención hoy. */
+export interface ResumenCaducidades {
+  caducados: number;
+  caducan_pronto: number;
+  total: number;
+}
+
+/** `factora_app::UsoCertificado`: empresas que tienen elegido un certificado. */
+export interface UsoCertificado {
+  huella: string;
+  empresas: ResumenEmpresa[];
+}
+
+export type SituacionFichero = "importado" | "ya_estaba" | "clave_incorrecta" | "ilegible";
+
+/** `factora_app::ResultadoFichero`: qué pasó con un fichero de la carpeta. */
+export interface ResultadoFichero {
+  ruta: string;
+  situacion: SituacionFichero;
+  huella: string | null;
+  titular: string | null;
+  motivo: string | null;
+}
+
+/** `factora_app::InformeCarpeta`: informe final de importar una carpeta de certificados. */
+export interface InformeCarpeta {
+  importados: number;
+  ya_estaban: number;
+  clave_incorrecta: number;
+  ilegibles: number;
+  ficheros: ResultadoFichero[];
+}
+
+export type AccionEnBloque = "eliminar" | "olvidar_claves" | "comprobar";
+
+/** `factora_app::ResultadoEnBloque`. */
+export interface ResultadoEnBloque {
+  accion: AccionEnBloque;
+  correctos: number;
+  omitidos: number;
+  fallidos: { huella: string; titular: string; motivo: string }[];
+}

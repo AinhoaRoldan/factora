@@ -30,6 +30,8 @@
   import PantallaCorreo from "./lib/correo/PantallaCorreo.svelte";
   import PantallaVerifactu from "./lib/verifactu/PantallaVerifactu.svelte";
   import AvisoEnvioAeat from "./lib/verifactu/AvisoEnvioAeat.svelte";
+  import AvisoCaducidadCertificados from "./lib/certificados/AvisoCaducidadCertificados.svelte";
+  import { avisoCaducidad } from "./lib/certificados/avisoCaducidad.svelte";
   import { envioAutomatico } from "./lib/verifactu/envioAutomatico.svelte";
   import PantallaFormatos from "./lib/formatos/PantallaFormatos.svelte";
   import Tutorial from "./lib/tutorial/Tutorial.svelte";
@@ -71,6 +73,13 @@
     return () => envioAutomatico.detener();
   });
 
+  // Con una empresa abierta se vigila la caducidad de los certificados del almacén (comunes a todas).
+  $effect(() => {
+    if (empresaAbierta === null) return;
+    untrack(() => avisoCaducidad.iniciar());
+    return () => avisoCaducidad.detener();
+  });
+
   const ruta = $derived(navegacion.ruta);
   const tipoDocumento = $derived(RUTAS_DOCUMENTOS[ruta]);
   const activo = $derived(ruta === "tiques" ? "mostrador" : ruta);
@@ -107,6 +116,7 @@
     <BarraLateral {activo} />
     <main class="flex min-w-0 flex-1 flex-col">
       <AvisoEnvioAeat />
+      <AvisoCaducidadCertificados />
       <!-- Cambiar de empresa vuelve a montar la pantalla con los datos de la nueva. -->
       {#key `${sesion.empresa.codigo}/${ruta}`}
         {#if tipoDocumento}

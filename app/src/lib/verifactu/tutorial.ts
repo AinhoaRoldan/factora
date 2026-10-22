@@ -158,7 +158,7 @@ export const tutorialVerifactu: DefinicionTutorial = {
       elemento: marca("envio-automatico-estado"),
       antes: enEnvio,
       titulo: "Cómo va",
-      texto: "Aquí ves qué hace ahora: si está al día, cuánto falta para el siguiente envío o por qué no puede enviar solo.",
+      texto: "Aquí ves qué hace ahora: si está al día, cuánto falta para el siguiente envío o por qué no puede enviar solo.\n\nSi el certificado ha caducado o caduca en menos de 30 días, además verás un aviso permanente arriba, en todas las pantallas, con un enlace a Utilidades → Certificados.",
     },
     {
       elemento: marca("envio-ver-mensaje"),

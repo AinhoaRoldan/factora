@@ -239,6 +239,15 @@ export const certificados = {
     llamar<T.ResumenCertificado>("recordar_clave_certificado", { huella, clave }),
   /** Abre la clave privada (con la contraseña dada o la recordada) y comprueba la vigencia. */
   comprobar: (huella: string, clave: string | null) => llamar<T.ResumenCertificado>("comprobar_certificado", { huella, clave }),
+  /** Cuántos han caducado o caducan pronto (aviso permanente; no consulta el llavero). */
+  resumenCaducidades: () => llamar<T.ResumenCaducidades>("resumen_caducidades_certificados"),
+  /** Empresas que usan cada certificado. La primera vez (o al reconstruir) abre todas las empresas. */
+  usos: (reconstruir = false) => llamar<T.UsoCertificado[]>("usos_certificados", { reconstruir }),
+  /** Importa los .p12/.pfx de una carpeta probando una contraseña común. */
+  importarCarpeta: (carpeta: string, clave: string, recordar: boolean) =>
+    llamar<T.InformeCarpeta>("importar_carpeta_certificados", { carpeta, clave, recordar }),
+  /** Eliminar, olvidar la contraseña o comprobar varios certificados a la vez. */
+  enBloque: (accion: T.AccionEnBloque, huellas: string[]) => llamar<T.ResultadoEnBloque>("certificados_en_bloque", { accion, huellas }),
 };
 
 export const configuracion = {

@@ -68,6 +68,38 @@ impl DatosCertificado {
     }
 }
 
+/// Cuántos certificados del almacén piden atención hoy (para el aviso permanente).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct ResumenCaducidades {
+    /// Ya han caducado.
+    pub caducados: usize,
+    /// Vigentes, pero caducan dentro de [`DIAS_AVISO_CADUCIDAD`] días o menos.
+    pub caducan_pronto: usize,
+    /// Certificados del almacén en total.
+    pub total: usize,
+}
+
+impl ResumenCaducidades {
+    /// Hay algo de lo que avisar.
+    pub fn hay_aviso(&self) -> bool {
+        self.caducados + self.caducan_pronto > 0
+    }
+}
+
+/// Cuenta los certificados caducados y los que caducan pronto en la fecha dada.
+pub fn resumir_caducidades(certificados: &[DatosCertificado], hoy: NaiveDate) -> ResumenCaducidades {
+    let mut resumen = ResumenCaducidades { total: certificados.len(), ..Default::default() };
+    for c in certificados {
+        match c.estado(hoy) {
+            EstadoCertificado::Caducado => resumen.caducados += 1,
+            EstadoCertificado::CaducaPronto { .. } => resumen.caducan_pronto += 1,
+            EstadoCertificado::Futuro | EstadoCertificado::Vigente => {}
+        }
+    }
+    resumen
+}
+
 /// NIF de un atributo del certificado: quita los prefijos de ETSI EN 319 412-1 («IDCES-»,
 /// «VATES-») y, si es válido, lo deja normalizado.
 pub fn nif_de_atributo(valor: &str) -> Option<String> {
@@ -116,6 +148,24 @@ mod tests {
         assert_eq!(c.estado(dia(2028, 1, 1)), EstadoCertificado::Caducado);
         assert!(c.es_valido(dia(2027, 12, 31)));
         assert!(!c.es_valido(dia(2028, 1, 1)));
+    }
+
+    #[test]
+    fn resume_los_caducados_y_los_que_caducan_pronto() {
+        let con = |desde: NaiveDate, hasta: NaiveDate| DatosCertificado { valido_desde: desde, valido_hasta: hasta, ..certificado() };
+        let hoy = dia(2026, 10, 22);
+        let lista = [
+            con(dia(2025, 1, 1), dia(2026, 10, 21)),  // caducado ayer
+            con(dia(2025, 1, 1), dia(2026, 10, 22)),  // caduca hoy
+            con(dia(2025, 1, 1), dia(2026, 11, 21)),  // a 30 días: aún avisa
+            con(dia(2025, 1, 1), dia(2026, 11, 22)),  // a 31 días: no
+            con(dia(2027, 1, 1), dia(2028, 1, 1)),    // aún no válido: no cuenta
+        ];
+        let r = resumir_caducidades(&lista, hoy);
+        assert_eq!(r, ResumenCaducidades { caducados: 1, caducan_pronto: 2, total: 5 });
+        assert!(r.hay_aviso());
+        assert!(!resumir_caducidades(&lista[3..], hoy).hay_aviso());
+        assert!(!resumir_caducidades(&[], hoy).hay_aviso());
     }
 
     #[test]

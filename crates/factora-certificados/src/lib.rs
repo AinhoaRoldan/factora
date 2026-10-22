@@ -11,7 +11,7 @@ mod x509;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub use archivo::ArchivoEnDisco;
+pub use archivo::{ArchivoEnDisco, leer_carpeta};
 use factora_app::{CustodioClaves, ErrorRepositorio, GestorCertificados, RelojSistema, SinCustodio};
 pub use llavero::LlaveroSistema;
 pub use pkcs12::LectorPkcs12;
