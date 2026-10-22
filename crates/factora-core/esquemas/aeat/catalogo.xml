@@ -1,0 +1,6 @@
+<?xml version="1.0"?>
+<!-- Catálogo XML: el esquema de la AEAT importa el de firmas del W3C por URL; aquí se resuelve en
+     local para validar sin red. -->
+<catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+  <system systemId="http://www.w3.org/TR/xmldsig-core/xmldsig-core-schema.xsd" uri="xmldsig-core-schema.xsd"/>
+</catalog>

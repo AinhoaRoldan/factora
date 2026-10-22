@@ -30,6 +30,7 @@ pub mod plazos;
 pub mod proveedor;
 pub mod validacion;
 pub mod verifactu;
+pub mod verifactu_xml;
 pub mod letras;
 pub mod sepa;
 pub mod recibos;

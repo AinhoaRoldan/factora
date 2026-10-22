@@ -8,7 +8,7 @@
 //! nombres exactos de los campos de la huella, formato de importes y URL del QR. Están aislados en
 //! [`cadena_alta`], [`cadena_anulacion`] y [`url_qr`] para corregirlos en un solo sitio.
 
-use chrono::{DateTime, FixedOffset, NaiveDate};
+use chrono::{DateTime, FixedOffset, NaiveDate, Timelike};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -141,6 +141,8 @@ pub fn registro(
     fecha_hora: DateTime<FixedOffset>,
 ) -> RegistroFacturacion {
     let tipo = if doc.estado == Estado::Anulado { TipoRegistro::Anulacion } else { TipoRegistro::Alta };
+    // Sin fracciones de segundo: es el formato del mensaje y el de la huella.
+    let fecha_hora = fecha_hora.with_nanosecond(0).unwrap_or(fecha_hora);
     let mut r = RegistroFacturacion {
         id: 0,
         documento_id: doc.id,
