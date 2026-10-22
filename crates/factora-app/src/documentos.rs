@@ -18,7 +18,7 @@ use crate::configuracion::RepositorioConfiguracion;
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::reglas::{EfectoDocumentos, ReglaDocumentos};
 use crate::reloj::Reloj;
-use crate::verifactu::{RegistroFiscal, SinRegistro};
+use crate::verifactu::{GeneradorRegistro, RegistroFiscal, SinRegistro};
 use crate::{RepositorioClientes, RepositorioEmpresa};
 use crate::{RepositorioArticulos, RepositorioProveedores};
 
@@ -36,6 +36,14 @@ pub trait RepositorioDocumentos: Send + Sync {
     /// Guarda varios documentos en una transacción: los de `id == 0` se insertan y reciben su id.
     /// Un `destino == Some(0)` se refiere al documento insertado en el mismo lote.
     fn guardar_documentos(&self, documentos: &mut [Documento]) -> Result<(), ErrorRepositorio>;
+    /// Como [`Self::guardar_documentos`], y en la **misma transacción** añade el registro de
+    /// facturación de cada documento que tenga generador (`registros[i]` es el del documento `i`,
+    /// ya guardado y con su id): si falla uno cualquiera no se guarda nada.
+    fn guardar_documentos_con_registros(
+        &self,
+        documentos: &mut [Documento],
+        registros: Vec<Option<GeneradorRegistro>>,
+    ) -> Result<(), ErrorRepositorio>;
     /// Borra el documento y deja sus orígenes sin destino, en una transacción.
     fn borrar_documento(&self, id: i64) -> Result<bool, ErrorRepositorio>;
 }
@@ -274,6 +282,15 @@ impl ServicioDocumentos {
         })
     }
 
+    /// Guarda el lote con el registro de facturación del primer documento (el emitido, anulado o
+    /// creado; los demás son orígenes liberados) en una única transacción: nunca queda una factura
+    /// emitida sin su registro ni un registro sin su factura (art. 9 del Reglamento).
+    fn guardar_con_registro(&self, lote: &mut [Documento]) -> Result<(), ErrorApp> {
+        let mut registros: Vec<Option<GeneradorRegistro>> = (0..lote.len()).map(|_| None).collect();
+        registros[0] = self.registro.preparar(&lote[0])?;
+        Ok(self.documentos.guardar_documentos_con_registros(lote, registros)?)
+    }
+
     /// Da de alta un documento. Si `emitir` es falso queda en borrador (solo facturas y tiques).
     pub fn crear(&self, datos: DatosDocumento, emitir: bool) -> Result<Documento, ErrorApp> {
         let emitir = emitir || !datos.tipo.es_fiscal();
@@ -284,10 +301,7 @@ impl ServicioDocumentos {
         let mut doc = self.nuevo_documento(datos, if emitir { Estado::Emitido } else { Estado::Borrador })?;
         self.comprobar_reglas(None, Some(&doc))?;
         self.borrar_si_pagado(&mut doc)?;
-        self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
-        if doc.estado == Estado::Emitido {
-            self.registro.registrar(&doc)?;
-        }
+        self.guardar_con_registro(std::slice::from_mut(&mut doc))?;
         self.aplicar_efectos(&doc)?;
         Ok(doc)
     }
@@ -333,8 +347,7 @@ impl ServicioDocumentos {
         doc.estado = Estado::Emitido;
         doc.numero = Some(self.siguiente_numero(doc.datos.tipo, &doc.datos.serie, doc.ejercicio)?);
         self.comprobar_reglas(None, Some(&doc))?;
-        self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
-        self.registro.registrar(&doc)?;
+        self.guardar_con_registro(std::slice::from_mut(&mut doc))?;
         Ok(doc)
     }
 
@@ -362,8 +375,7 @@ impl ServicioDocumentos {
         self.comprobar_reglas(None, Some(&doc))?;
         let mut afectados = vec![doc];
         afectados.extend(self.liberar_origenes(&afectados[0])?);
-        self.documentos.guardar_documentos(&mut afectados)?;
-        self.registro.registrar(&afectados[0])?;
+        self.guardar_con_registro(&mut afectados)?;
         Ok(afectados.swap_remove(0))
     }
 
@@ -429,8 +441,7 @@ impl ServicioDocumentos {
         }
         let mut lote = vec![nuevo];
         lote.extend(origenes);
-        self.documentos.guardar_documentos(&mut lote)?;
-        self.registro.registrar(&lote[0])?;
+        self.guardar_con_registro(&mut lote)?;
         self.aplicar_efectos(&lote[0])?;
         Ok(lote.swap_remove(0))
     }
@@ -502,8 +513,7 @@ impl ServicioDocumentos {
         self.comprobar_reglas(None, Some(&doc))?;
         doc.rectifica = Some(original.id);
         doc.motivo = motivo.trim().to_string();
-        self.documentos.guardar_documentos(std::slice::from_mut(&mut doc))?;
-        self.registro.registrar(&doc)?;
+        self.guardar_con_registro(std::slice::from_mut(&mut doc))?;
         Ok(doc)
     }
 

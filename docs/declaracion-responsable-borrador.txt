@@ -51,7 +51,7 @@ Correo electrónico: (no se indica)
 Sitio web: (no se indica)
 
 2.c) El sistema informático a que se refiere esta declaración responsable cumple las diferentes especificaciones técnicas y funcionales contenidas en la Orden HAC/1177/2024, de 17 de octubre, y en la sede electrónica de la Agencia Estatal de Administración Tributaria para todo aquello que complete las especificaciones de dicha orden, de la siguiente manera:
-- Cada factura o tique emitido genera un registro de facturación de alta, y cada anulación uno de anulación, en el momento de la emisión y con la fecha, hora y huso horario de generación.
+- Cada factura o tique emitido genera un registro de facturación de alta, y cada anulación uno de anulación, en el momento de la emisión y con la fecha, hora y huso horario de generación. La factura y su registro se guardan en una única transacción de la base de datos: o se guardan los dos o ninguno.
 - Los registros forman una única cadena por obligado tributario: cada uno contiene los datos del registro anterior (NIF del emisor, número de serie y de factura, fecha de expedición y huella) y el primero se identifica como tal.
 - La huella se calcula con el algoritmo SHA-256 sobre los campos que indica el artículo 13 de la Orden.
 - Los registros se guardan en la base de datos de la empresa en una tabla de solo adición: la propia base de datos impide modificarlos y borrarlos. Una factura emitida no se puede modificar ni borrar: se corrige con una factura rectificativa o se anula, y eso queda en un registro adicional.

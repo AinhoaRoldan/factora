@@ -23,9 +23,19 @@ pub trait RepositorioVerifactu: Send + Sync {
     fn registro_alta(&self, documento_id: i64) -> Result<Option<RegistroFacturacion>, ErrorRepositorio>;
 }
 
-/// Puerto por el que [`crate::ServicioDocumentos`] notifica emisiones y anulaciones fiscales.
+/// Genera el registro de facturación de un documento ya guardado, a partir del registro anterior de
+/// la cadena. Se ejecuta **dentro de la transacción** que guarda el documento (ver
+/// [`crate::RepositorioDocumentos::guardar_documentos_con_registros`]): la factura y su registro se
+/// guardan juntos o no se guarda ninguno, y el encadenamiento se calcula con el último registro
+/// firme (art. 9 del Reglamento: el registro se genera de forma simultánea a la expedición).
+pub type GeneradorRegistro = Box<dyn Fn(&Documento, Option<&RegistroFacturacion>) -> (RegistroFacturacion, DatosEnvio) + Send>;
+
+/// Puerto por el que [`crate::ServicioDocumentos`] pide el registro de las emisiones y anulaciones
+/// fiscales.
 pub trait RegistroFiscal: Send + Sync {
-    fn registrar(&self, documento: &Documento) -> Result<(), ErrorApp>;
+    /// Prepara (lee lo que haga falta fuera de la transacción) el generador del registro del
+    /// documento; `None` si no genera registro (no es fiscal o sigue en borrador).
+    fn preparar(&self, doc: &Documento) -> Result<Option<GeneradorRegistro>, ErrorApp>;
 }
 
 #[derive(Clone)]
@@ -62,9 +72,9 @@ impl ServicioVerifactu {
 }
 
 impl RegistroFiscal for ServicioVerifactu {
-    fn registrar(&self, doc: &Documento) -> Result<(), ErrorApp> {
+    fn preparar(&self, doc: &Documento) -> Result<Option<GeneradorRegistro>, ErrorApp> {
         if !doc.datos.tipo.es_fiscal() || doc.numero.is_none() {
-            return Ok(());
+            return Ok(None);
         }
         let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
         let rectificada = doc.rectifica.map(|id| self.documentos.obtener_documento(id)).transpose()?.flatten();
@@ -73,12 +83,14 @@ impl RegistroFiscal for ServicioVerifactu {
             origenes.extend(self.documentos.obtener_documento(id)?);
         }
         let sustituidas: Vec<Documento> = origenes.into_iter().filter(|o| o.datos.tipo == TipoDocumento::Tique).collect();
-        let contexto = Contexto { rectificada: rectificada.as_ref(), de_tiques: !sustituidas.is_empty() };
-        let anterior = self.repositorio.ultimo_registro()?;
-        let mut registro = verifactu::registro(doc, contexto, &empresa.nif, anterior.as_ref(), self.reloj.ahora());
-        let relacionadas = Relacionadas { rectificada: rectificada.as_ref(), sustituidas: &sustituidas };
-        let datos = DatosEnvio::de_documento(doc, &registro, anterior.as_ref(), &empresa.nombre, relacionadas);
-        Ok(self.repositorio.anadir_registro(&mut registro, &datos)?)
+        let reloj = self.reloj.clone();
+        Ok(Some(Box::new(move |doc, anterior| {
+            let contexto = Contexto { rectificada: rectificada.as_ref(), de_tiques: !sustituidas.is_empty() };
+            let registro = verifactu::registro(doc, contexto, &empresa.nif, anterior, reloj.ahora());
+            let relacionadas = Relacionadas { rectificada: rectificada.as_ref(), sustituidas: &sustituidas };
+            let datos = DatosEnvio::de_documento(doc, &registro, anterior, &empresa.nombre, relacionadas);
+            (registro, datos)
+        })))
     }
 }
 
@@ -86,8 +98,8 @@ impl RegistroFiscal for ServicioVerifactu {
 pub(crate) struct SinRegistro;
 
 impl RegistroFiscal for SinRegistro {
-    fn registrar(&self, _: &Documento) -> Result<(), ErrorApp> {
-        Ok(())
+    fn preparar(&self, _: &Documento) -> Result<Option<GeneradorRegistro>, ErrorApp> {
+        Ok(None)
     }
 }
 

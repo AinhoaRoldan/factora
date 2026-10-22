@@ -30,17 +30,22 @@ pub(crate) fn registro_desde_fila(f: &Row<'_>) -> rusqlite::Result<RegistroFactu
     })
 }
 
-impl RepositorioVerifactu for BaseDatos {
-    fn ultimo_registro(&self) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
-        self.conexion()
-            .query_row("SELECT * FROM registros_facturacion ORDER BY id DESC LIMIT 1", [], registro_desde_fila)
-            .optional()
-            .map_err(error)
-    }
+/// Último registro de la cadena, leído con la conexión (o transacción) dada.
+pub(crate) fn ultimo_registro_en(conexion: &rusqlite::Connection) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
+    conexion
+        .query_row("SELECT * FROM registros_facturacion ORDER BY id DESC LIMIT 1", [], registro_desde_fila)
+        .optional()
+        .map_err(error)
+}
 
-    fn anadir_registro(&self, r: &mut RegistroFacturacion, datos: &DatosEnvio) -> Result<(), ErrorRepositorio> {
-        let datos_envio = serde_json::to_string(datos).map_err(|e| ErrorRepositorio(e.to_string()))?;
-        let conexion = self.conexion();
+/// Añade un registro con la conexión (o transacción) dada y le pone su id.
+pub(crate) fn anadir_registro_en(
+    conexion: &rusqlite::Connection,
+    r: &mut RegistroFacturacion,
+    datos: &DatosEnvio,
+) -> Result<(), ErrorRepositorio> {
+    let datos_envio = serde_json::to_string(datos).map_err(|e| ErrorRepositorio(e.to_string()))?;
+    {
         conexion
             .execute(
                 "INSERT INTO registros_facturacion (documento_id, tipo, nif_emisor, num_serie, fecha_expedicion,
@@ -58,6 +63,16 @@ impl RepositorioVerifactu for BaseDatos {
             .map_err(error)?;
         r.id = conexion.last_insert_rowid();
         Ok(())
+    }
+}
+
+impl RepositorioVerifactu for BaseDatos {
+    fn ultimo_registro(&self) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
+        ultimo_registro_en(&self.conexion())
+    }
+
+    fn anadir_registro(&self, r: &mut RegistroFacturacion, datos: &DatosEnvio) -> Result<(), ErrorRepositorio> {
+        anadir_registro_en(&self.conexion(), r, datos)
     }
 
     fn registros(&self, desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Result<Vec<RegistroFacturacion>, ErrorRepositorio> {

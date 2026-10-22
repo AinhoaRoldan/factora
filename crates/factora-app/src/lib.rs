@@ -91,7 +91,7 @@ pub use informes::{
 pub use proveedores::{RepositorioProveedores, ServicioProveedores};
 pub use reglas::{EfectoDocumentos, ReglaDocumentos};
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
-pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
+pub use verifactu::{GeneradorRegistro, RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
 pub use importacion_csv::{
     AccionFila, Existentes, FilaCsv, InformeCsv, OpcionesCsv, ResumenCsv, ServicioImportacionCsv, VistaPreviaCsv,
 };

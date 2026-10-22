@@ -22,7 +22,7 @@ legales: tiene que ser obligatorio y apuntar a producción.
 
 | Requisito | Fuente | Estado |
 |---|---|---|
-| Registro de alta generado al expedir cada factura | RD 9 | 🟡 Se genera al emitir, pero en una operación distinta a la que guarda la factura: si fallara entre las dos, la factura quedaría sin registro. Falta hacerlo atómico |
+| Registro de alta generado al expedir cada factura | RD 9 | ✅ La factura y su registro (alta, anulación o rectificativa) se guardan en una única transacción de la base de datos: o se guardan los dos o ninguno. El encadenamiento se calcula dentro de la transacción con el último registro firme, y la transacción toma el bloqueo de escritura antes, así que la aplicación y el servidor MCP emitiendo a la vez no bifurcan la cadena (probado) |
 | Contenido y formato del registro de alta (XML, UTF-8, esquema oficial) | RD 10, Orden 10, anexo | ✅ Los mensajes validan contra los XSD oficiales (8 casos) y la AEAT los acepta. La causa de exención es siempre E1 (falta elegirla) |
 | Registro de anulación | RD 11, Orden 11 | ✅ Probado con la AEAT |
 | Huella SHA-256 con los campos y formato oficiales | RD 12, Orden 6.a y 13 | ✅ Coincide con los 3 ejemplos del documento técnico y la AEAT acepta los registros como «correctos» (no «aceptado con errores») |
@@ -53,12 +53,11 @@ está bloqueada en el código (`PRODUCCION_HABILITADA`).
 
 1. Hacer obligatorio el envío automático y habilitar producción (solo tras probarlo con la AEAT).
 2. Registros rechazados: subsanación y reenvío.
-3. Alta de la factura y su registro en una sola transacción.
-4. Elegir la causa de exención.
-5. Completar y firmar la declaración
+3. Elegir la causa de exención.
+4. Completar y firmar la declaración
    responsable: dirección, contacto, lugar y fecha. Publicarla en la web del producto y guardar la
    de cada versión (RD 13.3).
-6. Si el producto lo comercializa una empresa: convenio de colaboración social con la AEAT si va a
+5. Si el producto lo comercializa una empresa: convenio de colaboración social con la AEAT si va a
    remitir en nombre de los clientes (preguntas frecuentes, apartado de colaboración social).
 
 `REQUISITOS_PENDIENTES` en `crates/factora-core/src/declaracion.rs` es la lista viva: mientras no

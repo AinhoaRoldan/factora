@@ -386,6 +386,30 @@ impl RepositorioDocumentos for RepositoriosEnMemoria {
         }
         Ok(())
     }
+    fn guardar_documentos_con_registros(
+        &self,
+        lote: &mut [Documento],
+        registros: Vec<Option<crate::GeneradorRegistro>>,
+    ) -> Result<(), ErrorRepositorio> {
+        if registros.len() != lote.len() {
+            return Err(ErrorRepositorio("hace falta un generador de registro (o ninguno) por documento".into()));
+        }
+        // Todo o nada, como la transacción de la base de datos: si falla, se deshace.
+        let antes = (self.documentos.lock().unwrap().clone(), self.registros.lock().unwrap().len(), self.datos_envio.lock().unwrap().len());
+        self.guardar_documentos(lote)?;
+        for (doc, generador) in lote.iter().zip(registros) {
+            let Some(generador) = generador else { continue };
+            let anterior = self.registros.lock().unwrap().last().cloned();
+            let (mut registro, datos) = generador(doc, anterior.as_ref());
+            if let Err(e) = RepositorioVerifactu::anadir_registro(self, &mut registro, &datos) {
+                *self.documentos.lock().unwrap() = antes.0;
+                self.registros.lock().unwrap().truncate(antes.1);
+                self.datos_envio.lock().unwrap().truncate(antes.2);
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
     fn borrar_documento(&self, id: i64) -> Result<bool, ErrorRepositorio> {
         let mut documentos = self.documentos.lock().unwrap();
         let antes = documentos.len();

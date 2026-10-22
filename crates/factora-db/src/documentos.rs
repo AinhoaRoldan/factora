@@ -332,6 +332,37 @@ impl RepositorioDocumentos for BaseDatos {
         tx.commit().map_err(error)
     }
 
+    fn guardar_documentos_con_registros(
+        &self,
+        lote: &mut [Documento],
+        registros: Vec<Option<factora_app::GeneradorRegistro>>,
+    ) -> Result<(), ErrorRepositorio> {
+        if registros.len() != lote.len() {
+            return Err(ErrorRepositorio("hace falta un generador de registro (o ninguno) por documento".into()));
+        }
+        let mut conexion = self.conexion();
+        // Inmediata: toma el bloqueo de escritura antes de leer el último registro, así dos
+        // procesos (la aplicación y el servidor MCP) no pueden bifurcar la cadena.
+        let tx = conexion.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate).map_err(error)?;
+        let mut insertado = None;
+        for (doc, generador) in lote.iter_mut().zip(registros) {
+            if doc.destino == Some(0) {
+                doc.destino = insertado;
+            }
+            let nuevo = doc.id == 0;
+            guardar(&tx, doc)?;
+            if nuevo {
+                insertado.get_or_insert(doc.id);
+            }
+            if let Some(generador) = generador {
+                let anterior = crate::verifactu::ultimo_registro_en(&tx)?;
+                let (mut registro, datos) = generador(doc, anterior.as_ref());
+                crate::verifactu::anadir_registro_en(&tx, &mut registro, &datos)?;
+            }
+        }
+        tx.commit().map_err(error)
+    }
+
     fn borrar_documento(&self, id: i64) -> Result<bool, ErrorRepositorio> {
         // `destino` tiene ON DELETE SET NULL: los orígenes quedan libres en la misma sentencia.
         self.conexion().execute("DELETE FROM documentos WHERE id = ?1", [id]).map(|n| n > 0).map_err(error)
@@ -469,5 +500,71 @@ mod tests {
         base.guardar_documentos(std::slice::from_mut(&mut r)).unwrap();
         let original = base.listar_documentos(&FiltroDocumentos { serie: Some(String::new()), ..FiltroDocumentos::de(TipoDocumento::Factura) }).unwrap();
         assert!(!original[0].rectificada, "una rectificativa anulada no cuenta");
+    }
+
+    /// Generador de registro como el del caso de uso, para probar la transacción.
+    fn generador() -> factora_app::GeneradorRegistro {
+        Box::new(|doc, anterior| {
+            let ahora = chrono::DateTime::parse_from_rfc3339("2026-10-20T12:00:00+02:00").unwrap();
+            let registro = factora_core::verifactu::registro(doc, factora_core::verifactu::Contexto::default(), "12345671F", anterior, ahora);
+            (registro, factora_core::verifactu_xml::DatosEnvio::default())
+        })
+    }
+
+    fn contar(base: &BaseDatos, tabla: &str) -> i64 {
+        base.conexion().query_row(&format!("SELECT COUNT(*) FROM {tabla}"), [], |f| f.get(0)).unwrap()
+    }
+
+    #[test]
+    fn la_factura_y_su_registro_se_guardan_juntos_o_no_se_guarda_ninguno() {
+        use factora_app::RepositorioVerifactu;
+        let base = BaseDatos::en_memoria().unwrap();
+        let mut f1 = [documento(TipoDocumento::Factura, Some(1))];
+        base.guardar_documentos_con_registros(&mut f1, vec![Some(generador())]).unwrap();
+        let mut f2 = [documento(TipoDocumento::Factura, Some(2))];
+        base.guardar_documentos_con_registros(&mut f2, vec![Some(generador())]).unwrap();
+        let registros = base.registros(None, None).unwrap();
+        assert_eq!((contar(&base, "documentos"), registros.len()), (2, 2));
+        assert_eq!((registros[0].documento_id, registros[1].documento_id), (f1[0].id, f2[0].id));
+        assert_eq!(registros[1].huella_anterior, registros[0].huella, "encadenado con el último registro firme");
+
+        // Si el registro no se puede guardar, tampoco se guarda la factura.
+        base.conexion()
+            .execute_batch("CREATE TRIGGER rechaza BEFORE INSERT ON registros_facturacion BEGIN SELECT RAISE(ABORT, 'prueba'); END;")
+            .unwrap();
+        let mut f3 = [documento(TipoDocumento::Factura, Some(3))];
+        assert!(base.guardar_documentos_con_registros(&mut f3, vec![Some(generador())]).is_err());
+        assert_eq!((contar(&base, "documentos"), contar(&base, "registros_facturacion")), (2, 2), "se deshizo todo");
+        // Un lote sin generador no toca la cadena, y un número de generadores distinto es un error.
+        base.conexion().execute_batch("DROP TRIGGER rechaza").unwrap();
+        base.guardar_documentos_con_registros(&mut [documento(TipoDocumento::Albaran, Some(1))], vec![None]).unwrap();
+        assert_eq!((contar(&base, "documentos"), contar(&base, "registros_facturacion")), (3, 2));
+        assert!(base.guardar_documentos_con_registros(&mut [documento(TipoDocumento::Albaran, Some(2))], vec![]).is_err());
+    }
+
+    /// Dos conexiones al mismo fichero (la aplicación y el servidor MCP) emitiendo a la vez: la
+    /// cadena de registros sigue siendo una sola, sin bifurcaciones.
+    #[test]
+    fn dos_procesos_emitiendo_a_la_vez_no_bifurcan_la_cadena() {
+        use factora_app::RepositorioVerifactu;
+        let dir = tempfile::tempdir().unwrap();
+        let ruta = dir.path().join("empresa.sqlite");
+        let a = BaseDatos::abrir(&ruta).unwrap();
+        let b = BaseDatos::abrir(&ruta).unwrap();
+        let emitir = |base: BaseDatos, desde: u32| {
+            std::thread::spawn(move || {
+                for n in desde..desde + 15 {
+                    let mut doc = [documento(TipoDocumento::Factura, Some(n))];
+                    base.guardar_documentos_con_registros(&mut doc, vec![Some(generador())]).unwrap();
+                }
+                base
+            })
+        };
+        let (ta, tb) = (emitir(a, 1), emitir(b, 100));
+        let a = ta.join().unwrap();
+        tb.join().unwrap();
+        let registros = a.registros(None, None).unwrap();
+        assert_eq!(registros.len(), 30);
+        assert!(factora_core::verifactu::verificar(&registros).is_empty(), "cadena íntegra y lineal");
     }
 }

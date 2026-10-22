@@ -18,7 +18,6 @@ use serde::{Deserialize, Serialize};
 pub const REQUISITOS_PENDIENTES: &[&str] = &[
     "Remisión automática obligatoria y a producción (art. 16 del Reglamento y art. 16 de la Orden): hoy el envío automático es opcional, solo va al entorno de pruebas de la AEAT y solo funciona con el programa abierto y para la empresa abierta.",
     "Tratamiento de los registros rechazados por la AEAT: subsanación y reenvío (anexo de la Orden).",
-    "Generación del registro de facturación en la misma operación atómica que la expedición de la factura (art. 9 del Reglamento).",
 ];
 
 /// Quién produce el programa.
@@ -227,7 +226,7 @@ fn mayuscula(t: &str) -> String {
 
 /// Cómo cumple Factora las especificaciones (apartado 2.c). Solo lo que está implementado y probado.
 const EXPLICACION_CUMPLIMIENTO: &str = "\
-- Cada factura o tique emitido genera un registro de facturación de alta, y cada anulación uno de anulación, en el momento de la emisión y con la fecha, hora y huso horario de generación.\n\
+- Cada factura o tique emitido genera un registro de facturación de alta, y cada anulación uno de anulación, en el momento de la emisión y con la fecha, hora y huso horario de generación. La factura y su registro se guardan en una única transacción de la base de datos: o se guardan los dos o ninguno.\n\
 - Los registros forman una única cadena por obligado tributario: cada uno contiene los datos del registro anterior (NIF del emisor, número de serie y de factura, fecha de expedición y huella) y el primero se identifica como tal.\n\
 - La huella se calcula con el algoritmo SHA-256 sobre los campos que indica el artículo 13 de la Orden.\n\
 - Los registros se guardan en la base de datos de la empresa en una tabla de solo adición: la propia base de datos impide modificarlos y borrarlos. Una factura emitida no se puede modificar ni borrar: se corrige con una factura rectificativa o se anula, y eso queda en un registro adicional.\n\
