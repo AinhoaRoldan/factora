@@ -60,6 +60,36 @@ async fn analiza_e_importa_una_carpeta_de_factucont() {
 }
 
 #[tokio::test]
+async fn importa_tallas_colores_y_lotes() {
+    let s = comun::sin_empresa().await;
+    let carpeta = tempfile::tempdir().unwrap();
+    let raiz = factora_import::muestra::crear_con_tallas(carpeta.path()).unwrap();
+    let informe = s.ok("importacion_ejecutar", json!({"carpeta": raiz.to_str().unwrap(), "empresa": "00001"})).await;
+    assert_eq!(importados(&informe, "artículos con tallas y colores"), 1);
+    let config = s.ok("variantes_configuracion", json!({})).await;
+    assert_eq!((config["usar_tallas"].as_bool(), config["usar_colores"].as_bool()), (Some(true), Some(true)));
+    let existencias = s.ok("variantes_existencias", json!({})).await;
+    let fila = |talla: &str, color: &str| {
+        existencias["elementos"].as_array().unwrap().iter().find(|e| e["talla"] == talla && e["color"] == color).unwrap()["existencias"].clone()
+    };
+    // 3 en FactuCont tras vender 10 en el albarán: 13 de partida.
+    assert_eq!((fila("01", "Negro"), fila("02", "Rojo"), fila("01", "Rojo")), (json!("3.000"), json!("7.000"), json!("0")));
+    assert!(informe["avisos"].to_string().contains("80 unidades en la talla o el color genéricos"), "{}", informe["avisos"]);
+    let articulos = s.ok("articulos_listar", json!({})).await;
+    assert_eq!(articulos["elementos"][0]["existencias"], "90.000");
+
+    let carpeta = tempfile::tempdir().unwrap();
+    let raiz = factora_import::muestra::crear_con_lotes(carpeta.path()).unwrap();
+    let informe = s.ok("importacion_ejecutar", json!({"carpeta": raiz.to_str().unwrap(), "empresa": "00001"})).await;
+    assert_eq!(importados(&informe, "lotes"), 2);
+    let lotes = s.ok("lotes_listar", json!({})).await;
+    let lotes: Vec<_> = lotes["elementos"].as_array().unwrap().iter().map(|l| (l["lote"].clone(), l["caducidad"].clone(), l["existencias"].clone())).collect();
+    assert_eq!(lotes, [(json!("AA-0000"), json!(null), json!("80.000")), (json!("L-77"), json!("2027-12-31"), json!("10.000"))]);
+    let articulos = s.ok("articulos_listar", json!({})).await;
+    assert_eq!(articulos["elementos"][0]["existencias"], "90.000");
+}
+
+#[tokio::test]
 async fn errores_de_importacion() {
     let s = comun::sin_empresa().await;
     let carpeta = tempfile::tempdir().unwrap();
@@ -72,4 +102,39 @@ async fn errores_de_importacion() {
     s.ok("importacion_ejecutar", json!({"carpeta": raiz, "empresa": "00001", "codigo_destino": "00005"})).await;
     let e = s.error("importacion_ejecutar", json!({"carpeta": raiz, "empresa": "00001", "codigo_destino": "00005"})).await;
     assert_eq!(e["tipo"], "duplicado");
+}
+
+#[tokio::test]
+async fn importa_un_csv_con_vista_previa() {
+    let s = comun::con_empresa().await;
+    let campos = s.ok("importacion_csv_campos", json!({"destino": "clientes"})).await;
+    assert!(campos.as_array().unwrap().iter().any(|c| c["campo"] == "nif"));
+
+    let carpeta = tempfile::tempdir().unwrap();
+    let ruta = carpeta.path().join("clientes.csv");
+    // Windows-1252, separador «;», nombres de columna de FactuCont.
+    let texto = "CODIGO;NOMBRE;CIF;CIUDAD;CORREOE\r\n000010;Ferretería Núñez;B12345674;21240, Aroche (Huelva);f@n.es\r\n000011;;;;\r\n";
+    std::fs::write(&ruta, texto.chars().map(|c| c as u8).collect::<Vec<u8>>()).unwrap();
+    let ruta = ruta.to_str().unwrap();
+    let vista = s.ok("importacion_csv_analizar", json!({"ruta": ruta, "destino": "clientes"})).await;
+    assert_eq!((vista["codificacion"].as_str(), vista["separador"].as_str()), (Some("windows1252"), Some(";")));
+    assert_eq!(vista["columnas"], json!(["codigo", "nombre", "nif", "cp_poblacion", "email"]));
+    assert_eq!((vista["resumen"]["nuevas"].as_u64(), vista["resumen"]["rechazadas"].as_u64()), (Some(1), Some(1)));
+    assert_eq!(s.ok("clientes_listar", json!({})).await["total"], 0, "la vista previa no guarda");
+
+    let informe = s.ok("importacion_csv_ejecutar", json!({"ruta": ruta, "destino": "clientes"})).await;
+    assert_eq!(informe["resumen"]["nuevas"], 1);
+    assert_eq!(informe["rechazadas"][0]["linea"], 3);
+    let clientes = s.ok("clientes_listar", json!({})).await;
+    assert_eq!(clientes["elementos"][0]["nombre"], "Ferretería Núñez");
+    assert_eq!(clientes["elementos"][0]["provincia"], "Huelva");
+
+    // Desde texto, actualizando el existente.
+    let cambio = json!({"contenido": "Código,Teléfono\n000010,959111222\n", "destino": "clientes", "existentes": "actualizar"});
+    assert_eq!(s.ok("importacion_csv_ejecutar", cambio).await["resumen"]["actualizadas"], 1);
+    assert_eq!(s.ok("clientes_listar", json!({})).await["elementos"][0]["telefono"], "959111222");
+    let e = s.error("importacion_csv_analizar", json!({"destino": "clientes"})).await;
+    assert_eq!(e["tipo"], "validacion");
+    let e = s.error("importacion_csv_analizar", json!({"contenido": "a;b\n", "destino": "clientes", "columnas": ["nif", "nif"]})).await;
+    assert_eq!(e["tipo"], "validacion");
 }

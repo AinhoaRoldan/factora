@@ -37,6 +37,7 @@ pub mod etiquetas;
 pub mod listados_maestros;
 pub mod variantes;
 pub mod trazabilidad;
+pub mod importacion_csv;
 
 #[cfg(test)]
 mod pruebas_xsd;

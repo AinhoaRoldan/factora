@@ -6,6 +6,9 @@
 //! gasto y pedido con recargo, una factura borrada, una línea huérfana, un artículo con una
 //! posición de IVA inexistente, un cliente con NIF erróneo y una base que no cuadra (38,21
 //! guardada frente a 38,20 calculada).
+//!
+//! [`crear_con_tallas`] y [`crear_con_lotes`] añaden lo que deja FactuCont al usar tallas y
+//! colores o la trazabilidad (`docs/hallazgos-demo.md`).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -187,47 +190,7 @@ pub fn crear(dir: &Path) -> io::Result<PathBuf> {
         tabla_owned(campos_documento(&["FACTURADO", "EPIGRAFE", "DEDUCIBLE", "RECIBIDO", "FORMAPAGO"], true), vec![(false, compra("84.55"))]),
     )?;
 
-    let l = |rfalin: &'static str, codigo: &'static str, concepto: &'static str, cantidad: &'static str, precio: &'static str, dto: &'static str| {
-        vec![
-            ("RFALIN", rfalin.to_string()),
-            ("FECHA", "20261020".into()),
-            ("CODIGO", codigo.into()),
-            ("CONCEPTO", concepto.into()),
-            ("CANTIDAD", cantidad.into()),
-            ("PRECIO", precio.into()),
-            ("DESCUENTO", dto.into()),
-            ("IVA", "21.00".into()),
-            ("VALESTOCK", "T".into()),
-            ("COMENTARIO", "F".into()),
-            ("EURO", "T".into()),
-        ]
-    };
-    let comentario = |rfalin: &'static str, texto: &'static str| {
-        vec![("RFALIN", rfalin.to_string()), ("CONCEPTO", texto.into()), ("VALESTOCK", "F".into()), ("COMENTARIO", "T".into()), ("EURO", "T".into())]
-    };
-    escribir(
-        empresa.join("CONTENI1.dbf"),
-        tabla_owned(
-            campos_contenido(),
-            vec![
-                (false, l("A   26000010001", "001", "puntillas", "380.000", "0.09000", "0.00")),
-                (false, comentario("F   26000010001", "===== albarán nº 2600001 de 20/10/2026 =====")),
-                (false, l("F   26000010002", "001", "puntillas", "380.000", "0.09000", "0.00")),
-                (false, l("F   26000010003", "PONER VIGAS", "poner vigas de hierro", "1.000", "4.00000", "0.00")),
-                (false, l("P   26000010001", "003", "cosas", "1.000", "2000.00000", "0.00")),
-                (false, l("M   26000010001", "0009", "cosas numero 2", "200.000", "0.89000", "0.00")),
-                (false, comentario("M   26000020001", "")),
-                (false, l("G   26000010001", "ART1", "gasto numero 2", "5.000", "2.00000", "3.00")),
-                (false, l("D   26000010001", "567", "pedido de puertas", "100.000", "0.89000", "5.00")),
-                (false, l("FB  26000010002", "SB2", "Segunda", "1.000", "50.00000", "0.00")),
-                (false, l("FB  26000010001", "SB1", "Primera", "1.000", "50.00000", "0.00")),
-                (false, l("F   26000070001", "P", "Plazos", "1.000", "100.00000", "0.00")),
-                (false, l("A   26000020001", "ART1", "Tornillo", "10.000", "10.00000", "0.00")),
-                (true, l("F   26000080001", "ART1", "Tornillo", "10.000", "10.00000", "0.00")),
-                (false, l("F   26000990001", "X", "Huérfana", "1.000", "1.00000", "0.00")),
-            ],
-        ),
-    )?;
+    escribir(empresa.join("CONTENI1.dbf"), tabla_owned(campos_contenido(), filas_contenido()))?;
     let p = |referencia: &'static str, tipo: &'static str, fecha: &'static str, importe: &'static str| {
         vec![("REFERENCIA", referencia.to_string()), ("TIPO", tipo.into()), ("FECHA", fecha.into()), ("IMPORTE", importe.into()), ("EURO", "T".into())]
     };
@@ -251,6 +214,111 @@ pub fn crear(dir: &Path) -> io::Result<PathBuf> {
         tabla(vec![Campo::c("FACTURA", 11), Campo::c("DESCRIPCIO", 30), Campo::n("BASE", 14, 2)], &[&[("DESCRIPCIO", "Furgoneta"), ("BASE", "12000.00")]]),
     )?;
     Ok(raiz)
+}
+
+/// Como [`crear`], con tallas y colores: `ART1` en las tallas 01 y 02 y los colores negro y rojo,
+/// 80 unidades sin talla ni color, 3 en 01/negro (mínimo 1) y 7 en 02/rojo (90 en total); el
+/// albarán 2600002 vendió 10 de 01/negro. Las demás líneas llevan la talla y el color genéricos.
+pub fn crear_con_tallas(dir: &Path) -> io::Result<PathBuf> {
+    let raiz = crear(dir)?;
+    let empresa = raiz.join("00001");
+    let mut filas = filas_contenido();
+    for (_, fila) in &mut filas {
+        let valor = |campo: &str| fila.iter().find(|(c, _)| *c == campo).map(|(_, v)| v.clone()).unwrap_or_default();
+        let ctc = if valor("RFALIN") == "A   26000020001" { "ART1          01  0000000".to_string() } else { format!("{:<14}###########", valor("CODIGO")) };
+        fila.push(("CTC", ctc));
+    }
+    let mut campos = campos_contenido();
+    campos.push(Campo::c("CTC", 25));
+    std::fs::write(empresa.join("CONTENI1.dbf"), tabla_owned(campos, filas).escribir())?;
+    let mut combinaciones = Vec::new();
+    for talla in ["####", "01  ", "02  "] {
+        for color in ["#######", "0000000", "00000FF"] {
+            let (stock, minimo) = match (talla, color) {
+                ("####", "#######") => ("80.000", ""),
+                ("01  ", "0000000") => ("3.000", "1.000"),
+                ("02  ", "00000FF") => ("7.000", ""),
+                _ => ("", ""),
+            };
+            let ctc = format!("ART1          {talla}{color}");
+            combinaciones.push((false, vec![("CTC", ctc), ("STOCK", stock.to_string()), ("STOCKMIN", minimo.to_string())]));
+        }
+    }
+    let campos = vec![Campo::c("CTC", 25), Campo::f("STOCK", 11, 3), Campo::f("STOCKMIN", 11, 3)];
+    std::fs::write(empresa.join("TALLASYC.dbf"), tabla_owned(campos, combinaciones).escribir())?;
+    anadir_ini(&empresa, "[Tallas y colores]\r\nUsar tallas=Sí\r\nUsar colores=Sí\r\n[Trazabilidad]\r\nHabilitar=No\r\n")?;
+    Ok(raiz)
+}
+
+/// Como [`crear`], con trazabilidad: `ART1` con el lote inicial `AA-0000` (80, sin caducidad) y el
+/// `L-77` (10, caduca el 31/12/2027), en el que entraron las 5 del gasto 2600001; el albarán
+/// 2600002 vendió 10 del lote inicial, que FactuCont pone a todas las líneas anteriores.
+pub fn crear_con_lotes(dir: &Path) -> io::Result<PathBuf> {
+    let raiz = crear(dir)?;
+    let empresa = raiz.join("00001");
+    let mut filas = filas_contenido();
+    for (_, fila) in &mut filas {
+        let es_compra = fila.iter().any(|(c, v)| *c == "RFALIN" && v == "G   26000010001");
+        let (lote, caducidad) = if es_compra { ("L-77", "20271231") } else { ("AA-0000", "10000101") };
+        fila.extend([("LOTE", lote.to_string()), ("CADUCIDAD", caducidad.to_string())]);
+    }
+    let mut campos = campos_contenido();
+    campos.extend([Campo::c("LOTE", 10), Campo::d("CADUCIDAD")]);
+    std::fs::write(empresa.join("CONTENI1.dbf"), tabla_owned(campos, filas).escribir())?;
+    let lote = |lote: &str, caducidad: &str, stock: &str| {
+        (false, vec![("CODIGO", "ART1".to_string()), ("LOTE", lote.into()), ("CADUCIDAD", caducidad.into()), ("STOCK", stock.into())])
+    };
+    let campos = vec![Campo::c("CODIGO", 14), Campo::c("LOTE", 10), Campo::d("CADUCIDAD"), Campo::f("STOCK", 11, 3)];
+    let lotes = vec![lote("AA-0000", "10000101", "80.000"), lote("L-77", "20271231", "10.000")];
+    std::fs::write(empresa.join("TRAZABIL.dbf"), tabla_owned(campos, lotes).escribir())?;
+    anadir_ini(&empresa, "[Trazabilidad]\r\nHabilitar=Sí\r\n")?;
+    Ok(raiz)
+}
+
+fn anadir_ini(empresa: &Path, texto: &str) -> io::Result<()> {
+    let ruta = empresa.join("Empresa.ini");
+    let mut bytes = std::fs::read(&ruta)?;
+    bytes.extend(crate::dbf::codificar(texto));
+    std::fs::write(ruta, bytes)
+}
+
+/// Líneas de `CONTENI1` (sin las columnas de tallas, colores y lotes).
+fn filas_contenido() -> Vec<(bool, Vec<(&'static str, String)>)> {
+    let l = |rfalin: &'static str, codigo: &'static str, concepto: &'static str, cantidad: &'static str, precio: &'static str, dto: &'static str| {
+        vec![
+            ("RFALIN", rfalin.to_string()),
+            ("FECHA", "20261020".into()),
+            ("CODIGO", codigo.into()),
+            ("CONCEPTO", concepto.into()),
+            ("CANTIDAD", cantidad.into()),
+            ("PRECIO", precio.into()),
+            ("DESCUENTO", dto.into()),
+            ("IVA", "21.00".into()),
+            ("VALESTOCK", "T".into()),
+            ("COMENTARIO", "F".into()),
+            ("EURO", "T".into()),
+        ]
+    };
+    let comentario = |rfalin: &'static str, texto: &'static str| {
+        vec![("RFALIN", rfalin.to_string()), ("CONCEPTO", texto.into()), ("VALESTOCK", "F".into()), ("COMENTARIO", "T".into()), ("EURO", "T".into())]
+    };
+    vec![
+        (false, l("A   26000010001", "001", "puntillas", "380.000", "0.09000", "0.00")),
+        (false, comentario("F   26000010001", "===== albarán nº 2600001 de 20/10/2026 =====")),
+        (false, l("F   26000010002", "001", "puntillas", "380.000", "0.09000", "0.00")),
+        (false, l("F   26000010003", "PONER VIGAS", "poner vigas de hierro", "1.000", "4.00000", "0.00")),
+        (false, l("P   26000010001", "003", "cosas", "1.000", "2000.00000", "0.00")),
+        (false, l("M   26000010001", "0009", "cosas numero 2", "200.000", "0.89000", "0.00")),
+        (false, comentario("M   26000020001", "")),
+        (false, l("G   26000010001", "ART1", "gasto numero 2", "5.000", "2.00000", "3.00")),
+        (false, l("D   26000010001", "567", "pedido de puertas", "100.000", "0.89000", "5.00")),
+        (false, l("FB  26000010002", "SB2", "Segunda", "1.000", "50.00000", "0.00")),
+        (false, l("FB  26000010001", "SB1", "Primera", "1.000", "50.00000", "0.00")),
+        (false, l("F   26000070001", "P", "Plazos", "1.000", "100.00000", "0.00")),
+        (false, l("A   26000020001", "ART1", "Tornillo", "10.000", "10.00000", "0.00")),
+        (true, l("F   26000080001", "ART1", "Tornillo", "10.000", "10.00000", "0.00")),
+        (false, l("F   26000990001", "X", "Huérfana", "1.000", "1.00000", "0.00")),
+    ]
 }
 
 fn cabecera_venta(numero: &str, base: &str, pendiente: &str) -> Vec<(&'static str, String)> {

@@ -22,7 +22,7 @@ Cada fila cuenta igual. El porcentaje se recalcula al final.
 | 13 | Bancos: cuentas, movimientos, saldo, extracto | ✅ |
 | 14 | Series de documentos | ✅ |
 | 15 | Formas de pago y plazos, cobros | ✅ |
-| 16 | Importar datos (desde FactuCont) | ✅ |
+| 16 | Importar datos (desde FactuCont y desde CSV) | ✅ |
 | 17 | Optimizar ficheros | ✅ |
 | 18 | Copias de seguridad y restauración | ✅ |
 | 19 | Seleccionar impresora / imprimir | ✅ |
@@ -161,9 +161,17 @@ MCP `fiscal_fichero_modelo` y `fiscal_imprimir`; botones «Imprimir (PDF)» en c
 si el formulario del 390 exige las páginas vacías.
 
 Fila 16: importador de carpetas de FactuCont 5 (empresa, configuración, listas, maestros y todos los documentos con
-líneas y plazos) a una empresa nueva, con informe de omitidos y descuadres; MCP `importacion_analizar` /
-`importacion_ejecutar` y asistente en la bienvenida y en Utilidades. La importación de CSV genérica de FactuCont no
-se ha hecho.
+líneas y plazos) a una empresa nueva, con informe de omitidos y descuadres; también las tallas y colores
+(`TALLASYC`, columna `CTC` de las líneas, listas y equivalencias de `Empresa.ini`) con las existencias de cada
+combinación, y los lotes (`TRAZABIL`, columnas `LOTE` y `CADUCIDAD` de las líneas) con su caducidad y existencias
+(formato en `docs/hallazgos-demo.md`). MCP `importacion_analizar` / `importacion_ejecutar` y asistente en la
+bienvenida y en Utilidades. Importación de CSV en la empresa abierta (clientes, proveedores, artículos y formas de
+pago): UTF-8 o Windows-1252 y separador `;`, `,` o tabulador detectados, columnas reconocidas por su nombre con
+sinónimos (también los nombres de campo de FactuCont: `DESCRIPCIO`, `CORREOE`, `VENTA1`…) y editables, vista previa
+con lo que pasará con cada fila, informe de filas rechazadas con el motivo y opción de actualizar o saltar los
+existentes por código; MCP `importacion_csv_campos` / `importacion_csv_analizar` / `importacion_csv_ejecutar` y
+apartado «Importar CSV» de Utilidades. En los datos de muestra de FactuCont no hay ningún CSV exportado por el
+programa: si lo exporta con otro formato, se reconoce por los nombres de columna o se asignan a mano.
 
 Filas 45-47, 50 y 52: informes `tarifa_precios`, `existencias`, `inventario` (también a una fecha pasada),
 `listado_clientes`, `listado_proveedores` y `liquidacion_vendedores` de `SolicitudInforme`, descritos en

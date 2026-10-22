@@ -34,6 +34,7 @@ mod reglas;
 mod reloj;
 mod verifactu;
 mod importacion;
+mod importacion_csv;
 mod recibos;
 mod devoluciones;
 mod etiquetas;
@@ -79,10 +80,13 @@ pub use proveedores::{RepositorioProveedores, ServicioProveedores};
 pub use reglas::{EfectoDocumentos, ReglaDocumentos};
 pub use reloj::{Reloj, RelojFijo, RelojSistema};
 pub use verifactu::{RegistroFiscal, RepositorioVerifactu, ServicioVerifactu};
+pub use importacion_csv::{
+    AccionFila, Existentes, FilaCsv, InformeCsv, OpcionesCsv, ResumenCsv, ServicioImportacionCsv, VistaPreviaCsv,
+};
 pub use importacion::{
-    AnalisisFactuCont, ArticuloFactuCont, BaseFactuCont, ClaveDocumento, ClienteFactuCont, DatosFactuCont, Descuadre,
-    DocumentoFactuCont, EmpresaFactuCont, Importacion, InformeImportacion, LectorFactuCont, Omision, Recuento,
-    ServicioImportacion, TablaFactuCont,
+    AnalisisFactuCont, ArticuloFactuCont, BaseFactuCont, ClaveDocumento, ClienteFactuCont, CombinacionFactuCont,
+    DatosFactuCont, Descuadre, DocumentoFactuCont, EmpresaFactuCont, Importacion, InformeImportacion, LectorFactuCont,
+    LoteFactuCont, Omision, Recuento, ServicioImportacion, TablaFactuCont,
 };
 pub use recibos::{
     DatosRemesa, ReciboImprimible, ReciboManualDetallado, ReciboOmitido, ReciboPendiente, ReciboRemesado,
@@ -187,6 +191,7 @@ pub struct Aplicacion {
     pub variantes: ServicioVariantes,
     pub trazabilidad: ServicioTrazabilidad,
     pub avisos: ServicioAvisos,
+    pub importacion_csv: ServicioImportacionCsv,
 }
 
 impl Aplicacion {
@@ -253,9 +258,21 @@ impl Aplicacion {
             reloj.clone(),
         )
         .con_bancos(bancos.clone());
+        let empresa = ServicioEmpresa::new(repositorios.clone());
+        let clientes = ServicioClientes::new(repositorios.clone()).con_agentes(repositorios.clone());
+        let articulos = ServicioArticulos::new(repositorios.clone(), repositorios.clone(), repositorios.clone());
+        let proveedores = ServicioProveedores::new(repositorios.clone());
+        let formas_pago = ServicioFormasPago::new(repositorios.clone());
+        let importacion_csv = ServicioImportacionCsv::new(
+            clientes.clone(),
+            proveedores.clone(),
+            articulos.clone(),
+            formas_pago.clone(),
+            empresa.clone(),
+        );
         Self {
-            empresa: ServicioEmpresa::new(repositorios.clone()),
-            clientes: ServicioClientes::new(repositorios.clone()).con_agentes(repositorios.clone()),
+            empresa,
+            clientes,
             documentos: documentos.clone(),
             impresion: impresion.clone(),
             correo: ServicioCorreo::new(
@@ -275,10 +292,10 @@ impl Aplicacion {
             .con_variantes(variantes.clone(), trazabilidad.clone()),
             verifactu,
             calculo: ServicioCalculo::new(recargos),
-            articulos: ServicioArticulos::new(repositorios.clone(), repositorios.clone(), repositorios.clone()),
-            proveedores: ServicioProveedores::new(repositorios.clone()),
+            articulos,
+            proveedores,
             agentes: ServicioAgentes::new(repositorios.clone()),
-            formas_pago: ServicioFormasPago::new(repositorios.clone()),
+            formas_pago,
             listas: ServicioListas::new(repositorios.clone()),
             edicion: ServicioEdicion::new(repositorios.clone(), repositorios.clone(), repositorios.clone()),
             bienes,
@@ -295,6 +312,7 @@ impl Aplicacion {
             etiquetas: ServicioEtiquetas::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), repositorios),
             variantes,
             trazabilidad,
+            importacion_csv,
         }
     }
 

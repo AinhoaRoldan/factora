@@ -22,6 +22,16 @@ export async function elegirCarpetaFactuCont(): Promise<string | null> {
   return typeof elegida === "string" ? elegida : null;
 }
 
+/** Fichero CSV que importar, o null si se cancela. */
+export async function elegirCsv(): Promise<string | null> {
+  const filtros = [
+    { name: "Hoja de cálculo (CSV)", extensions: ["csv", "txt"] },
+    { name: "Todos los ficheros", extensions: ["*"] },
+  ];
+  const elegido = await open({ title: "Importar un fichero CSV", multiple: false, directory: false, filters: filtros });
+  return typeof elegido === "string" ? elegido : null;
+}
+
 /** Carpeta elegida por el usuario, o null si se cancela. */
 export async function elegirCarpeta(titulo: string): Promise<string | null> {
   const elegido = await open({ title: titulo, multiple: false, directory: true });

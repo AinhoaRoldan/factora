@@ -1,6 +1,11 @@
 use std::sync::Arc;
 
-use factora_app::{AnalisisFactuCont, Importacion, InformeImportacion, ServicioImportacion};
+use factora_app::{
+    AnalisisFactuCont, ErrorApp, Importacion, InformeCsv, InformeImportacion, OpcionesCsv, ServicioImportacion,
+    VistaPreviaCsv,
+};
+use factora_core::importacion_csv::{CampoCsv, DestinoCsv};
+use factora_core::validacion::ErrorCampo;
 use factora_import::LectorDbf;
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{schemars, tool, tool_router};
@@ -24,6 +29,34 @@ pub struct ImportarFactuCont {
     /// Código de la empresa nueva de Factora; por omisión, el mismo si está libre o el siguiente.
     #[serde(default)]
     pub codigo_destino: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct FicheroCsv {
+    /// Ruta del fichero CSV (la primera fila es la cabecera con los nombres de las columnas).
+    #[serde(default)]
+    pub ruta: Option<String>,
+    /// O el contenido del CSV como texto, en lugar de la ruta.
+    #[serde(default)]
+    pub contenido: Option<String>,
+    #[serde(flatten)]
+    pub opciones: OpcionesCsv,
+}
+
+impl FicheroCsv {
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        let falta = |mensaje: String| error(ErrorApp::Validacion { errores: vec![ErrorCampo { campo: "ruta", mensaje }] });
+        match (&self.ruta, &self.contenido) {
+            (_, Some(texto)) => Ok(texto.as_bytes().to_vec()),
+            (Some(ruta), None) => std::fs::read(ruta.trim()).map_err(|e| falta(format!("no se puede leer {ruta}: {e}"))),
+            (None, None) => Err(falta("indica la ruta del fichero CSV o su contenido".into())),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct DestinoCampos {
+    pub destino: DestinoCsv,
 }
 
 impl ServidorFactora {
@@ -50,5 +83,30 @@ impl ServidorFactora {
             self.importador().importar(&p.carpeta, &p.empresa, p.codigo_destino.as_deref()).map_err(error)?;
         self.cambiar_empresa(app);
         Ok(Json(informe))
+    }
+
+    #[tool(description = "Campos de Factora a los que puede ir una columna de un CSV según el destino (clientes, \
+        proveedores, articulos o formas_pago), con su nombre visible y si son obligatorios.")]
+    fn importacion_csv_campos(&self, Parameters(p): Parameters<DestinoCampos>) -> Resultado<Vec<CampoCsv>> {
+        Ok(Json(self.app()?.importacion_csv.campos(p.destino)))
+    }
+
+    #[tool(description = "Analiza un CSV para importarlo en la empresa abierta SIN guardar nada: codificación y \
+        separador detectados, campo de Factora asignado a cada columna (por su nombre, con sinónimos y los nombres de \
+        campo de FactuCont), qué se haría con cada fila (nueva, actualiza, salta o rechazada con el motivo) y un \
+        resumen. Opciones: destino, separador (; , o tabulador), codificacion (utf8 o windows1252), columnas (campo \
+        de cada columna en orden, \"\" = no importar) y existentes (saltar o actualizar, por código; por nombre en \
+        las formas de pago).")]
+    fn importacion_csv_analizar(&self, Parameters(p): Parameters<FicheroCsv>) -> Resultado<VistaPreviaCsv> {
+        let bytes = p.bytes()?;
+        self.app()?.importacion_csv.analizar(&bytes, &p.opciones).map(Json).map_err(error)
+    }
+
+    #[tool(description = "Importa un CSV en la empresa abierta con las mismas opciones que importacion_csv_analizar: \
+        da de alta las filas nuevas y actualiza o salta las existentes. Devuelve el resumen, las filas rechazadas con \
+        su motivo y las que entraron con algún aviso.")]
+    fn importacion_csv_ejecutar(&self, Parameters(p): Parameters<FicheroCsv>) -> Resultado<InformeCsv> {
+        let bytes = p.bytes()?;
+        self.app()?.importacion_csv.importar(&bytes, &p.opciones).map(Json).map_err(error)
     }
 }
