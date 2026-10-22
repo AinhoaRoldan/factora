@@ -129,6 +129,19 @@ describe("orden por columna", () => {
   });
 });
 
+describe("volumen", () => {
+  it("buscar, filtrar y ordenar 2000 certificados (diez veces los de una gestoria grande) es instantaneo", () => {
+    const muchos = Array.from({ length: 2000 }, (_, i) =>
+      cert(`h${i}`, `Apellido${i % 97} Nombre${i}, Ana`, `20${26 + (i % 5)}-0${1 + (i % 9)}-15`, { tipo: i % 7 === 0 ? "caducado" : "vigente" }, { nif_titular: `${10000000 + i}X` }),
+    );
+    const t = performance.now();
+    for (let i = 0; i < 20; i++) verCertificados(muchos, vista({ texto: "apellido5 ana", filtro: "vigentes", orden: { columna: "estado", descendente: false } }));
+    const porBusqueda = (performance.now() - t) / 20;
+    console.log(`2000 certificados: ${porBusqueda.toFixed(1)} ms por búsqueda`);
+    expect(porBusqueda).toBeLessThan(400);
+  });
+});
+
 describe("aviso de caducidad", () => {
   it("no avisa si no hay nada", () => {
     expect(textoAviso({ caducados: 0, caducan_pronto: 0, total: 200 })).toBeNull();

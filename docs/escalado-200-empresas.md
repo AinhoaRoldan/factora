@@ -44,6 +44,16 @@ de la empresa abierta.
 | C8 | P3 | 200 filas sin virtualizar | Medir; si va lento, virtualizar o paginar | S | Ninguno |
 | C9 | P1 (gestorías) | El envío exige que el certificado sea de la empresa: **no vale el de la gestoría** | Modo «represento a esta empresa» por empresa, con el campo de representante del mensaje y el aviso de que hace falta apoderamiento | L | Paso nuevo en Veri\*factu → Envío y en Datos de la empresa |
 
+**Hecho el 22/10/2026: C1–C8** (C9 queda aparte). Cómo quedó:
+
+- C1/C2: buscador con «N de M», orden por titular, caducidad y estado, y cinco filtros con su contador (`certificados/lista.ts`, probado en `lista.test.ts`). «Vigentes» incluye los que caducan pronto.
+- C3: franja permanente en todas las pantallas con empresa abierta («N certificados ya han caducado y M caducan en 30 días»), con «Ver certificados» al filtro más grave. Lo calcula el backend (`resumir_caducidades` en el núcleo, herramienta MCP `certificados_avisos`) sin consultar el llavero.
+- C4: «Solo los de esta empresa» y «Usar el que coincide con el NIF» (solo si hay uno y está vigente).
+- C5: índice huella → empresas en `certificados/usos.json`. Se construye una vez, abriendo cada empresa (`certificados_usos`, o «Recalcular»), y después lo mantiene al día el guardado de la configuración de cada empresa. Columna «Usos» y lista en el detalle.
+- C6: «Importar carpeta…» (`certificados_importar_carpeta`): una contraseña común, informe y botón «Escribir su contraseña…» para los que fallen.
+- C7: menú «Sobre los N que se ven»: comprobar, olvidar contraseñas y eliminar (con confirmación y aviso de cuántas empresas lo tienen elegido). Herramienta `certificados_en_bloque`.
+- C8: medido con 200 certificados inventados (190 se importan con la contraseña común y 10 tienen otra). Tabla de 190 filas sin virtualizar, fluida en la ventana real. Importar la carpeta tarda 2 s en una compilación optimizada y unos 110 s en una de desarrollo (el descifrado del .p12); listar 12 ms y el resumen del aviso 17 ms. Buscar, filtrar y ordenar 2000 certificados en la interfaz: unos 25–60 ms. Se limita el alto de la tabla (cabecera fija) para que el detalle se vea sin bajar. La medición se repite con `crates/factora-certificados/tests/escala.rs`.
+
 ## 2. Varias empresas a la vez (gestoría)
 
 Factora trabaja con **una empresa abierta**. Lo que sigue va «empresa por empresa» y con 200 es inviable.

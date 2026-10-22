@@ -41,10 +41,10 @@ impl ServicioConfiguracion {
         let configuracion = configuracion.validar()?;
         self.repositorio.guardar_configuracion(&configuracion)?;
         // El índice es una ayuda que se puede reconstruir: si falla, no estropea el guardado.
-        if let Some((certificados, empresa)) = &self.uso_certificados {
-            if let Ok(datos) = empresa.obtener() {
-                let _ = certificados.anotar_uso(&datos.codigo, configuracion.certificado.as_deref());
-            }
+        if let Some((certificados, empresa)) = &self.uso_certificados
+            && let Ok(datos) = empresa.obtener()
+        {
+            let _ = certificados.anotar_uso(&datos.codigo, configuracion.certificado.as_deref());
         }
         Ok(configuracion)
     }

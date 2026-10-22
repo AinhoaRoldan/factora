@@ -457,10 +457,11 @@
   {/if}
 
   <section class="u-tarjeta p-0!" data-tutorial="certificados-lista">
-    <div class="max-h-[26rem] overflow-y-auto rounded-lg">
+    <!-- Alto limitado: con cientos de filas, el detalle del certificado elegido sigue a la vista debajo. -->
+    <div class="max-h-80 overflow-y-auto rounded-lg">
       <table class="u-listado cabecera-fija" role="grid" aria-label="Certificados" tabindex="0" onkeydown={teclaTabla}
         aria-activedescendant={actual ? `certificado-${actual.huella}` : undefined}>
-        <colgroup><col /><col class="w-56" /><col class="w-32" /><col class="w-36" /><col class="w-28" /><col class="w-28" /><col class="w-20" /></colgroup>
+        <colgroup><col /><col class="w-56" /><col class="w-32" /><col class="w-40" /><col class="w-28" /><col class="w-28" /><col class="w-16" /></colgroup>
         <thead>
           <tr>
             <th aria-sort={sentido("titular")}>
