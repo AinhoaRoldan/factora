@@ -4,7 +4,7 @@
   import Casilla from "../componentes/Casilla.svelte";
   import Icono from "../componentes/Icono.svelte";
   import BotonGuardar from "./BotonGuardar.svelte";
-  import { destinoPdf } from "./exportaciones";
+  import { destinoAeat, destinoPdf } from "./exportaciones";
   import LineaModelo from "./LineaModelo.svelte";
   import Resultado from "./Resultado.svelte";
   import Tarjeta from "./Tarjeta.svelte";
@@ -84,6 +84,15 @@
           data-tutorial="contabilidad-130-pdf"
           titulo="Resumen del 130 con las opciones por defecto"
           destino={() => destinoPdf("modelo_130", periodo)}
+          {onaviso}
+        />
+        <BotonGuardar
+          etiqueta="Fichero para la AEAT"
+          icono="guardar"
+          deshabilitado={!modelo}
+          data-tutorial="contabilidad-130-aeat"
+          titulo="Fichero para importar en el formulario del 130 de la Sede, con las opciones marcadas"
+          destino={() => destinoAeat("modelo_130", periodo, { irpf: $state.snapshot(opciones) })}
           {onaviso}
         />
         {#if guardada}

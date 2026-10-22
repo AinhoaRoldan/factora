@@ -554,6 +554,8 @@ export type Impreso =
 
 /** Modelos anuales con fichero de presentación de la AEAT. */
 export type ModeloAnual = "modelo_347" | "modelo_180" | "modelo_190" | "modelo_390";
+/** Todos los modelos con fichero de presentación (`factora_app::ModeloFichero`). */
+export type ModeloFichero = ModeloAnual | "modelo_303" | "modelo_130" | "modelo_111" | "modelo_115";
 
 /** Datos de la presentación que no están en la ficha de la empresa (todos opcionales). */
 export interface OpcionesPresentacion {
@@ -561,6 +563,10 @@ export interface OpcionesPresentacion {
   contacto?: string;
   numero_justificante?: string;
   referencia_catastral?: string;
+  /** 303: las opciones del cálculo que se ven en pantalla. */
+  iva?: OpcionesIva;
+  /** 130: las opciones del cálculo que se ven en pantalla. */
+  irpf?: OpcionesIrpf;
 }
 
 export interface FicheroAeat {

@@ -1,5 +1,5 @@
 import * as api from "../api";
-import type { Exportacion, Impreso, ModeloAnual, OpcionesPresentacion, PeriodoFiscal } from "../tipos";
+import type { Exportacion, Impreso, ModeloFichero, OpcionesPresentacion, PeriodoFiscal } from "../tipos";
 import { nombrePeriodo } from "./formato";
 
 /** Resultado de guardar un fichero: mensaje para el aviso y, si los hay, avisos que revisar. */
@@ -60,19 +60,23 @@ export function destinoPdf(impreso: Impreso, periodo: PeriodoFiscal): Destino {
   };
 }
 
-/** Fichero de presentación de un modelo anual con el diseño de registro de la AEAT. */
-export function destinoAeat(modelo: ModeloAnual, ejercicio: number, opciones: OpcionesPresentacion = {}): Destino {
+/** Modelos que se importan en el formulario web de la Sede (los demás llevan registros de 500 posiciones). */
+const DE_FORMULARIO = ["390", "303", "130", "111", "115"];
+
+/** Fichero de presentación de un modelo con el diseño de registro de la AEAT. */
+export function destinoAeat(modelo: ModeloFichero, periodo: PeriodoFiscal, opciones: OpcionesPresentacion = {}): Destino {
   const codigo = modelo.replace("modelo_", "");
+  const formulario = DE_FORMULARIO.includes(codigo);
+  const cuando = periodo.periodo === "0A" ? String(periodo.ejercicio) : nombrePeriodo(periodo);
   return {
     titulo: `Fichero del modelo ${codigo} para la AEAT`,
-    descripcion:
-      codigo === "390"
-        ? `Fichero del ${ejercicio} para importar en el formulario del 390 de la Sede de la AEAT (ISO-8859-1). Completa allí lo que falte.`
-        : `Fichero del ${ejercicio} con el diseño de registro de la AEAT (registros de 500 posiciones, ISO-8859-1), para presentarlo en la Sede.`,
-    proponer: () => api.fiscal.rutaFicheroModelo(modelo, ejercicio),
+    descripcion: formulario
+      ? `Fichero (${cuando}) para importar en el formulario del ${codigo} de la Sede de la AEAT (ISO-8859-1). Completa allí lo que falte.`
+      : `Fichero del ${cuando} con el diseño de registro de la AEAT (registros de 500 posiciones, ISO-8859-1), para presentarlo en la Sede.`,
+    proponer: () => api.fiscal.rutaFicheroModelo(modelo, periodo),
     guardar: async (ruta) => {
-      const f = await api.fiscal.exportarFicheroModelo(modelo, ejercicio, opciones, ruta);
-      const registros = codigo === "390" ? `${f.registros} páginas` : `${f.registros} registro${f.registros === 1 ? "" : "s"}`;
+      const f = await api.fiscal.exportarFicheroModelo(modelo, periodo, opciones, ruta);
+      const registros = formulario ? `${f.registros} página${f.registros === 1 ? "" : "s"}` : `${f.registros} registro${f.registros === 1 ? "" : "s"}`;
       return { mensaje: `Guardado el fichero del ${codigo} (${registros}) en ${ruta}`, avisos: f.avisos };
     },
   };

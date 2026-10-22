@@ -4,7 +4,7 @@
   import Casilla from "../componentes/Casilla.svelte";
   import Icono from "../componentes/Icono.svelte";
   import BotonGuardar from "./BotonGuardar.svelte";
-  import { destinoPdf } from "./exportaciones";
+  import { destinoAeat, destinoPdf } from "./exportaciones";
   import LineaModelo from "./LineaModelo.svelte";
   import Resultado from "./Resultado.svelte";
   import Tarjeta from "./Tarjeta.svelte";
@@ -88,6 +88,15 @@
         destino={() => destinoPdf("modelo_303", periodo)}
         {onaviso}
       />
+        <BotonGuardar
+          etiqueta="Fichero para la AEAT"
+          icono="guardar"
+          deshabilitado={!modelo}
+          data-tutorial="contabilidad-303-aeat"
+          titulo="Fichero para importar en el formulario del 303 de la Sede, con las opciones marcadas"
+          destino={() => destinoAeat("modelo_303", periodo, { iva: $state.snapshot(opciones) })}
+          {onaviso}
+        />
       {#if guardada}
         <span class="text-[12px] text-texto-2">Guardado el {fecha(guardada.fecha)}</span>
         <button type="button" class="boton boton-secundario" disabled={ocupado} onclick={olvidar} data-tutorial="contabilidad-303-olvidar">Olvidar</button>

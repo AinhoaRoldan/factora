@@ -69,7 +69,7 @@
         icono="guardar"
         data-tutorial="contabilidad-resumen-aeat"
         titulo="Fichero con el diseño de registro de la AEAT para presentar el modelo"
-        destino={() => destinoAeat(`modelo_${resumen}`, ejercicio)}
+        destino={() => destinoAeat(`modelo_${resumen}`, { ejercicio, periodo: "0A" })}
         {onaviso}
       />
     </div>

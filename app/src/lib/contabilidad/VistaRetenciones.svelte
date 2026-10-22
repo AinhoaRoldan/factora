@@ -3,7 +3,7 @@
   import type { Modelo111, Modelo115, PeriodoFiscal } from "../tipos";
   import Icono from "../componentes/Icono.svelte";
   import BotonGuardar from "./BotonGuardar.svelte";
-  import { destinoPdf } from "./exportaciones";
+  import { destinoAeat, destinoPdf } from "./exportaciones";
   import LineaModelo from "./LineaModelo.svelte";
   import Resultado from "./Resultado.svelte";
   import Tarjeta from "./Tarjeta.svelte";
@@ -48,6 +48,10 @@
     <div class="flex gap-2" data-tutorial="contabilidad-retenciones-pdf">
       <BotonGuardar etiqueta="PDF del 111" icono="imprimir" deshabilitado={!m111} destino={() => destinoPdf("modelo_111", periodo)} {onaviso} />
       <BotonGuardar etiqueta="PDF del 115" icono="imprimir" deshabilitado={!m115} destino={() => destinoPdf("modelo_115", periodo)} {onaviso} />
+    </div>
+    <div class="flex gap-2" data-tutorial="contabilidad-retenciones-aeat">
+      <BotonGuardar etiqueta="Fichero del 111" icono="guardar" deshabilitado={!m111} destino={() => destinoAeat("modelo_111", periodo)} {onaviso} />
+      <BotonGuardar etiqueta="Fichero del 115" icono="guardar" deshabilitado={!m115} destino={() => destinoAeat("modelo_115", periodo)} {onaviso} />
     </div>
   </div>
 

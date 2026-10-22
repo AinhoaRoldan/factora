@@ -320,6 +320,12 @@ export const tutorialContabilidad: DefinicionTutorial = {
       texto:
         "Guarda un PDF con el resumen del 303 del trimestre: casillas, importes y avisos. Te sirve para revisarlo con calma o archivarlo junto a lo presentado; no es el impreso oficial.\n\nNo lo pulsamos: es solo una demostración.",
     },
+    {
+      elemento: marca("contabilidad-303-aeat"),
+      antes: en("303"),
+      titulo: "Fichero para la AEAT",
+      texto: "Prepara el fichero del 303 del trimestre con las opciones que tengas marcadas (ventas en mostrador, bienes de inversión, devolución). Factora no envía nada a Hacienda: el fichero se importa en el formulario del modelo de la Sede electrónica de la AEAT, donde lo revisas y lo presentas tú. Al guardarlo te avisa de lo que no puede saber.\n\nNo lo pulsamos: es solo una demostración.",
+    },
 
     // --- 130 ---
     {
@@ -405,6 +411,12 @@ export const tutorialContabilidad: DefinicionTutorial = {
       titulo: "Imprimir (PDF)",
       texto: "Guarda en PDF el resumen del 130 del trimestre, casilla por casilla, para revisarlo o archivarlo.",
     },
+    {
+      elemento: marca("contabilidad-130-aeat"),
+      antes: en("130"),
+      titulo: "Fichero para la AEAT",
+      texto: "Prepara el fichero del 130 del trimestre con las opciones marcadas. Factora no envía nada a Hacienda: el fichero se importa en el formulario del modelo de la Sede electrónica de la AEAT, donde lo revisas y lo presentas tú. Al guardarlo te avisa de lo que no puede saber.\n\nNo lo pulsamos: es solo una demostración.",
+    },
 
     // --- Retenciones ---
     {
@@ -441,6 +453,12 @@ export const tutorialContabilidad: DefinicionTutorial = {
       antes: en("retenciones"),
       titulo: "PDF del 111 y del 115",
       texto: "Cada botón guarda en PDF el resumen de su modelo con la lista de perceptores, para revisarlo o archivarlo.",
+    },
+    {
+      elemento: marca("contabilidad-retenciones-aeat"),
+      antes: en("retenciones"),
+      titulo: "Ficheros del 111 y del 115",
+      texto: "Cada botón prepara el fichero de su modelo del trimestre. Factora no envía nada a Hacienda: el fichero se importa en el formulario del modelo de la Sede electrónica de la AEAT, donde lo revisas y lo presentas tú. Al guardarlo te avisa de lo que no puede saber.\n\nNo lo pulsamos: es solo una demostración.",
     },
 
     // --- Libros ---

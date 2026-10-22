@@ -173,10 +173,10 @@ export const fiscal = {
   /** PDF de un libro o del resumen de un modelo, escrito en `ruta`. */
   exportarImpreso: (impreso: T.Impreso, periodo: T.PeriodoFiscal, ruta: string) =>
     llamar<void>("exportar_impreso_fiscal", { impreso, periodo, ruta }),
-  rutaFicheroModelo: (modelo: T.ModeloAnual, ejercicio: number) => llamar<string>("ruta_fichero_modelo", { modelo, ejercicio }),
+  rutaFicheroModelo: (modelo: T.ModeloFichero, periodo: T.PeriodoFiscal) => llamar<string>("ruta_fichero_modelo", { modelo, periodo }),
   /** Fichero de presentación de la AEAT escrito en `ruta` (ISO-8859-1); devuelve registros y avisos. */
-  exportarFicheroModelo: (modelo: T.ModeloAnual, ejercicio: number, opciones: T.OpcionesPresentacion, ruta: string) =>
-    llamar<T.FicheroAeat>("exportar_fichero_modelo", { modelo, ejercicio, opciones, ruta }),
+  exportarFicheroModelo: (modelo: T.ModeloFichero, periodo: T.PeriodoFiscal, opciones: T.OpcionesPresentacion, ruta: string) =>
+    llamar<T.FicheroAeat>("exportar_fichero_modelo", { modelo, periodo, opciones, ruta }),
 };
 
 export const bienes = {
