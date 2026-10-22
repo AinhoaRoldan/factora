@@ -1,4 +1,6 @@
 use chrono::NaiveDate;
+use factora_app::{ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
 use factora_core::verifactu::RegistroFacturacion;
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::{schemars, tool, tool_router};
@@ -27,6 +29,27 @@ pub struct Qr {
     pub url: Option<String>,
 }
 
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
+pub struct ParametrosEnvio {
+    /// `pruebas` (por omisión) o `produccion` (bloqueado en esta versión).
+    #[serde(default)]
+    pub entorno: EntornoAeat,
+    /// Máximo de registros (1 a 1.000; por omisión 1.000).
+    #[serde(default)]
+    pub limite: Option<usize>,
+    /// Contraseña del certificado; sin ella se usa la recordada en el llavero.
+    #[serde(default)]
+    pub clave: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize, schemars::JsonSchema)]
+pub struct SoloEntorno {
+    #[serde(default)]
+    pub entorno: EntornoAeat,
+    #[serde(default)]
+    pub limite: Option<usize>,
+}
+
 #[tool_router(router = r_verifactu, vis = "pub(crate)")]
 impl ServidorFactora {
     #[tool(description = "Registros de facturación Veri*factu (altas y anulaciones encadenadas) por fecha de expedición.")]
@@ -43,5 +66,27 @@ impl ServidorFactora {
     #[tool(description = "URL del código QR tributario de una factura o tique registrado.")]
     fn verifactu_qr(&self, Parameters(p): Parameters<PorId>) -> Resultado<Qr> {
         self.app()?.verifactu.url_qr(p.id).map(|url| Json(Qr { url })).map_err(error)
+    }
+
+    #[tool(description = "Muestra qué registros se enviarían a la AEAT y el XML completo, sin enviar nada ni usar el certificado.")]
+    fn verifactu_envio_previa(&self, Parameters(p): Parameters<SoloEntorno>) -> Resultado<VistaPreviaEnvio> {
+        self.app()?.envio_aeat.vista_previa(p.entorno, p.limite.unwrap_or(1000)).map(Json).map_err(error)
+    }
+
+    #[tool(description = "ENVÍA a la AEAT los registros pendientes con el certificado de la empresa (TLS mutuo). \
+        Solo al entorno de pruebas (preproducción, sin efectos fiscales): producción está bloqueada. Respeta la \
+        espera entre envíos que pide la AEAT y no reenvía lo ya aceptado.")]
+    fn verifactu_enviar(&self, Parameters(p): Parameters<ParametrosEnvio>) -> Resultado<ResultadoEnvioAeat> {
+        self.app()?.envio_aeat.enviar_pendientes(p.entorno, p.limite.unwrap_or(1000), p.clave.as_deref()).map(Json).map_err(error)
+    }
+
+    #[tool(description = "Envíos hechos a la AEAT en un entorno (el más reciente primero): estado, CSV, espera y errores.")]
+    fn verifactu_envios(&self, Parameters(p): Parameters<SoloEntorno>) -> Resultado<Listado<EnvioAeat>> {
+        self.app()?.envio_aeat.envios(p.entorno, p.limite.unwrap_or(50)).map(|e| Json(e.into())).map_err(error)
+    }
+
+    #[tool(description = "Lo que dijo la AEAT de cada registro enviado en un entorno (correcto, aceptado con errores o incorrecto).")]
+    fn verifactu_situaciones(&self, Parameters(p): Parameters<SoloEntorno>) -> Resultado<Listado<SituacionRegistro>> {
+        self.app()?.envio_aeat.situaciones(p.entorno).map(|s| Json(s.into())).map_err(error)
     }
 }

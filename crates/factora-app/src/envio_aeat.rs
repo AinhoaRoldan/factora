@@ -1,0 +1,471 @@
+//! Envío de los registros de facturación Veri*factu a la AEAT.
+//!
+//! Garantías de seguridad (el certificado es una firma legal):
+//! - el entorno por omisión es **pruebas**; el envío a producción está bloqueado
+//!   ([`PRODUCCION_HABILITADA`]) hasta que se habilite de forma expresa;
+//! - solo se usa el certificado elegido por la empresa y solo si es de su titular (persona o
+//!   entidad representada) y está vigente;
+//! - se respeta el tiempo de espera entre envíos que indica la AEAT;
+//! - nunca se reenvía lo que la AEAT ya tiene (aceptado, aunque sea con errores).
+
+use std::sync::Arc;
+
+use factora_core::envio_aeat::{
+    ESPERA_INICIAL, EntornoAeat, EnvioAeat, ErrorRespuesta, EstadoEnvio, RespuestaEnvio, SituacionRegistro, interpretar_respuesta,
+    segundos_de_espera,
+};
+use factora_core::verifactu::{RegistroFacturacion, TipoRegistro};
+use factora_core::verifactu_xml::{Cabecera, DatosEnvio, IdFactura, MAXIMO_REGISTROS_POR_ENVIO, SistemaInformatico, envio_xml, sobre_soap};
+use serde::Serialize;
+
+use crate::certificados::{GestorCertificados, Identidad};
+use crate::error::{ErrorApp, ErrorRepositorio};
+use crate::reloj::Reloj;
+use crate::{RepositorioConfiguracion, RepositorioEmpresa};
+
+/// Interruptor de seguridad: mientras sea `false`, ninguna orden envía a producción.
+pub const PRODUCCION_HABILITADA: bool = false;
+
+/// Quién figura como fabricante del programa en cada registro (y en la declaración responsable).
+/// **Provisional**: son los datos de la persona que desarrolla Factora; hay que sustituirlos por
+/// los de la entidad que lo comercialice.
+pub const FABRICANTE_NOMBRE: &str = "FABRICANTE DE EJEMPLO";
+pub const FABRICANTE_NIF: &str = "12345671F";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FabricanteSif {
+    pub nombre: String,
+    pub nif: String,
+}
+
+impl Default for FabricanteSif {
+    fn default() -> Self {
+        Self { nombre: FABRICANTE_NOMBRE.into(), nif: FABRICANTE_NIF.into() }
+    }
+}
+
+/// Registro pendiente con los datos para enviarlo (`None` en los anteriores a este módulo).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RegistroParaEnviar {
+    pub registro: RegistroFacturacion,
+    pub datos: Option<DatosEnvio>,
+}
+
+/// Puerto: envíos hechos a la AEAT y situación de cada registro.
+pub trait RepositorioEnviosAeat: Send + Sync {
+    /// Registros sin situación en el entorno, en el orden de la cadena.
+    fn pendientes(&self, entorno: EntornoAeat, limite: usize) -> Result<Vec<RegistroParaEnviar>, ErrorRepositorio>;
+    /// Guarda el envío (poniéndole el id) y la situación de los registros que contestó la AEAT,
+    /// todo junto.
+    fn anotar_envio(&self, envio: &mut EnvioAeat, situaciones: &mut [SituacionRegistro]) -> Result<(), ErrorRepositorio>;
+    fn ultimo_envio(&self, entorno: EntornoAeat) -> Result<Option<EnvioAeat>, ErrorRepositorio>;
+    /// Los más recientes primero.
+    fn envios(&self, entorno: EntornoAeat, limite: usize) -> Result<Vec<EnvioAeat>, ErrorRepositorio>;
+    fn situaciones(&self, entorno: EntornoAeat) -> Result<Vec<SituacionRegistro>, ErrorRepositorio>;
+}
+
+/// Puerto: transporte HTTPS con certificado de cliente.
+pub trait ClienteAeat: Send + Sync {
+    /// Envía el sobre SOAP a `url` autenticándose con la identidad; devuelve el cuerpo de la
+    /// respuesta tal cual (también cuando es un `SOAPFault`). `Err` = no hubo respuesta.
+    fn enviar(&self, url: &str, sobre: &str, identidad: &Identidad) -> Result<String, String>;
+}
+
+/// Resultado de un envío.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct ResultadoEnvioAeat {
+    pub envio: EnvioAeat,
+    /// Lo que contestó la AEAT de cada registro.
+    pub situaciones: Vec<SituacionRegistro>,
+    /// Registros anteriores a Veri*factu, sin datos para enviar: no se envían.
+    pub sin_datos: u32,
+}
+
+/// Lo que se enviaría, sin enviarlo.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct VistaPreviaEnvio {
+    pub entorno: EntornoAeat,
+    pub url: String,
+    pub registros: u32,
+    pub sin_datos: u32,
+    /// Segundos que faltan para poder enviar (0 = ya se puede).
+    pub espera: u32,
+    /// Sobre SOAP completo (vacío si no hay nada que enviar).
+    pub xml: String,
+}
+
+#[derive(Clone)]
+pub struct ServicioEnvioAeat {
+    repositorio: Arc<dyn RepositorioEnviosAeat>,
+    empresa: Arc<dyn RepositorioEmpresa>,
+    configuracion: Arc<dyn RepositorioConfiguracion>,
+    reloj: Arc<dyn Reloj>,
+    certificados: Option<GestorCertificados>,
+    cliente: Option<Arc<dyn ClienteAeat>>,
+    fabricante: FabricanteSif,
+}
+
+fn no_permitido(mensaje: impl Into<String>) -> ErrorApp {
+    ErrorApp::NoPermitido { mensaje: mensaje.into() }
+}
+
+impl ServicioEnvioAeat {
+    pub fn new(
+        repositorio: Arc<dyn RepositorioEnviosAeat>,
+        empresa: Arc<dyn RepositorioEmpresa>,
+        configuracion: Arc<dyn RepositorioConfiguracion>,
+        reloj: Arc<dyn Reloj>,
+    ) -> Self {
+        Self { repositorio, empresa, configuracion, reloj, certificados: None, cliente: None, fabricante: FabricanteSif::default() }
+    }
+
+    pub fn con_certificados(self, certificados: GestorCertificados) -> Self {
+        Self { certificados: Some(certificados), ..self }
+    }
+
+    pub fn con_cliente(self, cliente: Arc<dyn ClienteAeat>) -> Self {
+        Self { cliente: Some(cliente), ..self }
+    }
+
+    pub fn con_fabricante(self, fabricante: FabricanteSif) -> Self {
+        Self { fabricante, ..self }
+    }
+
+    pub fn envios(&self, entorno: EntornoAeat, limite: usize) -> Result<Vec<EnvioAeat>, ErrorApp> {
+        Ok(self.repositorio.envios(entorno, limite)?)
+    }
+
+    pub fn situaciones(&self, entorno: EntornoAeat) -> Result<Vec<SituacionRegistro>, ErrorApp> {
+        Ok(self.repositorio.situaciones(entorno)?)
+    }
+
+    fn sistema(&self, codigo_empresa: &str) -> SistemaInformatico {
+        SistemaInformatico {
+            fabricante_nombre: self.fabricante.nombre.clone(),
+            fabricante_nif: self.fabricante.nif.clone(),
+            nombre: "Factora".into(),
+            id: "FA".into(),
+            version: env!("CARGO_PKG_VERSION").into(),
+            numero_instalacion: format!("FACTORA-{codigo_empresa}"),
+            solo_verifactu: true,
+            multi_ot: false,
+            multiples_ot: false,
+        }
+    }
+
+    /// Registros que se enviarían (los que tienen datos) y cuántos se omiten por no tenerlos.
+    fn preparar(&self, entorno: EntornoAeat, limite: usize) -> Result<(Vec<(RegistroFacturacion, DatosEnvio)>, u32), ErrorApp> {
+        let limite = limite.clamp(1, MAXIMO_REGISTROS_POR_ENVIO);
+        let (mut listos, mut sin_datos) = (Vec::new(), 0);
+        for p in self.repositorio.pendientes(entorno, MAXIMO_REGISTROS_POR_ENVIO)? {
+            match p.datos {
+                Some(datos) if listos.len() < limite => listos.push((p.registro, datos)),
+                Some(_) => {}
+                None => sin_datos += 1,
+            }
+        }
+        Ok((listos, sin_datos))
+    }
+
+    fn sobre(&self, listos: &[(RegistroFacturacion, DatosEnvio)]) -> Result<String, ErrorApp> {
+        let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
+        let cabecera = Cabecera { nombre: empresa.nombre.clone(), nif: empresa.nif.clone() };
+        let xml = envio_xml(&cabecera, listos, &self.sistema(&empresa.codigo)).map_err(|e| no_permitido(e.to_string()))?;
+        Ok(sobre_soap(&xml))
+    }
+
+    /// Lo que se enviaría ahora, sin enviar nada ni tocar el certificado.
+    pub fn vista_previa(&self, entorno: EntornoAeat, limite: usize) -> Result<VistaPreviaEnvio, ErrorApp> {
+        let (listos, sin_datos) = self.preparar(entorno, limite)?;
+        let espera = segundos_de_espera(self.repositorio.ultimo_envio(entorno)?.as_ref(), self.reloj.ahora());
+        let xml = if listos.is_empty() { String::new() } else { self.sobre(&listos)? };
+        Ok(VistaPreviaEnvio { entorno, url: entorno.url().into(), registros: listos.len() as u32, sin_datos, espera, xml })
+    }
+
+    /// Envía a la AEAT los registros pendientes (hasta `limite`, máximo 1.000). `clave` es la
+    /// contraseña del certificado; sin ella se usa la recordada en el llavero.
+    pub fn enviar_pendientes(&self, entorno: EntornoAeat, limite: usize, clave: Option<&str>) -> Result<ResultadoEnvioAeat, ErrorApp> {
+        if entorno == EntornoAeat::Produccion && !PRODUCCION_HABILITADA {
+            return Err(no_permitido(
+                "el envío a producción está bloqueado en esta versión de Factora: solo se puede enviar al entorno de pruebas de la AEAT",
+            ));
+        }
+        let certificados = self.certificados.as_ref().ok_or_else(|| no_permitido("no hay almacén de certificados disponible"))?;
+        let cliente = self.cliente.as_ref().ok_or_else(|| no_permitido("el envío a la AEAT no está disponible en este programa"))?;
+        let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
+        let huella = self
+            .configuracion
+            .obtener_configuracion()?
+            .unwrap_or_default()
+            .certificado
+            .ok_or_else(|| no_permitido("la empresa no tiene certificado: elige uno en Utilidades → Certificados"))?;
+        let espera = segundos_de_espera(self.repositorio.ultimo_envio(entorno)?.as_ref(), self.reloj.ahora());
+        if espera > 0 {
+            return Err(no_permitido(format!("la AEAT pide esperar entre envíos: faltan {espera} segundos")));
+        }
+        let (listos, sin_datos) = self.preparar(entorno, limite)?;
+        if listos.is_empty() {
+            return Err(no_permitido("no hay registros pendientes de enviar"));
+        }
+        let identidad = certificados.identidad(&huella, clave)?;
+        if !identidad.datos.sirve_para(&empresa.nif) {
+            return Err(no_permitido(format!(
+                "el certificado de {} no es de {} ({}): la AEAT no aceptaría el envío",
+                identidad.datos.titular, empresa.nombre, empresa.nif
+            )));
+        }
+        let sobre = self.sobre(&listos)?;
+        let ahora = self.reloj.ahora();
+        let mut envio = EnvioAeat {
+            id: 0,
+            entorno,
+            fecha_hora: ahora,
+            registros: listos.len() as u32,
+            estado: None,
+            csv: None,
+            tiempo_espera: ESPERA_INICIAL,
+            error: None,
+        };
+        let mut situaciones = Vec::new();
+        match cliente.enviar(entorno.url(), &sobre, &identidad) {
+            Err(e) => envio.error = Some(format!("no se pudo conectar con la AEAT: {e}")),
+            Ok(cuerpo) => match interpretar_respuesta(&cuerpo) {
+                Err(e @ ErrorRespuesta::Rechazo { .. }) => {
+                    envio.estado = Some(EstadoEnvio::Incorrecto);
+                    envio.error = Some(e.to_string());
+                }
+                Err(e) => envio.error = Some(e.to_string()),
+                Ok(respuesta) => {
+                    situaciones = situaciones_de(&listos, &respuesta, entorno);
+                    envio.estado = Some(respuesta.estado);
+                    envio.csv = respuesta.csv;
+                    envio.tiempo_espera = respuesta.tiempo_espera;
+                }
+            },
+        }
+        self.repositorio.anotar_envio(&mut envio, &mut situaciones)?;
+        Ok(ResultadoEnvioAeat { envio, situaciones, sin_datos })
+    }
+}
+
+/// Empareja cada línea de la respuesta con el registro enviado (factura y tipo de operación).
+fn situaciones_de(listos: &[(RegistroFacturacion, DatosEnvio)], respuesta: &RespuestaEnvio, entorno: EntornoAeat) -> Vec<SituacionRegistro> {
+    respuesta
+        .lineas
+        .iter()
+        .filter_map(|l| {
+            let (r, _) = listos.iter().find(|(r, _)| {
+                IdFactura::de_registro(r) == l.id
+                    && match r.tipo {
+                        TipoRegistro::Alta => l.operacion.eq_ignore_ascii_case("Alta"),
+                        TipoRegistro::Anulacion => l.operacion.eq_ignore_ascii_case("Anulacion"),
+                    }
+            })?;
+            Some(SituacionRegistro {
+                registro_id: r.id,
+                entorno,
+                envio_id: 0,
+                estado: l.estado,
+                codigo_error: l.codigo_error,
+                descripcion_error: l.descripcion_error.clone(),
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use chrono::{DateTime, Duration, FixedOffset, NaiveDate};
+    use factora_core::cliente::DatosCliente;
+    use factora_core::documento::{DatosDocumento, Linea, Tercero, TipoDocumento};
+    use factora_core::empresa::DatosEmpresa;
+    use rust_decimal_macros::dec;
+
+    use super::*;
+    use crate::certificados::falsos::{ArchivoEnMemoria, LectorFalso, LlaveroEnMemoria};
+    use crate::pruebas::RepositoriosEnMemoria;
+    use crate::{Aplicacion, Reloj};
+
+    /// Reloj que se mueve a mano.
+    struct RelojManual(Mutex<DateTime<FixedOffset>>);
+
+    impl Reloj for RelojManual {
+        fn hoy(&self) -> NaiveDate {
+            self.0.lock().unwrap().date_naive()
+        }
+        fn ahora(&self) -> DateTime<FixedOffset> {
+            *self.0.lock().unwrap()
+        }
+    }
+
+    /// Cliente falso: guarda lo que recibe y contesta lo que se le diga.
+    #[derive(Default)]
+    struct ClienteFalso {
+        respuesta: Mutex<Option<Result<String, String>>>,
+        recibido: Mutex<Vec<(String, String, String)>>,
+    }
+
+    impl ClienteAeat for ClienteFalso {
+        fn enviar(&self, url: &str, sobre: &str, identidad: &Identidad) -> Result<String, String> {
+            self.recibido.lock().unwrap().push((url.into(), sobre.into(), identidad.datos.titular.clone()));
+            self.respuesta.lock().unwrap().clone().expect("respuesta preparada")
+        }
+    }
+
+    struct Entorno {
+        app: Aplicacion,
+        cliente: Arc<ClienteFalso>,
+        reloj: Arc<RelojManual>,
+        certificados: GestorCertificados,
+    }
+
+    fn entorno() -> Entorno {
+        let repos = Arc::new(RepositoriosEnMemoria::default());
+        repos
+            .guardar_empresa(&DatosEmpresa { codigo: "00001".into(), nombre: "ACME SL".into(), nif: "12345671F".into(), ejercicio: 2026, ..Default::default() })
+            .unwrap();
+        let reloj = Arc::new(RelojManual(Mutex::new(DateTime::parse_from_rfc3339("2026-10-22T12:00:00+02:00").unwrap())));
+        let certificados =
+            GestorCertificados::new(Arc::new(LectorFalso), Arc::new(ArchivoEnMemoria::default()), Arc::new(LlaveroEnMemoria::default()), reloj.clone());
+        let cliente = Arc::new(ClienteFalso::default());
+        let app = Aplicacion::con_reloj(repos, reloj.clone()).con_envio_aeat(certificados.clone(), cliente.clone());
+        app.clientes.crear(DatosCliente { nombre: "Cliente 1".into(), nif: "75546719E".into(), ..Default::default() }).unwrap();
+        Entorno { app, cliente, reloj, certificados }
+    }
+
+    fn emitir(app: &Aplicacion, precio: rust_decimal::Decimal) {
+        let mut d = DatosDocumento::nuevo(TipoDocumento::Factura, NaiveDate::from_ymd_opt(2026, 10, 22).unwrap());
+        d.tercero = Tercero { id: Some(1), ..Default::default() };
+        d.lineas = vec![Linea { descripcion: "Servicio".into(), cantidad: dec!(1), precio, iva: dec!(21), ..Default::default() }];
+        app.documentos.crear(d, true).unwrap();
+    }
+
+    /// Certificado «aa» (titular 12345671F, caduca en `fin`) elegido por la empresa.
+    fn elegir_certificado(e: &Entorno, fin: i32) {
+        e.certificados.importar(format!("aa:clave:{fin}").as_bytes(), "clave", true).unwrap();
+        let mut c = e.app.configuracion.obtener().unwrap();
+        c.certificado = Some("aa".into());
+        e.app.configuracion.actualizar(c).unwrap();
+    }
+
+    fn respuesta_correcta(app: &Aplicacion, estado_registro: &str) -> String {
+        let lineas: String = app
+            .verifactu
+            .registros(None, None)
+            .unwrap()
+            .iter()
+            .map(|r| {
+                format!(
+                    "<R:RespuestaLinea><R:IDFactura><S:IDEmisorFactura>{}</S:IDEmisorFactura><S:NumSerieFactura>{}</S:NumSerieFactura><S:FechaExpedicionFactura>22-10-2026</S:FechaExpedicionFactura></R:IDFactura><R:Operacion><S:TipoOperacion>Alta</S:TipoOperacion></R:Operacion><R:EstadoRegistro>{estado_registro}</R:EstadoRegistro></R:RespuestaLinea>",
+                    r.nif_emisor, r.num_serie
+                )
+            })
+            .collect();
+        format!(
+            "<env:Envelope xmlns:env=\"http://schemas.xmlsoap.org/soap/envelope/\"><env:Body><R:RespuestaRegFactuSistemaFacturacion xmlns:R=\"r\" xmlns:S=\"s\"><R:CSV>CSV123</R:CSV><R:TiempoEsperaEnvio>90</R:TiempoEsperaEnvio><R:EstadoEnvio>Correcto</R:EstadoEnvio>{lineas}</R:RespuestaRegFactuSistemaFacturacion></env:Body></env:Envelope>"
+        )
+    }
+
+    fn mensaje(e: ErrorApp) -> String {
+        match e {
+            ErrorApp::NoPermitido { mensaje } => mensaje,
+            otro => panic!("se esperaba NoPermitido: {otro:?}"),
+        }
+    }
+
+    #[test]
+    fn envia_a_pruebas_guarda_la_situacion_y_respeta_la_espera() {
+        let e = entorno();
+        emitir(&e.app, dec!(100));
+        emitir(&e.app, dec!(50));
+        elegir_certificado(&e, 2028);
+
+        let previa = e.app.envio_aeat.vista_previa(EntornoAeat::Pruebas, 1000).unwrap();
+        assert_eq!((previa.registros, previa.sin_datos, previa.espera), (2, 0, 0));
+        assert!(previa.url.starts_with("https://prewww1.aeat.es/") && previa.xml.contains("<sum1:PrimerRegistro>S</sum1:PrimerRegistro>"));
+        assert!(e.cliente.recibido.lock().unwrap().is_empty(), "la vista previa no envía");
+
+        *e.cliente.respuesta.lock().unwrap() = Some(Ok(respuesta_correcta(&e.app, "Correcto")));
+        let r = e.app.envio_aeat.enviar_pendientes(EntornoAeat::Pruebas, 1000, None).unwrap();
+        assert_eq!((r.envio.registros, r.envio.csv.as_deref(), r.envio.tiempo_espera), (2, Some("CSV123"), 90));
+        assert_eq!(r.situaciones.len(), 2);
+        assert!(r.situaciones.iter().all(|s| s.estado == factora_core::envio_aeat::EstadoRegistroAeat::Correcto && s.envio_id == r.envio.id));
+        {
+            let recibido = e.cliente.recibido.lock().unwrap();
+            assert_eq!(recibido.len(), 1);
+            assert_eq!(recibido[0].0, EntornoAeat::Pruebas.url());
+            assert!(recibido[0].1.starts_with("<?xml") && recibido[0].1.contains("<sum:RegFactuSistemaFacturacion") && recibido[0].1.contains("ACME SL"));
+            assert_eq!(recibido[0].2, "TITULAR aa");
+        }
+
+        // Lo enviado ya no está pendiente; con una factura nueva hay que esperar los 90 s.
+        assert_eq!(e.app.envio_aeat.vista_previa(EntornoAeat::Pruebas, 1000).unwrap().registros, 0);
+        emitir(&e.app, dec!(10));
+        let espera = mensaje(e.app.envio_aeat.enviar_pendientes(EntornoAeat::Pruebas, 1000, None).unwrap_err());
+        assert!(espera.contains("faltan 90 segundos"), "{espera}");
+        *e.reloj.0.lock().unwrap() += Duration::seconds(91);
+        *e.cliente.respuesta.lock().unwrap() = Some(Ok(respuesta_correcta(&e.app, "AceptadoConErrores")));
+        let segundo = e.app.envio_aeat.enviar_pendientes(EntornoAeat::Pruebas, 1000, None).unwrap();
+        assert_eq!(segundo.envio.registros, 1);
+        // Con el límite pedido solo se envía el primero.
+        assert_eq!(e.app.envio_aeat.envios(EntornoAeat::Pruebas, 10).unwrap().len(), 2);
+        assert_eq!(e.app.envio_aeat.situaciones(EntornoAeat::Pruebas).unwrap().len(), 3);
+        // En producción no hay nada enviado.
+        assert!(e.app.envio_aeat.situaciones(EntornoAeat::Produccion).unwrap().is_empty());
+    }
+
+    #[test]
+    fn produccion_esta_bloqueada_y_se_exige_un_certificado_valido_de_la_empresa() {
+        let e = entorno();
+        emitir(&e.app, dec!(100));
+        *e.cliente.respuesta.lock().unwrap() = Some(Ok(String::new()));
+        let bloqueo = mensaje(e.app.envio_aeat.enviar_pendientes(EntornoAeat::Produccion, 1, Some("x")).unwrap_err());
+        assert!(bloqueo.contains("producción está bloqueado"), "{bloqueo}");
+
+        let sin_certificado = mensaje(e.app.envio_aeat.enviar_pendientes(EntornoAeat::Pruebas, 1, None).unwrap_err());
+        assert!(sin_certificado.contains("no tiene certificado"), "{sin_certificado}");
+
+        // Caducado: no se usa.
+        elegir_certificado(&e, 2023);
+        let caducado = mensaje(e.app.envio_aeat.enviar_pendientes(EntornoAeat::Pruebas, 1, Some("clave")).unwrap_err());
+        assert!(caducado.contains("no es válido hoy"), "{caducado}");
+
+        // De otra persona: tampoco.
+        let mut empresa = e.app.empresa.obtener().unwrap();
+        empresa.nif = "B12345674".into();
+        e.app.empresa.actualizar(empresa).unwrap();
+        e.certificados.importar(b"bb:clave:2030", "clave", false).unwrap();
+        let mut c = e.app.configuracion.obtener().unwrap();
+        c.certificado = Some("bb".into());
+        e.app.configuracion.actualizar(c).unwrap();
+        let ajeno = mensaje(e.app.envio_aeat.enviar_pendientes(EntornoAeat::Pruebas, 1, Some("clave")).unwrap_err());
+        assert!(ajeno.contains("no es de ACME SL"), "{ajeno}");
+        assert!(e.cliente.recibido.lock().unwrap().is_empty(), "no se llegó a conectar");
+    }
+
+    #[test]
+    fn fallos_de_conexion_y_rechazos_se_anotan_sin_dar_nada_por_enviado() {
+        let e = entorno();
+        emitir(&e.app, dec!(100));
+        elegir_certificado(&e, 2028);
+
+        *e.cliente.respuesta.lock().unwrap() = Some(Err("tiempo de espera agotado".into()));
+        let r = e.app.envio_aeat.enviar_pendientes(EntornoAeat::Pruebas, 1000, None).unwrap();
+        assert_eq!(r.envio.estado, None);
+        assert!(r.envio.error.as_deref().unwrap().contains("tiempo de espera agotado") && r.situaciones.is_empty());
+        assert_eq!(e.app.envio_aeat.vista_previa(EntornoAeat::Pruebas, 1000).unwrap().registros, 1, "sigue pendiente");
+
+        *e.reloj.0.lock().unwrap() += Duration::seconds(61);
+        let fallo = "<env:Envelope xmlns:env=\"http://schemas.xmlsoap.org/soap/envelope/\"><env:Body><env:Fault><faultstring>Codigo[4104].El NIF del titular en la cabecera no está identificado.</faultstring></env:Fault></env:Body></env:Envelope>";
+        *e.cliente.respuesta.lock().unwrap() = Some(Ok(fallo.into()));
+        let r = e.app.envio_aeat.enviar_pendientes(EntornoAeat::Pruebas, 1000, None).unwrap();
+        assert_eq!(r.envio.estado, Some(EstadoEnvio::Incorrecto));
+        assert!(r.envio.error.as_deref().unwrap().contains("4104"));
+        assert_eq!(e.app.envio_aeat.vista_previa(EntornoAeat::Pruebas, 1000).unwrap().registros, 1, "el rechazo completo no da nada por enviado");
+        assert_eq!(e.app.envio_aeat.envios(EntornoAeat::Pruebas, 10).unwrap().len(), 2);
+    }
+}

@@ -29,10 +29,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or("no se encuentra el directorio de datos del usuario; usa --datos")?;
     eprintln!("factora-mcp: empresas en {}", directorio.display());
 
+    let certificados = factora_certificados::gestor(directorio.join("certificados"))?;
     let empresas = GestorEmpresas::new(Arc::new(AlmacenSqlite::new(&directorio)?))
         .con_maquetador(Arc::new(factora_print::MaquetadorTypst))
-        .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre));
-    let certificados = factora_certificados::gestor(directorio.join("certificados"))?;
+        .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre))
+        .con_envio_aeat(certificados.clone(), Arc::new(factora_aeat::ClienteHttpsAeat::new()));
     let codigo = match opciones.empresa {
         Some(codigo) => Some(codigo),
         None => match empresas.listar().map_err(|e| e.to_string())?.as_slice() {

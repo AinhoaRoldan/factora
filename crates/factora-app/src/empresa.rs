@@ -4,7 +4,7 @@ use factora_core::empresa::{self, DatosEmpresa, ResumenEmpresa};
 
 use crate::copias::ArchivoCopias;
 use crate::error::{ErrorApp, ErrorRepositorio};
-use crate::{Aplicacion, EnviadorCorreo, Maquetador};
+use crate::{Aplicacion, ClienteAeat, EnviadorCorreo, GestorCertificados, Maquetador};
 
 /// Puerto: datos de la empresa abierta (uno por base de datos).
 pub trait RepositorioEmpresa: Send + Sync {
@@ -55,11 +55,12 @@ pub struct GestorEmpresas {
     pub(crate) almacen: Arc<dyn AlmacenEmpresas>,
     maquetador: Option<Arc<dyn Maquetador>>,
     enviador: Option<Arc<dyn EnviadorCorreo>>,
+    envio_aeat: Option<(GestorCertificados, Arc<dyn ClienteAeat>)>,
 }
 
 impl GestorEmpresas {
     pub fn new(almacen: Arc<dyn AlmacenEmpresas>) -> Self {
-        Self { almacen, maquetador: None, enviador: None }
+        Self { almacen, maquetador: None, enviador: None, envio_aeat: None }
     }
 
     /// Maquetador de PDF que se inyecta en cada empresa que se abre o crea.
@@ -72,7 +73,15 @@ impl GestorEmpresas {
         Self { enviador: Some(enviador), ..self }
     }
 
+    /// Almacén de certificados y cliente de la AEAT que se inyectan en cada empresa que se abre o crea.
+    pub fn con_envio_aeat(self, certificados: GestorCertificados, cliente: Arc<dyn ClienteAeat>) -> Self {
+        Self { envio_aeat: Some((certificados, cliente)), ..self }
+    }
+
     fn preparar(&self, mut app: Aplicacion) -> Aplicacion {
+        if let Some((certificados, cliente)) = &self.envio_aeat {
+            app = app.con_envio_aeat(certificados.clone(), cliente.clone());
+        }
         if let Some(m) = &self.maquetador {
             app = app.con_maquetador(m.clone());
         }

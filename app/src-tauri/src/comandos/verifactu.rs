@@ -1,4 +1,6 @@
 use chrono::NaiveDate;
+use factora_app::{ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
 use factora_core::verifactu::RegistroFacturacion;
 use tauri::State;
 
@@ -28,4 +30,34 @@ pub fn qr_verifactu(estado: State<'_, Estado>, id: i64) -> Resultado<Option<QrVe
     let Some(url) = estado.app()?.verifactu.url_qr(id)? else { return Ok(None) };
     let svg = factora_print::qr_svg(&url).map_err(|mensaje| factora_app::ErrorApp::NoPermitido { mensaje })?;
     Ok(Some(QrVerifactu { url, svg }))
+}
+
+/// Qué se enviaría a la AEAT (sin enviar nada).
+#[tauri::command]
+pub fn vista_previa_envio_aeat(estado: State<'_, Estado>, entorno: EntornoAeat, limite: Option<usize>) -> Resultado<VistaPreviaEnvio> {
+    estado.app()?.envio_aeat.vista_previa(entorno, limite.unwrap_or(1000))
+}
+
+/// Envía los registros pendientes a la AEAT (solo pruebas; producción está bloqueada).
+#[tauri::command]
+pub async fn enviar_registros_aeat(
+    estado: State<'_, Estado>,
+    entorno: EntornoAeat,
+    limite: Option<usize>,
+    clave: Option<String>,
+) -> Resultado<ResultadoEnvioAeat> {
+    let app = estado.app()?;
+    tauri::async_runtime::spawn_blocking(move || app.envio_aeat.enviar_pendientes(entorno, limite.unwrap_or(1000), clave.as_deref()))
+        .await
+        .map_err(|e| factora_app::ErrorApp::Almacenamiento { mensaje: e.to_string() })?
+}
+
+#[tauri::command]
+pub fn envios_aeat(estado: State<'_, Estado>, entorno: EntornoAeat, limite: Option<usize>) -> Resultado<Vec<EnvioAeat>> {
+    estado.app()?.envio_aeat.envios(entorno, limite.unwrap_or(50))
+}
+
+#[tauri::command]
+pub fn situaciones_aeat(estado: State<'_, Estado>, entorno: EntornoAeat) -> Resultado<Vec<SituacionRegistro>> {
+    estado.app()?.envio_aeat.situaciones(entorno)
 }

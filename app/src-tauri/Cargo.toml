@@ -26,3 +26,4 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2"
 factora-import.workspace = true
 factora-certificados.workspace = true
+factora-aeat.workspace = true

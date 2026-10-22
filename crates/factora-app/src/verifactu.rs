@@ -6,6 +6,7 @@ use std::sync::Arc;
 use chrono::NaiveDate;
 use factora_core::documento::{Documento, TipoDocumento};
 use factora_core::verifactu::{self, Contexto, RegistroFacturacion};
+use factora_core::verifactu_xml::{DatosEnvio, Relacionadas};
 
 use crate::error::{ErrorApp, ErrorRepositorio};
 use crate::reloj::Reloj;
@@ -14,7 +15,8 @@ use crate::{RepositorioDocumentos, RepositorioEmpresa};
 /// Puerto: registros de facturación (solo se añaden; nunca se modifican ni borran).
 pub trait RepositorioVerifactu: Send + Sync {
     fn ultimo_registro(&self) -> Result<Option<RegistroFacturacion>, ErrorRepositorio>;
-    fn anadir_registro(&self, registro: &mut RegistroFacturacion) -> Result<(), ErrorRepositorio>;
+    /// Añade el registro con los datos para enviarlo a la AEAT (se guardan juntos).
+    fn anadir_registro(&self, registro: &mut RegistroFacturacion, datos: &DatosEnvio) -> Result<(), ErrorRepositorio>;
     /// Registros en orden de la cadena, opcionalmente por fecha de expedición.
     fn registros(&self, desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Result<Vec<RegistroFacturacion>, ErrorRepositorio>;
     /// Registro de alta de un documento.
@@ -66,14 +68,17 @@ impl RegistroFiscal for ServicioVerifactu {
         }
         let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
         let rectificada = doc.rectifica.map(|id| self.documentos.obtener_documento(id)).transpose()?.flatten();
-        let primer_origen = doc.origenes.first().map(|&id| self.documentos.obtener_documento(id)).transpose()?.flatten();
-        let contexto = Contexto {
-            rectificada: rectificada.as_ref(),
-            de_tiques: primer_origen.is_some_and(|o| o.datos.tipo == TipoDocumento::Tique),
-        };
+        let mut origenes = Vec::new();
+        for &id in &doc.origenes {
+            origenes.extend(self.documentos.obtener_documento(id)?);
+        }
+        let sustituidas: Vec<Documento> = origenes.into_iter().filter(|o| o.datos.tipo == TipoDocumento::Tique).collect();
+        let contexto = Contexto { rectificada: rectificada.as_ref(), de_tiques: !sustituidas.is_empty() };
         let anterior = self.repositorio.ultimo_registro()?;
         let mut registro = verifactu::registro(doc, contexto, &empresa.nif, anterior.as_ref(), self.reloj.ahora());
-        Ok(self.repositorio.anadir_registro(&mut registro)?)
+        let relacionadas = Relacionadas { rectificada: rectificada.as_ref(), sustituidas: &sustituidas };
+        let datos = DatosEnvio::de_documento(doc, &registro, anterior.as_ref(), &empresa.nombre, relacionadas);
+        Ok(self.repositorio.anadir_registro(&mut registro, &datos)?)
     }
 }
 

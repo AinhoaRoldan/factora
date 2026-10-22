@@ -35,6 +35,9 @@ pub struct RepositoriosEnMemoria {
     plantillas: Mutex<Vec<(TipoDocumento, String)>>,
     impresiones: Mutex<Vec<i64>>,
     registros: Mutex<Vec<RegistroFacturacion>>,
+    datos_envio: Mutex<Vec<(i64, factora_core::verifactu_xml::DatosEnvio)>>,
+    envios_aeat: Mutex<Vec<factora_core::envio_aeat::EnvioAeat>>,
+    situaciones_aeat: Mutex<Vec<factora_core::envio_aeat::SituacionRegistro>>,
     correo: Mutex<Option<ConfiguracionCorreo>>,
     plantillas_correo: Mutex<Vec<(TipoDocumento, PlantillaCorreo)>>,
     mensajes: Mutex<Vec<Mensaje>>,
@@ -419,10 +422,11 @@ impl RepositorioVerifactu for RepositoriosEnMemoria {
     fn ultimo_registro(&self) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
         Ok(self.registros.lock().unwrap().last().cloned())
     }
-    fn anadir_registro(&self, registro: &mut RegistroFacturacion) -> Result<(), ErrorRepositorio> {
+    fn anadir_registro(&self, registro: &mut RegistroFacturacion, datos: &factora_core::verifactu_xml::DatosEnvio) -> Result<(), ErrorRepositorio> {
         let mut registros = self.registros.lock().unwrap();
         registro.id = registros.len() as i64 + 1;
         registros.push(registro.clone());
+        self.datos_envio.lock().unwrap().push((registro.id, datos.clone()));
         Ok(())
     }
     fn registros(
@@ -440,6 +444,54 @@ impl RepositorioVerifactu for RepositoriosEnMemoria {
     fn registro_alta(&self, documento_id: i64) -> Result<Option<RegistroFacturacion>, ErrorRepositorio> {
         let registros = self.registros.lock().unwrap();
         Ok(registros.iter().find(|r| r.documento_id == documento_id && r.tipo == TipoRegistro::Alta).cloned())
+    }
+}
+
+impl crate::RepositorioEnviosAeat for RepositoriosEnMemoria {
+    fn pendientes(
+        &self,
+        entorno: factora_core::envio_aeat::EntornoAeat,
+        limite: usize,
+    ) -> Result<Vec<crate::RegistroParaEnviar>, ErrorRepositorio> {
+        let situaciones = self.situaciones_aeat.lock().unwrap();
+        let datos = self.datos_envio.lock().unwrap();
+        Ok(self
+            .registros
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| !situaciones.iter().any(|s| s.registro_id == r.id && s.entorno == entorno))
+            .take(limite)
+            .map(|r| crate::RegistroParaEnviar {
+                registro: r.clone(),
+                datos: datos.iter().find(|(id, _)| *id == r.id).map(|(_, d)| d.clone()),
+            })
+            .collect())
+    }
+    fn anotar_envio(
+        &self,
+        envio: &mut factora_core::envio_aeat::EnvioAeat,
+        situaciones: &mut [factora_core::envio_aeat::SituacionRegistro],
+    ) -> Result<(), ErrorRepositorio> {
+        let mut envios = self.envios_aeat.lock().unwrap();
+        envio.id = envios.len() as i64 + 1;
+        envios.push(envio.clone());
+        let mut guardadas = self.situaciones_aeat.lock().unwrap();
+        for s in situaciones.iter_mut() {
+            s.envio_id = envio.id;
+            guardadas.retain(|g| !(g.registro_id == s.registro_id && g.entorno == s.entorno));
+            guardadas.push(s.clone());
+        }
+        Ok(())
+    }
+    fn ultimo_envio(&self, entorno: factora_core::envio_aeat::EntornoAeat) -> Result<Option<factora_core::envio_aeat::EnvioAeat>, ErrorRepositorio> {
+        Ok(self.envios_aeat.lock().unwrap().iter().rev().find(|e| e.entorno == entorno).cloned())
+    }
+    fn envios(&self, entorno: factora_core::envio_aeat::EntornoAeat, limite: usize) -> Result<Vec<factora_core::envio_aeat::EnvioAeat>, ErrorRepositorio> {
+        Ok(self.envios_aeat.lock().unwrap().iter().rev().filter(|e| e.entorno == entorno).take(limite).cloned().collect())
+    }
+    fn situaciones(&self, entorno: factora_core::envio_aeat::EntornoAeat) -> Result<Vec<factora_core::envio_aeat::SituacionRegistro>, ErrorRepositorio> {
+        Ok(self.situaciones_aeat.lock().unwrap().iter().filter(|s| s.entorno == entorno).cloned().collect())
     }
 }
 

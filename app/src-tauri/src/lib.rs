@@ -39,7 +39,8 @@ pub fn run() {
             let ultima = directorio.join("ultima-empresa");
             let empresas = GestorEmpresas::new(Arc::new(almacen))
                 .con_maquetador(Arc::new(factora_print::MaquetadorTypst))
-                .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre));
+                .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre))
+                .con_envio_aeat(certificados.clone(), Arc::new(factora_aeat::ClienteHttpsAeat::new()));
             app.manage(Estado::new(empresas, certificados, ultima));
             Ok(())
         })
@@ -185,6 +186,10 @@ pub fn run() {
             impresion::vista_previa_plantilla,
             impresion::abrir_fichero,
             verifactu::qr_verifactu,
+            verifactu::vista_previa_envio_aeat,
+            verifactu::enviar_registros_aeat,
+            verifactu::envios_aeat,
+            verifactu::situaciones_aeat,
             remesas::recibos_pendientes,
             remesas::imprimir_recibos,
             remesas::generar_remesa,

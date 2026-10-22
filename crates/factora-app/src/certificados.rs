@@ -212,18 +212,18 @@ fn error_lectura(e: ErrorLectura) -> ErrorApp {
     }
 }
 
+/// Adaptadores falsos para las pruebas de este módulo y del envío a la AEAT.
 #[cfg(test)]
-mod tests {
+pub(crate) mod falsos {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
     use chrono::NaiveDate;
 
     use super::*;
-    use crate::RelojFijo;
 
     /// Lector de mentira: el «PKCS#12» es `huella:clave:fin` (fin = año de caducidad).
-    struct LectorFalso;
+    pub(crate) struct LectorFalso;
 
     impl LectorCertificados for LectorFalso {
         fn leer(&self, pkcs12: &[u8], clave: &str) -> Result<Identidad, ErrorLectura> {
@@ -251,7 +251,7 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct ArchivoEnMemoria(Mutex<BTreeMap<String, (DatosCertificado, Vec<u8>)>>);
+    pub(crate) struct ArchivoEnMemoria(Mutex<BTreeMap<String, (DatosCertificado, Vec<u8>)>>);
 
     impl ArchivoCertificados for ArchivoEnMemoria {
         fn guardar(&self, datos: &DatosCertificado, pkcs12: &[u8]) -> Result<(), ErrorRepositorio> {
@@ -270,7 +270,7 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct LlaveroEnMemoria(Mutex<BTreeMap<String, String>>);
+    pub(crate) struct LlaveroEnMemoria(Mutex<BTreeMap<String, String>>);
 
     impl CustodioClaves for LlaveroEnMemoria {
         fn disponible(&self) -> bool {
@@ -287,6 +287,16 @@ mod tests {
             self.0.lock().unwrap().remove(huella);
         }
     }
+
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+
+    use super::falsos::*;
+    use super::*;
+    use crate::RelojFijo;
 
     fn gestor(custodio: Arc<dyn CustodioClaves>) -> GestorCertificados {
         let hoy = NaiveDate::from_ymd_opt(2026, 10, 22).unwrap();

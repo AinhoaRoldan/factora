@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use factora_app::{GestorCertificados, GestorEmpresas, RelojSistema, SinCustodio};
+use factora_app::{ClienteAeat, GestorCertificados, GestorEmpresas, Identidad, RelojSistema, SinCustodio};
 use factora_certificados::{ArchivoEnDisco, LectorPkcs12};
 use factora_db::AlmacenSqlite;
 use factora_mcp::ServidorFactora;
@@ -13,6 +13,15 @@ use rmcp::model::{CallToolRequestParams, CallToolResult, ClientConfig};
 use rmcp::service::RunningService;
 use rmcp::{ClientHandler, RoleClient, ServiceExt};
 use serde_json::{Value, json};
+
+/// Las pruebas nunca hablan con la AEAT: cualquier envío que llegue hasta aquí es un fallo.
+struct SinRed;
+
+impl ClienteAeat for SinRed {
+    fn enviar(&self, url: &str, _: &str, _: &Identidad) -> Result<String, String> {
+        panic!("una prueba intentó conectar con {url}");
+    }
+}
 
 #[derive(Clone, Default)]
 pub struct ClientePrueba;
@@ -32,10 +41,6 @@ pub struct Sesion {
 /// Servidor sin ninguna empresa abierta.
 pub async fn sin_empresa() -> Sesion {
     let directorio = tempfile::tempdir().unwrap();
-    let empresas = GestorEmpresas::new(Arc::new(AlmacenSqlite::new(directorio.path()).unwrap()))
-        .con_maquetador(Arc::new(factora_print::MaquetadorTypst))
-        .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre));
-    let (transporte_servidor, transporte_cliente) = tokio::io::duplex(1 << 20);
     // Sin llavero: las pruebas no tocan el del usuario.
     let certificados = GestorCertificados::new(
         Arc::new(LectorPkcs12),
@@ -43,6 +48,11 @@ pub async fn sin_empresa() -> Sesion {
         Arc::new(SinCustodio),
         Arc::new(RelojSistema),
     );
+    let empresas = GestorEmpresas::new(Arc::new(AlmacenSqlite::new(directorio.path()).unwrap()))
+        .con_maquetador(Arc::new(factora_print::MaquetadorTypst))
+        .con_enviador_correo(Arc::new(factora_correo::EnviadorLettre))
+        .con_envio_aeat(certificados.clone(), Arc::new(SinRed));
+    let (transporte_servidor, transporte_cliente) = tokio::io::duplex(1 << 20);
     let servidor = ServidorFactora::new(empresas, certificados, None);
     tokio::spawn(async move { servidor.serve(transporte_servidor).await.unwrap().waiting().await });
     Sesion { cliente: ClientePrueba.serve(transporte_cliente).await.unwrap(), _directorio: directorio }

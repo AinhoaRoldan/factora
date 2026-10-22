@@ -19,6 +19,7 @@ mod correo;
 mod documentos;
 mod ejercicios;
 mod empresa;
+mod envio_aeat;
 mod error;
 mod fiscal;
 mod impresion;
@@ -67,6 +68,10 @@ pub use copias::{
 pub use documentos::{OpcionesConversion, PropuestaTercero, RepositorioDocumentos, ServicioDocumentos};
 pub use ejercicios::{ReglaEjercicioCerrado, RepositorioEjercicios, ServicioEjercicios};
 pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioEmpresa};
+pub use envio_aeat::{
+    ClienteAeat, FabricanteSif, PRODUCCION_HABILITADA, RegistroParaEnviar, RepositorioEnviosAeat, ResultadoEnvioAeat, ServicioEnvioAeat,
+    VistaPreviaEnvio,
+};
 pub use error::{ErrorApp, ErrorRepositorio};
 pub use impresion::{
     DocumentoImprimible, EmpresaImprimible, GrupoImprimible, LineaImprimible, Maquetador, PlazoImprimible,
@@ -134,6 +139,7 @@ pub trait Repositorios:
     + RepositorioDevoluciones
     + RepositorioVariantes
     + RepositorioLotes
+    + RepositorioEnviosAeat
     + 'static
 {
 }
@@ -161,6 +167,7 @@ impl<T> Repositorios for T where
         + RepositorioDevoluciones
         + RepositorioVariantes
         + RepositorioLotes
+        + RepositorioEnviosAeat
         + 'static
 {
 }
@@ -174,6 +181,7 @@ pub struct Aplicacion {
     pub calculo: ServicioCalculo,
     pub impresion: ServicioImpresion,
     pub verifactu: ServicioVerifactu,
+    pub envio_aeat: ServicioEnvioAeat,
     pub informes: ServicioInformes,
     pub correo: ServicioCorreo,
     pub articulos: ServicioArticulos,
@@ -295,6 +303,7 @@ impl Aplicacion {
                 repositorios.clone(),
             )
             .con_variantes(variantes.clone(), trazabilidad.clone()),
+            envio_aeat: ServicioEnvioAeat::new(repositorios.clone(), repositorios.clone(), repositorios.clone(), reloj.clone()),
             verifactu,
             calculo: ServicioCalculo::new(recargos),
             articulos,
@@ -319,6 +328,12 @@ impl Aplicacion {
             trazabilidad,
             importacion_csv,
         }
+    }
+
+    /// Inyecta el almacén de certificados y el cliente HTTPS de la AEAT (los pone el adaptador).
+    pub fn con_envio_aeat(mut self, certificados: GestorCertificados, cliente: Arc<dyn ClienteAeat>) -> Self {
+        self.envio_aeat = self.envio_aeat.con_certificados(certificados).con_cliente(cliente);
+        self
     }
 
     /// Inyecta el maquetador de PDF (lo hacen los adaptadores de escritorio y MCP).
