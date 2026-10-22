@@ -15,6 +15,14 @@ export function normalizar(texto: string): string {
     .trim();
 }
 
+/** ¿`paja` contiene todas las palabras de `texto` (en cualquier orden, sin tildes ni mayúsculas)? Sin texto, sí. */
+export function contieneTodas(paja: string, texto: string): boolean {
+  const buscado = normalizar(texto);
+  if (buscado === "") return true;
+  const normalizada = normalizar(paja);
+  return buscado.split(" ").every((p) => normalizada.includes(p));
+}
+
 /** 0: coincide exactamente con el código o el NIF; 1: el nombre empieza por lo escrito; 2: el resto. */
 function puntuar(e: ResumenEmpresa, palabras: string[], texto: string): number {
   const codigo = normalizar(e.codigo);
@@ -38,6 +46,50 @@ export function filtrarEmpresas(empresas: ResumenEmpresa[], texto: string): Resu
     .map((x) => ({ ...x, puntos: puntuar(x.e, palabras, buscado) }))
     .sort((a, b) => a.puntos - b.puntos || a.i - b.i)
     .map((x) => x.e);
+}
+
+export type OrdenEmpresas = "codigo" | "nombre" | "recientes";
+
+export const ORDENES_EMPRESAS: { valor: OrdenEmpresas; etiqueta: string }[] = [
+  { valor: "codigo", etiqueta: "Código" },
+  { valor: "nombre", etiqueta: "Nombre" },
+  { valor: "recientes", etiqueta: "Recientes" },
+];
+
+/**
+ * Copia ordenada de las empresas: por código, por nombre (sin tildes ni mayúsculas) o por la última
+ * vez que se escribió en ellas (la más reciente primero; las que no tienen fecha, al final).
+ */
+export function ordenarEmpresas(empresas: ResumenEmpresa[], orden: OrdenEmpresas): ResumenEmpresa[] {
+  const porCodigo = (a: ResumenEmpresa, b: ResumenEmpresa) => a.codigo.localeCompare(b.codigo);
+  const copia = [...empresas];
+  switch (orden) {
+    case "nombre":
+      return copia.sort((a, b) => normalizar(a.nombre).localeCompare(normalizar(b.nombre), "es") || porCodigo(a, b));
+    case "recientes":
+      return copia.sort((a, b) => (b.modificada ?? "").localeCompare(a.modificada ?? "") || porCodigo(a, b));
+    default:
+      return copia.sort(porCodigo);
+  }
+}
+
+const CLAVE_ORDEN = "factora.empresas.orden";
+
+export function leerOrden(): OrdenEmpresas {
+  try {
+    const valor = localStorage.getItem(CLAVE_ORDEN);
+    return ORDENES_EMPRESAS.some((o) => o.valor === valor) ? (valor as OrdenEmpresas) : "codigo";
+  } catch {
+    return "codigo";
+  }
+}
+
+export function guardarOrden(orden: OrdenEmpresas) {
+  try {
+    localStorage.setItem(CLAVE_ORDEN, orden);
+  } catch {
+    // Sin almacenamiento: el orden solo vale mientras la ventana está abierta.
+  }
 }
 
 const MAXIMO_RECIENTES = 5;

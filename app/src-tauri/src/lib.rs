@@ -11,11 +11,11 @@ use std::sync::Arc;
 
 use factora_app::GestorEmpresas;
 use factora_db::AlmacenSqlite;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 use crate::comandos::{
     agentes, articulos, bancos, catalogos, clientes, configuracion, correo, documentos, edicion, empresas, fiscal,
-    impresion, informes, proveedores, utilidades, verifactu, remesas, etiquetas, variantes,
+    impresion, informes, multiempresa, proveedores, utilidades, verifactu, remesas, etiquetas, variantes,
 };
 use crate::comandos::{certificados, importacion};
 use crate::estado::Estado;
@@ -41,6 +41,28 @@ fn envio_automatico(app: tauri::AppHandle) {
     });
 }
 
+/// Segundos entre cada comprobación de si toca la copia programada (barato: lee un fichero pequeño).
+const PERIODO_COPIA_PROGRAMADA: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Hilo de segundo plano: hace la copia de seguridad programada de todas las empresas cuando toca
+/// según los ajustes globales (desactivada por omisión). Si hay otra operación sobre varias
+/// empresas en marcha, espera a la siguiente comprobación. Avisa a la interfaz con el evento
+/// `copias-programadas` al terminar.
+fn copia_programada(app: tauri::AppHandle) {
+    let _ = std::thread::Builder::new().name("copia-programada".into()).spawn(move || {
+        loop {
+            std::thread::sleep(PERIODO_COPIA_PROGRAMADA);
+            let estado = app.state::<Estado>();
+            let Ok(_en_marcha) = estado.masiva.try_lock() else { continue };
+            let ahora = chrono::Local::now().naive_local();
+            // Un fallo (ajustes ilegibles, disco lleno…) se reintentará en la siguiente vuelta.
+            if let Ok(Some(informe)) = estado.empresas.ejecutar_copia_programada(ahora, false, &factora_app::sin_progreso) {
+                let _ = app.emit("copias-programadas", (informe.correctas, informe.fallidas));
+            }
+        }
+    });
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -61,6 +83,7 @@ pub fn run() {
                 .con_envio_aeat(certificados.clone(), Arc::new(factora_aeat::ClienteHttpsAeat::new()));
             app.manage(Estado::new(empresas, certificados, ultima));
             envio_automatico(app.handle().clone());
+            copia_programada(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -188,6 +211,17 @@ pub fn run() {
             utilidades::estado_ejercicios,
             utilidades::archivar_ejercicio,
             utilidades::cambiar_ejercicio_en_curso,
+            multiempresa::copiar_todas_empresas,
+            multiempresa::ajustes_copias,
+            multiempresa::guardar_ajustes_copias,
+            multiempresa::ejecutar_copia_programada,
+            multiempresa::campos_csv_empresas,
+            multiempresa::analizar_csv_empresas,
+            multiempresa::importar_csv_empresas,
+            multiempresa::importar_todas_factucont,
+            multiempresa::impuestos_pendientes,
+            multiempresa::cerrar_ejercicio_en_empresas,
+            multiempresa::copiar_configuracion,
             configuracion::obtener_configuracion,
             configuracion::actualizar_configuracion,
             configuracion::restablecer_configuracion,

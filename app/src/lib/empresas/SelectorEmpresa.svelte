@@ -2,7 +2,9 @@
   import { onMount, tick } from "svelte";
   import type { ResumenEmpresa } from "../tipos";
   import Icono from "../componentes/Icono.svelte";
-  import { empresasRecientes, filtrarEmpresas, leerRecientes } from "./busqueda";
+  import Segmentado from "../componentes/Segmentado.svelte";
+  import { formatearFecha } from "../numeros";
+  import { empresasRecientes, filtrarEmpresas, guardarOrden, leerOrden, leerRecientes, ordenarEmpresas, ORDENES_EMPRESAS, type OrdenEmpresas } from "./busqueda";
 
   // Elegir una empresa entre muchas (una gestoría puede llevar cientos): se escribe para filtrar por
   // nombre, código o NIF, ↑ y ↓ mueven la selección, Intro abre y Esc borra lo escrito. Sin texto y
@@ -33,15 +35,17 @@
   let activa = $state(0);
   let entrada = $state<HTMLInputElement>();
   let lista = $state<HTMLUListElement>();
+  let orden = $state<OrdenEmpresas>(leerOrden());
   const recientes = leerRecientes();
 
-  const filtradas = $derived(filtrarEmpresas(empresas, texto));
+  const ordenadas = $derived(ordenarEmpresas(empresas, orden));
+  const filtradas = $derived(filtrarEmpresas(ordenadas, texto));
   /** Con texto, solo las que coinciden; sin texto y con muchas empresas, las recientes arriba. */
   const mostradas = $derived.by(() => {
     if (texto.trim() !== "" || empresas.length < UMBRAL_RECIENTES) return filtradas;
     const arriba = empresasRecientes(empresas, recientes).filter((e) => e.codigo !== actual);
     const codigos = new Set(arriba.map((e) => e.codigo));
-    return [...arriba, ...empresas.filter((e) => !codigos.has(e.codigo))];
+    return [...arriba, ...ordenadas.filter((e) => !codigos.has(e.codigo))];
   });
   const hayRecientes = $derived(texto.trim() === "" && empresas.length >= UMBRAL_RECIENTES && recientes.some((c) => empresas.some((e) => e.codigo === c && e.codigo !== actual)));
   const numeroRecientes = $derived(hayRecientes ? empresasRecientes(empresas, recientes).filter((e) => e.codigo !== actual).length : 0);
@@ -124,6 +128,12 @@
     </span>
     <span><kbd>↑</kbd> <kbd>↓</kbd> moverse · <kbd>Intro</kbd> abrir</span>
   </p>
+  {#if empresas.length > 1}
+    <div class="flex items-center gap-2 px-0.5 text-[12px] text-texto-2" data-tutorial="selector-empresa-orden">
+      <span>Ordenar por</span>
+      <Segmentado etiqueta="Ordenar las empresas" opciones={ORDENES_EMPRESAS} bind:valor={orden} oncambio={(o) => { guardarOrden(o); activa = 0; entrada?.focus(); }} />
+    </div>
+  {/if}
   <ul
     bind:this={lista}
     id="lista-empresas"
@@ -134,7 +144,7 @@
   >
     {#each mostradas as empresa, i (empresa.codigo)}
       {#if hayRecientes && i === 0}
-        <li role="presentation" class="sticky top-0 z-10 bg-fondo px-4 py-1 text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Recientes</li>
+        <li role="presentation" class="sticky top-0 z-10 bg-fondo px-4 py-1 text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Últimas abiertas</li>
       {:else if hayRecientes && i === numeroRecientes}
         <li role="presentation" class="sticky top-0 z-10 bg-fondo px-4 py-1 text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Todas</li>
       {/if}
@@ -153,8 +163,9 @@
         <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-fondo text-texto-2"><Icono nombre="empresa" /></span>
         <span class="min-w-0 flex-1">
           <span class="block truncate font-medium">{empresa.nombre}</span>
-          <span class="text-[12px] text-texto-2 tabular-nums">{empresa.codigo} · {empresa.nif}</span>
+          <span class="text-[12px] text-texto-2 tabular-nums">{empresa.codigo} · {empresa.nif}{empresa.ejercicio ? ` · Ejercicio ${empresa.ejercicio}` : ""}</span>
         </span>
+        {#if empresa.modificada}<span class="shrink-0 text-[11px] text-texto-2 tabular-nums" title="Última vez que se escribió en esta empresa">Modificada {formatearFecha(empresa.modificada.slice(0, 10))}</span>{/if}
         {#if empresa.codigo === actual}<span class="text-[12px] text-acento">Abierta</span>{:else if i === activa}<kbd>Intro</kbd>{/if}
       </li>
     {/each}

@@ -24,6 +24,8 @@ pub struct DatosCopia {
     pub creada: NaiveDateTime,
     /// Ejercicio archivado con esta copia, si se hizo al archivarlo.
     pub ejercicio: Option<i32>,
+    /// La hizo la copia automática programada (y es la única que se poda sola).
+    pub programada: bool,
 }
 
 /// Metadatos guardados dentro de cada copia.
@@ -39,6 +41,9 @@ pub struct ManifiestoCopia {
     pub empresa: ResumenEmpresa,
     #[serde(default)]
     pub ejercicio: Option<i32>,
+    /// La hizo la copia automática programada: solo estas se poda al pasar de las que se conservan.
+    #[serde(default)]
+    pub programada: bool,
 }
 
 /// Fichero de copia y su manifiesto.
@@ -81,6 +86,12 @@ pub trait ArchivoCopias: Send + Sync {
     fn listar_copias(&self, directorio: Option<&Path>) -> Result<Vec<InfoCopia>, ErrorRepositorio>;
     /// Sustituye (o crea) la empresa `codigo` con el contenido de la copia.
     fn restaurar_copia(&self, origen: &Path, codigo: &str) -> Result<(), ErrorRepositorio>;
+    /// Borra una copia **programada** del directorio de copias por omisión. Nunca borra otra cosa:
+    /// el adaptador rechaza las copias hechas a mano, las de archivar un ejercicio y los ficheros
+    /// de fuera de ese directorio.
+    fn borrar_copia_programada(&self, _ruta: &Path) -> Result<(), ErrorRepositorio> {
+        Err(ErrorRepositorio("este almacén no permite borrar copias".into()))
+    }
 }
 
 /// Copias y optimización de la empresa abierta.
@@ -101,9 +112,18 @@ impl ServicioMantenimiento {
         self.copia(destino, None)
     }
 
+    /// Copia de la copia automática programada, en el directorio de copias por omisión.
+    pub(crate) fn hacer_copia_programada(&self) -> Result<InfoCopia, ErrorApp> {
+        self.copia_con(None, None, true)
+    }
+
     pub(crate) fn copia(&self, destino: Option<&str>, ejercicio: Option<i32>) -> Result<InfoCopia, ErrorApp> {
+        self.copia_con(destino, ejercicio, false)
+    }
+
+    fn copia_con(&self, destino: Option<&str>, ejercicio: Option<i32>, programada: bool) -> Result<InfoCopia, ErrorApp> {
         let empresa = self.empresa.obtener_empresa()?.ok_or(ErrorApp::NoEncontrado { entidad: "empresa", id: 0 })?;
-        let datos = DatosCopia { empresa: empresa.resumen(), creada: self.reloj.ahora().naive_local(), ejercicio };
+        let datos = DatosCopia { empresa: empresa.resumen(), creada: self.reloj.ahora().naive_local(), ejercicio, programada };
         let destino = destino.map(str::trim).filter(|d| !d.is_empty()).map(PathBuf::from);
         Ok(self.base.exportar_copia(destino.as_deref(), &datos)?)
     }
@@ -127,7 +147,7 @@ pub struct OpcionesRestauracion {
 }
 
 impl GestorEmpresas {
-    fn archivo_copias(&self) -> Result<&dyn ArchivoCopias, ErrorApp> {
+    pub(crate) fn archivo_copias(&self) -> Result<&dyn ArchivoCopias, ErrorApp> {
         self.almacen.copias().ok_or_else(|| ErrorApp::NoPermitido { mensaje: "este almacén de empresas no admite copias".into() })
     }
 

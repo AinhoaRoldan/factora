@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use factora_app::{AlmacenEmpresas, Aplicacion, ArchivoCopias, ErrorRepositorio, RepositorioEmpresa};
+use chrono::NaiveDateTime;
+use factora_app::{AlmacenEmpresas, Aplicacion, ArchivoCopias, ErrorRepositorio, RepositorioAjustes, RepositorioEmpresa};
 use factora_core::empresa::{self, DatosEmpresa, ResumenEmpresa};
 
 use crate::BaseDatos;
@@ -25,10 +26,22 @@ impl AlmacenSqlite {
     pub fn ruta(&self, codigo: &str) -> PathBuf {
         self.directorio.join(format!("{codigo}.sqlite"))
     }
+
+    /// Última escritura en la empresa, en hora local: la más reciente entre el fichero y su diario
+    /// WAL (mientras la empresa está abierta, las escrituras van al diario). Se lee de los
+    /// metadatos del fichero, sin abrir la base: es barato aunque haya cientos de empresas.
+    fn modificada(&self, codigo: &str) -> Option<NaiveDateTime> {
+        let base = self.ruta(codigo);
+        [base.clone(), PathBuf::from(format!("{}-wal", base.display()))]
+            .iter()
+            .filter_map(|r| std::fs::metadata(r).and_then(|m| m.modified()).ok())
+            .max()
+            .map(|t| chrono::DateTime::<chrono::Local>::from(t).naive_local())
+    }
 }
 
 impl AlmacenEmpresas for AlmacenSqlite {
-    fn listar(&self) -> Result<Vec<ResumenEmpresa>, ErrorRepositorio> {
+    fn codigos(&self) -> Result<Vec<String>, ErrorRepositorio> {
         let mut codigos: Vec<String> = std::fs::read_dir(&self.directorio)
             .map_err(|e| ErrorRepositorio(e.to_string()))?
             .filter_map(Result::ok)
@@ -36,10 +49,17 @@ impl AlmacenEmpresas for AlmacenSqlite {
             .filter(|c| empresa::es_codigo_empresa(c))
             .collect();
         codigos.sort();
+        Ok(codigos)
+    }
+
+    fn listar(&self) -> Result<Vec<ResumenEmpresa>, ErrorRepositorio> {
+        let codigos = self.codigos()?;
         let mut empresas = Vec::with_capacity(codigos.len());
         for codigo in codigos {
+            // Antes de abrir: abrir una base en modo WAL crea y borra su diario y falsearía la fecha.
+            let modificada = self.modificada(&codigo);
             if let Some(datos) = BaseDatos::abrir(self.ruta(&codigo))?.obtener_empresa()? {
-                empresas.push(datos.resumen());
+                empresas.push(ResumenEmpresa { modificada, ..datos.resumen() });
             }
         }
         Ok(empresas)
@@ -60,6 +80,10 @@ impl AlmacenEmpresas for AlmacenSqlite {
     }
 
     fn copias(&self) -> Option<&dyn ArchivoCopias> {
+        Some(self)
+    }
+
+    fn ajustes(&self) -> Option<&dyn RepositorioAjustes> {
         Some(self)
     }
 }

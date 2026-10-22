@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ResumenEmpresa } from "../tipos";
-import { anotarReciente, empresasRecientes, filtrarEmpresas, leerRecientes, normalizar } from "./busqueda";
+import { anotarReciente, contieneTodas, empresasRecientes, filtrarEmpresas, leerRecientes, normalizar, ordenarEmpresas } from "./busqueda";
 
-const e = (codigo: string, nombre: string, nif: string): ResumenEmpresa => ({ codigo, nombre, nif });
+const e = (codigo: string, nombre: string, nif: string, modificada?: string): ResumenEmpresa => ({ codigo, nombre, nif, ejercicio: 2026, modificada });
 const EMPRESAS = [
   e("00001", "Talleres Ribera, S.A.", "A23456783"),
   e("00002", "Construcciones Duero, S.L.", "B12345674"),
@@ -54,5 +54,40 @@ describe("busqueda de empresas", () => {
     expect(anotarReciente(r, "d")).toEqual(["d", "f", "e", "c", "b"]);
     expect(codigos(empresasRecientes(EMPRESAS, ["00200", "99999", "00001"]))).toEqual(["00200", "00001"]);
     expect(leerRecientes()).toEqual([]);
+  });
+});
+
+describe("orden de empresas", () => {
+  const lista = [
+    e("00003", "Ñoño S.L.", "B1", "2026-10-20T09:00:00"),
+    e("00001", "Zapatería Ana", "B2", "2026-10-22T18:30:00"),
+    e("00002", "Álvarez e Hijos", "B3"),
+    e("00004", "alfa", "B4", "2026-10-20T09:00:00"),
+  ];
+
+  it("por código", () => {
+    expect(codigos(ordenarEmpresas(lista, "codigo"))).toEqual(["00001", "00002", "00003", "00004"]);
+  });
+
+  it("por nombre, sin tildes ni mayúsculas", () => {
+    expect(codigos(ordenarEmpresas(lista, "nombre"))).toEqual(["00004", "00002", "00003", "00001"]);
+  });
+
+  it("por actividad: la más reciente primero, a igualdad por código y sin fecha al final", () => {
+    expect(codigos(ordenarEmpresas(lista, "recientes"))).toEqual(["00001", "00003", "00004", "00002"]);
+  });
+
+  it("no cambia la lista original", () => {
+    const antes = codigos(lista);
+    ordenarEmpresas(lista, "nombre");
+    expect(codigos(lista)).toEqual(antes);
+  });
+});
+
+describe("contieneTodas", () => {
+  it("exige todas las palabras en cualquier orden y sin tildes", () => {
+    expect(contieneTodas("00001 · Ferretería Sol", "sol ferreteria")).toBe(true);
+    expect(contieneTodas("00001 · Ferretería Sol", "luna")).toBe(false);
+    expect(contieneTodas("lo que sea", "  ")).toBe(true);
   });
 });

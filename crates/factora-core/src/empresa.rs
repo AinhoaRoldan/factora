@@ -3,6 +3,7 @@
 //! En FactuCont cada empresa es una carpeta con sus ficheros; en Factora cada empresa es una
 //! base de datos propia, identificada por un código de 5 dígitos ("00001").
 
+use chrono::NaiveDateTime;
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
@@ -91,6 +92,13 @@ pub struct ResumenEmpresa {
     pub codigo: String,
     pub nombre: String,
     pub nif: String,
+    /// Ejercicio en curso de la empresa.
+    #[serde(default)]
+    pub ejercicio: i32,
+    /// Última vez que se escribió en el fichero de la empresa (cualquier cambio, no solo un
+    /// documento). Lo rellena el almacén al listar; sin él (copias, informes) va vacío.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modificada: Option<NaiveDateTime>,
 }
 
 impl DatosEmpresa {
@@ -169,7 +177,13 @@ impl DatosEmpresa {
     }
 
     pub fn resumen(&self) -> ResumenEmpresa {
-        ResumenEmpresa { codigo: self.codigo.clone(), nombre: self.nombre.clone(), nif: self.nif.clone() }
+        ResumenEmpresa {
+            codigo: self.codigo.clone(),
+            nombre: self.nombre.clone(),
+            nif: self.nif.clone(),
+            ejercicio: self.ejercicio,
+            modificada: None,
+        }
     }
 }
 

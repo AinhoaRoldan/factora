@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-chrono.workspace = true
+chrono = { workspace = true, features = ["clock"] }
 factora-app = { workspace = true, features = ["esquema"] }
 factora-core = { workspace = true, features = ["esquema"] }
 factora-correo.workspace = true

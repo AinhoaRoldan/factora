@@ -18,6 +18,7 @@ mod empresas;
 mod fiscal;
 mod impresion;
 mod informes;
+mod multiempresa;
 mod proveedores;
 mod utilidades;
 mod verifactu;

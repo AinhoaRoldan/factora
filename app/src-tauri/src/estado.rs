@@ -1,7 +1,7 @@
 //! Estado de la sesión de escritorio: gestor de empresas, empresa abierta y certificados.
 
 use std::path::PathBuf;
-use std::sync::RwLock;
+use std::sync::{Arc, Mutex, RwLock};
 
 use factora_app::{Aplicacion, ErrorApp, GestorCertificados, GestorEmpresas};
 
@@ -12,11 +12,14 @@ pub struct Estado {
     abierta: RwLock<Option<Aplicacion>>,
     /// Fichero donde se recuerda la última empresa abierta.
     ultima: PathBuf,
+    /// Cerrojo de las operaciones sobre varias empresas (copiar todas, importar, cerrar ejercicios…):
+    /// solo una a la vez, y la copia programada espera si hay otra en marcha.
+    pub masiva: Arc<Mutex<()>>,
 }
 
 impl Estado {
     pub fn new(empresas: GestorEmpresas, certificados: GestorCertificados, ultima: PathBuf) -> Self {
-        let estado = Self { empresas, certificados, abierta: RwLock::new(None), ultima };
+        let estado = Self { empresas, certificados, abierta: RwLock::new(None), ultima, masiva: Arc::new(Mutex::new(())) };
         estado.abrir_inicial();
         estado
     }

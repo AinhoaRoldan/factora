@@ -192,7 +192,7 @@ export const tutorialContabilidad: DefinicionTutorial = {
       antes: en("303"),
       titulo: "Los apartados",
       texto:
-        "Cada pestaña es un impuesto o una herramienta. Puedes saltar con Ctrl+1 a Ctrl+7. Vamos a verlas una a una.",
+        "Cada pestaña es un impuesto o una herramienta. Puedes saltar con Ctrl+1 a Ctrl+8. Vamos a verlas una a una.",
     },
 
     // --- 303 ---
@@ -744,12 +744,54 @@ export const tutorialContabilidad: DefinicionTutorial = {
       titulo: "Buscar",
       texto: "Lista quién supera esa cantidad en el periodo, con cuántos documentos y por qué importe. Solo consulta, no cambia nada.",
     },
+
+    // --- Varias empresas ---
+    {
+      elemento: pestana("varias"),
+      antes: en("utilidades"),
+      clic: true,
+      titulo: "Varias empresas",
+      texto: "Para una gestoría: lo que hay que ingresar en cada una de tus empresas en el trimestre elegido arriba, de un vistazo. Pulsa «Hazlo por mí» y abro la pestaña.",
+    },
+    {
+      elemento: marca("contabilidad-varias"),
+      antes: en("varias"),
+      titulo: "Impuestos pendientes de todas las empresas",
+      texto:
+        "Una fila por empresa y una columna por modelo: IVA (303), IRPF (130), retenciones (111) y alquileres (115), con el total a ingresar. Factora abre cada empresa un momento para calcularlo, con los mismos cálculos de cada pestaña, y no guarda nada.\n\n«—» significa que ese modelo no se presenta en esa empresa (el 303 con recargo de equivalencia, el 130 en una sociedad). Un ✓ junto al importe indica que ya guardaste ese modelo como presentado.",
+    },
+    {
+      elemento: marca("contabilidad-varias-calcular"),
+      antes: en("varias"),
+      titulo: "Calcular en todas las empresas",
+      texto:
+        "Calcula el trimestre y ejercicio elegidos arriba (hace falta un trimestre, no «Año»). Con muchas empresas tarda unos segundos y una barra te dice por cuál va. Si cambias el periodo, vuelve a calcular. No lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("contabilidad-varias-buscar"),
+      antes: en("varias"),
+      titulo: "Buscar una empresa",
+      texto: "Una vez calculado, escribe parte del nombre, el código o el NIF para ver solo esas empresas.",
+    },
+    {
+      elemento: marca("contabilidad-varias-filtro"),
+      antes: en("varias"),
+      titulo: "Con algo que pagar o con problemas",
+      texto:
+        "«Con algo que pagar» deja las empresas con importe en algún modelo y «Con problemas», las que no se han podido calcular (con el motivo en su fila). A la derecha puedes ordenar por código o por mayor importe.",
+    },
+    {
+      elemento: marca("contabilidad-varias-tabla"),
+      antes: en("varias"),
+      titulo: "Abrir una empresa",
+      texto: "El botón «Abrir» de cada fila cambia a esa empresa para revisar sus modelos y guardarlos o exportarlos desde las otras pestañas.",
+    },
     {
       elemento: marca("atajos"),
       antes: cerrarTodo,
       titulo: "Atajos de teclado",
       texto:
-        "Ctrl+1 a Ctrl+7 cambian de apartado y Alt+← / Alt+→ de periodo. En Bienes de inversión, además, Ins, Intro, Supr y las flechas. Con F1 vuelves a ver este tutorial cuando quieras.",
+        "Ctrl+1 a Ctrl+8 cambian de apartado y Alt+← / Alt+→ de periodo. En Bienes de inversión, además, Ins, Intro, Supr y las flechas. Con F1 vuelves a ver este tutorial cuando quieras.",
     },
     {
       titulo: "¡Listo!",

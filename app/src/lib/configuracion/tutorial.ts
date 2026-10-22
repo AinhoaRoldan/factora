@@ -136,6 +136,18 @@ export const tutorialConfiguracion: DefinicionTutorial = {
         "Frases que se te sugieren al apuntar un movimiento en Bancos («Transferencia», «Comisiones», «Ingreso efectivo»…). Escribe una por línea, de hasta 36 letras. Al apuntar también puedes escribir cualquier otra; las repetidas y las líneas vacías se quitan al guardar.",
     },
     {
+      elemento: marca("config-copiar"),
+      titulo: "Copiar a otras empresas",
+      texto:
+        "Para no repetir el mismo cambio en cada empresa (una gestoría puede tener cientos): copia parte de la configuración de esta empresa a las que elijas. Se copia lo guardado, así que guarda antes tus cambios.",
+    },
+    {
+      elemento: marca("config-copiar-boton"),
+      titulo: "Copiar a otras empresas…",
+      texto:
+        "Abre una ventana donde eliges qué copiar (tipos de IVA, epígrafes, formas de pago, familias, rutas, conceptos bancarios, opciones de funcionamiento y textos) y a qué empresas, con buscador. Antes de tocar nada te enseña qué cambiaría en cada empresa, y solo copia si confirmas. Las listas solo reciben lo que les falta: no se pisa lo que ya tienen. Dentro de esa ventana, F1 explica cada parte. No la abrimos: es solo una demostración.",
+    },
+    {
       elemento: marca("config-omision"),
       titulo: "Valores por omisión",
       texto:
@@ -159,6 +171,55 @@ export const tutorialConfiguracion: DefinicionTutorial = {
     {
       titulo: "¡Listo!",
       texto: "Ya conoces la configuración. Cada pantalla tiene su propio tutorial: pulsa F1 en cualquiera de ellas.",
+    },
+  ],
+};
+
+/** Ventana «Copiar la configuración a otras empresas». Solo explica: no simula ni copia nada. */
+export const tutorialCopiarConfiguracion: DefinicionTutorial = {
+  titulo: "Copiar la configuración",
+  pasos: [
+    {
+      elemento: marca("copiar-config-elementos"),
+      titulo: "Qué copiar",
+      texto:
+        "Marca lo que quieres llevar a las otras empresas. Tipos de IVA, epígrafes, formas de pago, familias, rutas y conceptos bancarios: solo se añade lo que a la otra empresa le falta. Opciones de funcionamiento y textos de COPIA y DUPLICADO: se igualan a los de esta empresa. No se copian los datos propios de cada empresa (NIF, dirección, IBAN…), el certificado ni el envío automático a la AEAT. Las series no se copian porque no son un ajuste: existen en cuanto se graba un documento en ellas.",
+    },
+    {
+      elemento: marca("copiar-config-formas"),
+      titulo: "Formas de pago que ya existen",
+      texto: "Sin marcar, una forma de pago que la otra empresa ya tiene (mismo nombre) no se toca. Marcada, se le ponen los vencimientos de esta empresa.",
+    },
+    {
+      elemento: marca("elegir-empresas-buscar"),
+      titulo: "Buscar empresas",
+      texto: "Escribe parte del nombre, el código o el NIF para filtrar la lista. Lo que ya habías marcado se conserva al cambiar de filtro.",
+    },
+    {
+      elemento: marca("elegir-empresas-lista"),
+      titulo: "Elegir las empresas",
+      texto: "Clic o Espacio marcan y desmarcan la empresa del cursor; ↑ y ↓ mueven el cursor. La empresa de origen no aparece.",
+    },
+    {
+      elemento: marca("elegir-empresas-acciones"),
+      titulo: "Elegir las que se ven",
+      texto: "Marca de golpe todas las empresas que cumplen el filtro, o quita las que se ven.",
+    },
+    {
+      elemento: marca("copiar-config-simular"),
+      titulo: "Ver qué cambiaría",
+      texto: "Comprueba cada empresa sin cambiar nada y lista lo que se añadiría o igualaría. Hay que pasar por aquí antes de copiar.",
+    },
+    {
+      elemento: marca("copiar-config-copiar"),
+      titulo: "Copiar",
+      texto:
+        "Solo se activa después de ver qué cambiaría y si no has cambiado nada desde entonces. Pide una confirmación aparte. No lo pulsamos: es solo una demostración.",
+    },
+    {
+      elemento: marca("copiar-config-informe"),
+      titulo: "El informe",
+      texto: "Una fila por empresa: copiada, ya la tenía (sin cambios) o error, con el detalle de lo que cambió. Un error en una empresa no detiene a las demás.",
     },
   ],
 };

@@ -47,19 +47,40 @@ de la empresa abierta.
 ## 2. Varias empresas a la vez (gestoría)
 
 Factora trabaja con **una empresa abierta**. Lo que sigue va «empresa por empresa» y con 200 es inviable.
-La decisión del 22/10/2026 es **no hacer nada empresa por empresa de momento**, así que esta sección
-queda anotada para cuando se retome.
+La decisión del 22/10/2026 era no hacer nada empresa por empresa de momento; **M3 a M8 ya están
+hechos** (ver «Hecho en M3–M8» más abajo). M1 y M2 siguen pendientes.
 
 | # | Prioridad | Problema con 200 | Qué hacer | Tamaño | Cambio de ayuda F1 |
 |---|---|---|---|---|---|
 | M1 | P1 | El envío automático a la AEAT solo funciona con la empresa abierta: las otras 199 no envían | Envío en segundo plano que recorra todas las empresas, con el certificado de cada una y respetando la espera de la AEAT | L | `verifactu/tutorial.ts`: reescribir «Envío automático» (hoy dice que va con la empresa abierta) |
 | M2 | P1 | No se ve cómo va el envío de las demás empresas | Pantalla «Todas las empresas» con pendientes, rechazados e incidencias de cada una, con buscador y filtro «solo con problemas» | L | Tutorial nuevo de esa pantalla |
-| M3 | P1 | **Copias de seguridad:** hay que hacerlas empresa por empresa | «Copia de todas las empresas» con progreso y resultado por empresa; copias automáticas programadas (P2) | M | `utilidades/tutorial.ts`, bloque «Copias de seguridad»: paso nuevo |
-| M4 | P1 | **Copias, lista:** muestra las de todas las empresas mezcladas, sin buscador | Buscador y filtro por empresa y fecha (`utilidades/PanelCopias.svelte`) | S | Reescribir «Copias guardadas» |
-| M5 | P2 | Crear 200 empresas a mano | Importar empresas desde un CSV (nombre, NIF…) y «Importar todas las empresas de una carpeta de FactuCont» | M | `empresas/tutorial.ts`, pasos de Importar |
-| M6 | P2 | Modelos fiscales y cierre de ejercicio uno a uno | Vista de impuestos pendientes de todas las empresas y «Cerrar el ejercicio en las que elijas» | L | `contabilidad/tutorial.ts` y `utilidades/tutorial.ts` (Ejercicios) |
-| M7 | P3 | Cambios de configuración repetidos 200 veces | «Copiar la configuración a otras empresas» (series, IVA, formas de pago) | M | `configuracion/tutorial.ts` |
-| M8 | P3 | La pantalla de bienvenida solo ordena por código | Orden por nombre, código o recientes; mostrar ejercicio y últimas pendientes | S | `empresas/tutorial.ts`: paso «Tus empresas» |
+| M3 ✔ | P1 | **Copias de seguridad:** hay que hacerlas empresa por empresa | «Copia de todas las empresas» con progreso y resultado por empresa; copias automáticas programadas (P2) | M | `utilidades/tutorial.ts`, bloque «Copias de seguridad»: paso nuevo |
+| M4 ✔ | P1 | **Copias, lista:** muestra las de todas las empresas mezcladas, sin buscador | Buscador y filtro por empresa y fecha (`utilidades/PanelCopias.svelte`) | S | Reescribir «Copias guardadas» |
+| M5 ✔ | P2 | Crear 200 empresas a mano | Importar empresas desde un CSV (nombre, NIF…) y «Importar todas las empresas de una carpeta de FactuCont» | M | `empresas/tutorial.ts`, pasos de Importar |
+| M6 ✔ | P2 | Modelos fiscales y cierre de ejercicio uno a uno | Vista de impuestos pendientes de todas las empresas y «Cerrar el ejercicio en las que elijas» | L | `contabilidad/tutorial.ts` y `utilidades/tutorial.ts` (Ejercicios) |
+| M7 ✔ | P3 | Cambios de configuración repetidos 200 veces | «Copiar la configuración a otras empresas» (series, IVA, formas de pago) | M | `configuracion/tutorial.ts` |
+| M8 ✔ | P3 | La pantalla de bienvenida solo ordena por código | Orden por nombre, código o recientes; mostrar ejercicio y últimas pendientes | S | `empresas/tutorial.ts`: paso «Tus empresas» |
+
+### Hecho en M3–M8
+
+Todas estas operaciones recorren las empresas abriendo cada una **bajo demanda** (unos milisegundos) y
+soltándola; un fallo en una empresa no detiene a las demás y sale en su fila del informe. Las que
+cambian datos de otras empresas (cerrar ejercicio, copiar configuración) **simulan primero y solo
+actúan con confirmación expresa**. Cada una tiene herramienta MCP, comando Tauri (con el evento
+`avance-multiempresa` para la barra de progreso) y tutorial F1.
+
+| # | Qué hay | Dónde |
+|---|---|---|
+| M3 | «Copiar todas» con progreso y resultado por empresa. Copias automáticas (diaria o semanal, a partir de una hora, conservando las N últimas de cada empresa): ajuste **global** en `ajustes-copias.json` junto a las empresas, hilo en el escritorio que comprueba cada minuto. Nunca se pisa una copia (el nombre automático añade `-2`, `-3`… si coincide) y solo se podan las marcadas como programadas. MCP: `copias_todas_hacer`, `copias_programadas_*`. | Utilidades → Copias |
+| M4 | Buscador (empresa, NIF, fichero), fechas, tipo (manuales, programadas, de ejercicio) y «solo esta empresa» sobre la lista de copias de todas las empresas. | Utilidades → Copias |
+| M5 | Importar empresas desde un CSV (nombre y NIF obligatorios; vista previa, duplicados por NIF y por código, informe) e «Importar todas» las empresas de una carpeta de FactuCont (salta las que ya existen por NIF). MCP: `empresas_csv_*`, `importacion_ejecutar_todas`. | Bienvenida |
+| M6 | Pestaña «Varias empresas» en Contabilidad (303, 130, 111 y 115 del trimestre elegido; solo consulta) y «Cerrar el ejercicio en varias empresas» (simulación, confirmación, copia previa, informe). MCP: `impuestos_pendientes`, `ejercicios_cerrar_empresas`. | Contabilidad, Utilidades → Ejercicios |
+| M7 | «Copiar a otras empresas» (tipos de IVA, epígrafes, formas de pago, familias, rutas, conceptos bancarios, opciones y textos). Las listas solo reciben lo que falta. Las series no se copian: no son un ajuste, existen al grabar un documento. MCP: `configuracion_copiar`. | Configuración |
+| M8 | Orden por código, nombre o recientes, y por empresa el ejercicio en curso y la última modificación. | Bienvenida y Ctrl+K |
+
+**Última modificación (M8):** se lee de la fecha del fichero de la empresa (y de su diario WAL), sin abrir
+la base, así que es gratis. Es «cuándo se escribió algo», no «fecha del último documento»: calcular esto
+exigiría una consulta en cada base y no se ha hecho.
 
 ## 3. Muchos datos dentro de una empresa
 
