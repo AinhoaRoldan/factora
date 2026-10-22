@@ -1,6 +1,6 @@
 
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import * as api from "../api";
   import { mensajeError } from "../errores";
   import { sesion } from "../sesion.svelte";
@@ -59,6 +59,7 @@
   let simuladaCon = $state("");
   let confirmando = $state(false);
   let ocupado = $state(false);
+  let botonSimular = $state<HTMLButtonElement>();
   let error = $state<string | null>(null);
 
   const elementos = $derived(ELEMENTOS.filter((e) => marcados[e.valor]).map((e) => e.valor));
@@ -97,6 +98,9 @@
     } finally {
       ocupado = false;
       confirmando = false;
+      // Con el botón pulsado deshabilitado el foco caía al fondo y Esc dejaba de cerrar la ventana.
+      await tick();
+      botonSimular?.focus();
     }
   }
 </script>
@@ -153,11 +157,11 @@
 
   {#snippet pie()}
     <button type="button" class="boton boton-secundario" onclick={oncerrar}>{informe && !informe.simulado ? "Cerrar" : "Cancelar"} <kbd>Esc</kbd></button>
-    <button type="button" class="boton boton-secundario" disabled={ocupado || elegidas.length === 0 || elementos.length === 0} onclick={() => ejecutar(false)} data-tutorial="copiar-config-simular">
+    <button type="button" class="boton boton-secundario" disabled={ocupado || elegidas.length === 0 || elementos.length === 0} onclick={() => ejecutar(false)} data-tutorial="copiar-config-simular" bind:this={botonSimular}>
       <Icono nombre="buscar" /> Ver qué cambiaría
     </button>
     <button type="button" class="boton boton-primario" disabled={ocupado || aplicables === 0} onclick={() => (confirmando = true)} data-tutorial="copiar-config-copiar">
-      <Icono nombre="exportar" /> Copiar a {aplicables || ""}…
+      <Icono nombre="exportar" /> Copiar{aplicables ? ` a ${aplicables}` : ""}…
     </button>
   {/snippet}
 </Dialogo>

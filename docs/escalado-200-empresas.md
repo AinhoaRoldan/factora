@@ -78,6 +78,11 @@ actúan con confirmación expresa**. Cada una tiene herramienta MCP, comando Tau
 | M7 | «Copiar a otras empresas» (tipos de IVA, epígrafes, formas de pago, familias, rutas, conceptos bancarios, opciones y textos). Las listas solo reciben lo que falta. Las series no se copian: no son un ajuste, existen al grabar un documento. MCP: `configuracion_copiar`. | Configuración |
 | M8 | Orden por código, nombre o recientes, y por empresa el ejercicio en curso y la última modificación. | Bienvenida y Ctrl+K |
 
+**Medido** con 200 empresas vacías, en una máquina muy cargada (carga ~50, así que son cotas altas):
+crear 200 empresas 35 s (0,17 s cada una), listar 1,9 s, copiar todas 28 s (0,14 s por empresa), impuestos
+de un trimestre en las 200 7 s (36 ms por empresa) y copiar la configuración a 199 empresas 2,5 s. Se
+repite con `cargo test -p factora-db --test multiempresa -- --ignored --nocapture`.
+
 **Última modificación (M8):** se lee de la fecha del fichero de la empresa (y de su diario WAL), sin abrir
 la base, así que es gratis. Es «cuándo se escribió algo», no «fecha del último documento»: calcular esto
 exigiría una consulta en cada base y no se ha hecho.

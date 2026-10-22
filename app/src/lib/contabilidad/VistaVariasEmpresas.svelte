@@ -88,12 +88,15 @@
 
   const de = (e: ImpuestosEmpresa, modelo: string): ImpuestoTrimestre | undefined => e.impuestos.find((i) => i.modelo === modelo);
 
+  /** Importe sin el «-0,00» que sale de un cero negativo. */
+  const cifra = (valor: string) => importe(esCero(valor) ? "0" : valor);
+
   function celda(i: ImpuestoTrimestre | undefined): string {
     if (!i || !i.aplica) return "—";
-    if (!esCero(i.a_ingresar)) return importe(i.a_ingresar);
-    if (!esCero(i.a_devolver)) return `devolver ${importe(i.a_devolver)}`;
-    if (!esCero(i.a_compensar)) return `compensar ${importe(i.a_compensar)}`;
-    return importe(i.a_ingresar);
+    if (!esCero(i.a_ingresar)) return cifra(i.a_ingresar);
+    if (!esCero(i.a_devolver)) return `devolver ${cifra(i.a_devolver)}`;
+    if (!esCero(i.a_compensar)) return `compensar ${cifra(i.a_compensar)}`;
+    return cifra("0");
   }
 </script>
 
@@ -163,7 +166,7 @@
                   {celda(i)}{#if i?.guardado}<Icono nombre="hecho" tamano={12} clase="ml-1 inline text-estado-cobrada" />{/if}
                 </td>
               {/each}
-              <td class="text-right font-medium tabular-nums">{e.error ? "" : importe(e.total_a_ingresar)}</td>
+              <td class="text-right font-medium tabular-nums">{e.error ? "" : cifra(e.total_a_ingresar)}</td>
               <td class="text-right">
                 <button type="button" class="boton boton-secundario h-7 px-2 text-[12px]" onclick={() => abrir(e)} aria-label="Abrir la empresa {e.empresa.nombre}">Abrir</button>
               </td>
@@ -174,7 +177,7 @@
         </tbody>
         {#if filas.length}
           <tfoot>
-            <tr><td colspan="5" class="text-right text-texto-2">Total de las empresas que se ven</td><td class="text-right font-semibold tabular-nums">{importe(totalVisible.toFixed(2))}</td><td></td></tr>
+            <tr><td colspan="5" class="text-right text-texto-2">Total de las empresas que se ven</td><td class="text-right font-semibold tabular-nums">{cifra(totalVisible.toFixed(2))}</td><td></td></tr>
           </tfoot>
         {/if}
       </table>

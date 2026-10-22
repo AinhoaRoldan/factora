@@ -73,7 +73,7 @@
 <svelte:window onkeydown={teclado} />
 
 <div class="grid h-screen place-items-center overflow-y-auto bg-fondo p-6 text-texto">
-  <div class={["w-full", importando || importandoCsv ? "max-w-3xl" : "max-w-2xl"]}>
+  <div class={["w-full", creando && !importando && !importandoCsv ? "max-w-2xl" : "max-w-3xl"]}>
     <div class="mb-6 flex items-center gap-3">
       <img src="/icon.svg" alt="" width="40" height="40" />
       <div>
@@ -110,12 +110,12 @@
           }}
         />
       {:else if creando}
-        <h2 class="mb-4 flex items-center gap-2 text-[15px] font-semibold">
-          <Icono nombre="empresa" clase="text-acento" /> Nueva empresa
-          <button type="button" class="boton boton-secundario ml-auto font-normal" onclick={() => (importandoCsv = true)} data-tutorial="asistente-importar-csv">
+        <h2 class="mb-4 flex flex-wrap items-center gap-2 text-[15px] font-semibold">
+          <Icono nombre="empresa" clase="text-acento" /> <span class="mr-auto">Nueva empresa</span>
+          <button type="button" class="boton boton-secundario font-normal" onclick={() => (importandoCsv = true)} data-tutorial="asistente-importar-csv">
             <Icono nombre="lista" /> Importar CSV
           </button>
-          <button type="button" class="boton boton-secundario ml-2 font-normal" onclick={() => (importando = true)} data-tutorial="asistente-importar">
+          <button type="button" class="boton boton-secundario font-normal" onclick={() => (importando = true)} data-tutorial="asistente-importar">
             <Icono nombre="importar" /> Importar desde FactuCont
           </button>
         </h2>
@@ -127,15 +127,15 @@
             : undefined}
         />
       {:else}
-        <div class="mb-3 flex items-center">
-          <h2 class="text-[15px] font-semibold">Empresas</h2>
-          <button type="button" class="boton boton-secundario ml-auto" onclick={() => (importandoCsv = true)} data-tutorial="bienvenida-importar-csv">
+        <div class="mb-3 flex flex-wrap items-center gap-2">
+          <h2 class="mr-auto text-[15px] font-semibold">Empresas</h2>
+          <button type="button" class="boton boton-secundario" onclick={() => (importandoCsv = true)} data-tutorial="bienvenida-importar-csv">
             <Icono nombre="lista" /> Importar CSV
           </button>
-          <button type="button" class="boton boton-secundario ml-2" onclick={() => (importando = true)} data-tutorial="bienvenida-importar">
+          <button type="button" class="boton boton-secundario" onclick={() => (importando = true)} data-tutorial="bienvenida-importar">
             <Icono nombre="importar" /> Importar desde FactuCont
           </button>
-          <button type="button" class="boton boton-secundario ml-2" onclick={() => (creando = true)} data-tutorial="bienvenida-nueva">
+          <button type="button" class="boton boton-secundario" onclick={() => (creando = true)} data-tutorial="bienvenida-nueva">
             <Icono nombre="mas" /> Nueva empresa <kbd>Ins</kbd>
           </button>
         </div>

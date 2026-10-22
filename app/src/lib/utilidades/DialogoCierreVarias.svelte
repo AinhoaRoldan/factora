@@ -1,6 +1,6 @@
 
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import * as api from "../api";
   import { mensajeError } from "../errores";
   import type { EstadoCierre, InformeCierre, ResumenEmpresa } from "../tipos";
@@ -43,6 +43,7 @@
   let informe = $state<InformeCierre | null>(null);
   let confirmando = $state(false);
   let ocupado = $state(false);
+  let botonSimular = $state<HTMLButtonElement>();
   let error = $state<string | null>(null);
 
   /** Lo que se ha pedido: la simulación solo vale mientras no cambie. */
@@ -75,6 +76,9 @@
     } finally {
       ocupado = false;
       confirmando = false;
+      // Con el botón pulsado deshabilitado el foco caía al fondo y Esc dejaba de cerrar la ventana.
+      await tick();
+      botonSimular?.focus();
     }
   }
 </script>
@@ -132,11 +136,11 @@
 
   {#snippet pie()}
     <button type="button" class="boton boton-secundario" onclick={oncerrar}>{informe && !informe.simulado ? "Cerrar" : "Cancelar"} <kbd>Esc</kbd></button>
-    <button type="button" class="boton boton-secundario" disabled={ocupado || elegidas.length === 0} onclick={() => ejecutar(false)} data-tutorial="cierre-varias-simular">
+    <button type="button" class="boton boton-secundario" disabled={ocupado || elegidas.length === 0} onclick={() => ejecutar(false)} data-tutorial="cierre-varias-simular" bind:this={botonSimular}>
       <Icono nombre="buscar" /> Ver qué pasaría
     </button>
     <button type="button" class="boton boton-primario" disabled={ocupado || archivables === 0} onclick={() => (confirmando = true)} data-tutorial="cierre-varias-archivar">
-      <Icono nombre="archivar" /> Archivar {archivables || ""}…
+      <Icono nombre="archivar" /> Archivar{archivables ? ` ${archivables}` : ""}…
     </button>
   {/snippet}
 </Dialogo>
