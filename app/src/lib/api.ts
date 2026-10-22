@@ -359,6 +359,8 @@ export const verifactu = {
     llamar<T.RegistroFacturacion>("subsanar_registro_aeat", { entorno, registroId, correccion }),
   /** Cómo va el envío automático (el aviso permanente lo consulta cada pocos segundos). */
   estadoAutomatico: () => llamar<T.EstadoEnvioAutomatico>("estado_envio_automatico"),
+  /** Cómo va el envío de cada empresa (pantalla «Todas las empresas»); no envía nada. */
+  todasEmpresas: () => llamar<T.ResumenEnvioEmpresa[]>("envio_todas_empresas"),
   declaracion: () => llamar<T.DeclaracionResponsable>("declaracion_responsable"),
   exportarDeclaracion: (ruta: string, formato: "pdf" | "txt") => llamar<void>("exportar_declaracion_responsable", { ruta, formato }),
 };

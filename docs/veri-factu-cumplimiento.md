@@ -29,10 +29,11 @@ legales: tiene que ser obligatorio y apuntar a producción.
 | Cadena: cada registro lleva los datos del anterior; primero identificado; única cadena por obligado y sistema; incluye altas y anulaciones; fecha, hora y huso | Orden 7.a–e, 7.g | ✅ Una base de datos por empresa = una cadena por obligado. La AEAT acepta el encadenamiento |
 | Inalterabilidad: registros de solo adición y correcciones con registros nuevos | RD 8.2.a | ✅ La base impide modificar y borrar registros; una factura emitida no se modifica ni se borra (rectificativa o anulación) |
 | Reloj exacto (±1 minuto) | Orden 7.f | Usa el reloj del equipo; lo debe mantener el usuario. (No aplica a VERI\*FACTU) |
-| Autenticación con certificado cualificado | Orden 5 | ✅ TLS mutuo con el certificado del obligado; exige que sea suyo y esté vigente |
+| Autenticación con certificado cualificado | Orden 5 | ✅ TLS mutuo con el certificado del obligado; exige que sea suyo y esté vigente. Si la empresa tiene un **representante** (gestoría), se exige el certificado del representante (de su NIF, vigente) |
 | Formato del mensaje de remisión, hasta 1.000 registros por envío | Orden 16.1, anexo | ✅ |
 | Control de flujo: esperar el tiempo que indique la AEAT (60 s al inicio) | Orden 16.2 | ✅ |
-| Remisión automática, continuada e inmediata | RD 16, Orden 16 | 🟡 Hecho (hilo en segundo plano cada 5 s, activable en Veri\*factu → Envío a la AEAT). Falta hacerlo obligatorio y a producción, y que funcione con el programa cerrado o para varias empresas a la vez |
+| Remisión automática, continuada e inmediata | RD 16, Orden 16 | 🟡 Hecho: un hilo en segundo plano da un paso cada 5 s **para todas las empresas** que tengan activado el envío (activable en Veri\*factu → Envío a la AEAT), cada una con su certificado y su espera. Falta hacerlo obligatorio y a producción, y que funcione con el programa cerrado |
+| Envío por un representante (gestoría o asesor) | Descripción del servicio web (`Cabecera/Representante`, «solo en caso de que los registros hayan sido generados por un representante/asesor del obligado») | ✅ Por empresa se puede indicar un representante (nombre y NIF): el envío usa su certificado y el mensaje lleva `Representante` en la cabecera (validado contra el XSD de la AEAT). **No probado con la AEAT**: exige que la empresa haya dado apoderamiento o representación al representante (la interfaz lo avisa); sin él la AEAT rechaza el envío. Para remitir en nombre de clientes como empresa que comercializa el programa puede hacer falta el convenio de colaboración social (ver abajo) |
 | Reintento al menos cada hora y aviso visible de cuántos registros faltan por remitir | Orden 16.4 | ✅ Reintenta a 1, 2, 4… minutos hasta cada hora; aviso rojo en todas las pantallas con el número de registros y el motivo |
 | Marcar la incidencia técnica en los mensajes cuando la remisión se retrasa | Orden 16.4, anexo | ✅ `RemisionVoluntaria/Incidencia = S` tras un envío fallido (validado con el XSD) |
 | Registros rechazados o aceptados con errores: subsanar y reenviar | Descripción del servicio web, apartado 9 | ✅ Aviso permanente y «Corregir…»: genera un registro nuevo (alta de subsanación, alta por rechazo, anulación por rechazo) encadenado al último y con la misma clave, sin tocar el original. Las anulaciones de facturas que la AEAT no tiene van como «sin registro previo». Validado contra los XSD; pendiente de probar con un rechazo real de la AEAT |
@@ -51,7 +52,7 @@ está bloqueada en el código (`PRODUCCION_HABILITADA`).
 
 ## Antes de vender (orden sugerido)
 
-1. Hacer obligatorio el envío automático y habilitar producción (solo tras probarlo con la AEAT).
+1. Hacer obligatorio el envío automático y habilitar producción (solo tras probarlo con la AEAT, también el modo representante con un apoderamiento real).
 2. Elegir la causa de exención.
 3. Completar y firmar la declaración
    responsable: dirección, contacto, lugar y fecha. Publicarla en la web del producto y guardar la

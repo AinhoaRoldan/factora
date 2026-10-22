@@ -14,19 +14,22 @@
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialVerifactu } from "./tutorial";
   import PanelEnvioAeat from "./PanelEnvioAeat.svelte";
+  import PanelTodasEmpresas from "./PanelTodasEmpresas.svelte";
+  import { vistaInicial, type VistaVerifactu } from "./vista.svelte";
   import PanelDeclaracion from "./PanelDeclaracion.svelte";
   import { COLOR_TONO, estadoRegistro, situacionesPorRegistro, textoErrorRegistro } from "./envio";
 
   // Registros de facturación Veri*factu: la cadena de altas y anulaciones con su huella, la
   // verificación de la cadena, el QR de cada factura y el envío a la AEAT (solo pruebas).
 
-  type Vista = "registros" | "envio" | "declaracion";
-  const VISTAS: { valor: Vista; etiqueta: string }[] = [
+  const VISTAS: { valor: VistaVerifactu; etiqueta: string }[] = [
     { valor: "registros", etiqueta: "Registros" },
     { valor: "envio", etiqueta: "Envío a la AEAT" },
+    { valor: "empresas", etiqueta: "Todas las empresas" },
     { valor: "declaracion", etiqueta: "Declaración responsable" },
   ];
-  let vista = $state<Vista>("registros");
+  // Al abrir otra empresa desde «Todas las empresas» se entra directamente en su envío.
+  let vista = $state<VistaVerifactu>(vistaInicial.tomar());
   let situaciones = $state<Map<number, SituacionRegistro>>(new Map());
 
   let desde = $state<string | null>(null);
@@ -235,6 +238,8 @@
   </div>
   {:else if vista === "envio"}
     <PanelEnvioAeat onenviado={cargar} />
+  {:else if vista === "empresas"}
+    <PanelTodasEmpresas />
   {:else}
     <PanelDeclaracion />
   {/if}

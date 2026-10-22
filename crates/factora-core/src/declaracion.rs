@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 /// Requisitos aplicables a un sistema «solo VERI*FACTU» que Factora todavía no cumple. Se quitan de
 /// aquí cuando se implementan (con su prueba); `docs/veri-factu-cumplimiento.md` explica cada uno.
 pub const REQUISITOS_PENDIENTES: &[&str] = &[
-    "Remisión automática obligatoria y a producción (art. 16 del Reglamento y art. 16 de la Orden): hoy el envío automático es opcional, solo va al entorno de pruebas de la AEAT y solo funciona con el programa abierto y para la empresa abierta.",
+    "Remisión automática obligatoria y a producción (art. 16 del Reglamento y art. 16 de la Orden): hoy el envío automático es opcional, solo va al entorno de pruebas de la AEAT y solo funciona con el programa abierto (aunque ya recorre todas las empresas, no solo la abierta).",
 ];
 
 /// Quién produce el programa.
@@ -232,7 +232,7 @@ const EXPLICACION_CUMPLIMIENTO: &str = "\
 - El programa puede comprobar en cualquier momento que la cadena de huellas está íntegra.\n\
 - Si la AEAT rechaza un registro o lo acepta con errores, el programa lo avisa de forma permanente y permite subsanarlo con un registro nuevo (alta de subsanación, alta por rechazo, anulación por rechazo o anulación sin registro previo, según el caso), encadenado al último y con la misma clave de factura, sin modificar el original.\n\
 - Los mensajes de remisión son XML en UTF-8 con la estructura de los esquemas publicados por la Agencia Tributaria, contra los que se validan en las pruebas del programa.\n\
-- La remisión se hace con TLS mutuo usando el certificado electrónico del obligado tributario, respetando el tiempo de espera entre envíos que indica la Agencia Tributaria y el máximo de 1.000 registros por envío.\n\
+- La remisión se hace con TLS mutuo usando el certificado electrónico del obligado tributario o, si la empresa tiene un representante (gestoría o asesor con apoderamiento), el del representante, que se declara en la cabecera del mensaje; respetando el tiempo de espera entre envíos que indica la Agencia Tributaria y el máximo de 1.000 registros por envío.\n\
 - Las facturas llevan un código QR (ISO/IEC 18004, corrección de errores nivel M, 30 x 30 mm) con la URL de cotejo de la Agencia Tributaria y la frase «Factura verificable en la sede electrónica de la AEAT».";
 
 #[cfg(test)]

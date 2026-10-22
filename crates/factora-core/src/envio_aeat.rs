@@ -232,6 +232,24 @@ pub fn decidir(e: &EntradaDecision<'_>) -> DecisionEnvio {
     }
 }
 
+/// Segundos entre revisiones de una empresa que no está al día en el envío en segundo plano de
+/// todas las empresas (apagado o bloqueado): no hace falta mirarla a menudo.
+pub const REVISION_EMPRESA_INACTIVA: u32 = 300;
+/// Segundos entre revisiones de una empresa al día (por si se ha emitido algo nuevo).
+pub const REVISION_EMPRESA_AL_DIA: u32 = 60;
+
+/// Cuándo volver a mirar una empresa que no está abierta, según lo que se decidió con ella. Así el
+/// envío en segundo plano de cientos de empresas no abre todas las bases en cada vuelta: solo toca
+/// las que tienen algo que hacer (esperar a la AEAT, reintentar) y vigila al ralentí el resto.
+pub fn segundos_hasta_revisar(decision: &DecisionEnvio) -> u32 {
+    match decision {
+        DecisionEnvio::Enviar => 0,
+        DecisionEnvio::Esperar { segundos } => (*segundos).max(1),
+        DecisionEnvio::AlDia => REVISION_EMPRESA_AL_DIA,
+        DecisionEnvio::Desactivado | DecisionEnvio::Bloqueado { .. } => REVISION_EMPRESA_INACTIVA,
+    }
+}
+
 /// Un envío hecho a la AEAT (de uno o varios registros).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
@@ -271,6 +289,16 @@ pub fn segundos_de_espera(ultimo: Option<&EnvioAeat>, ahora: DateTime<FixedOffse
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cuando_volver_a_revisar_una_empresa() {
+        assert_eq!(segundos_hasta_revisar(&DecisionEnvio::Enviar), 0);
+        assert_eq!(segundos_hasta_revisar(&DecisionEnvio::Esperar { segundos: 90 }), 90);
+        assert_eq!(segundos_hasta_revisar(&DecisionEnvio::Esperar { segundos: 0 }), 1);
+        assert_eq!(segundos_hasta_revisar(&DecisionEnvio::AlDia), REVISION_EMPRESA_AL_DIA);
+        assert_eq!(segundos_hasta_revisar(&DecisionEnvio::Desactivado), REVISION_EMPRESA_INACTIVA);
+        assert_eq!(segundos_hasta_revisar(&DecisionEnvio::Bloqueado { motivo: "x".into() }), REVISION_EMPRESA_INACTIVA);
+    }
 
     const NS: &str = "https://www2.agenciatributaria.gob.es/static_files/common/internet/dep/aplicaciones/es/aeat/tike/cont/ws";
 

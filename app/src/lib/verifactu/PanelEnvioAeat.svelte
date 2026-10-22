@@ -11,7 +11,8 @@
   import DialogoEnvioAutomatico from "./DialogoEnvioAutomatico.svelte";
   import DialogoMensajeAeat from "./DialogoMensajeAeat.svelte";
   import DialogoSubsanar from "./DialogoSubsanar.svelte";
-  import { COLOR_TONO, estadoEnvio, estadoRegistro, textoEspera, textoErrorRegistro } from "./envio";
+  import BloqueRepresentante from "./BloqueRepresentante.svelte";
+  import { certificadoSirvePara, COLOR_TONO, estadoEnvio, estadoRegistro, textoEspera, textoErrorRegistro } from "./envio";
   import { envioAutomatico } from "./envioAutomatico.svelte";
 
   // Envío de los registros Veri*factu a la AEAT. Solo el entorno de pruebas (preproducción, sin
@@ -41,12 +42,19 @@
   let enviando = $state(false);
   let temporizador: ReturnType<typeof setInterval> | undefined;
 
+  const representante = $derived(configuracion?.representante_aeat ?? null);
+  const deQuien = $derived(representante ? "del representante" : "de la empresa");
+
   const motivoSinEnvio = $derived.by(() => {
     if (!previa) return "";
-    if (!certificado) return "La empresa no tiene certificado: elígelo en Utilidades → Certificados.";
-    if (certificado.estado.tipo === "caducado") return "El certificado de la empresa está caducado.";
-    if (certificado.estado.tipo === "futuro") return "El certificado de la empresa todavía no es válido.";
-    if (!esDeLaEmpresa) return `El certificado no es de ${sesion.empresa?.nombre ?? "la empresa"}: la AEAT no aceptaría el envío.`;
+    if (!certificado) return representante ? "Elige el certificado del representante en Utilidades → Certificados." : "La empresa no tiene certificado: elígelo en Utilidades → Certificados.";
+    if (certificado.estado.tipo === "caducado") return `El certificado ${deQuien} está caducado.`;
+    if (certificado.estado.tipo === "futuro") return `El certificado ${deQuien} todavía no es válido.`;
+    if (!esDeLaEmpresa) {
+      return representante
+        ? `El certificado no es del representante ${representante.nombre}: la AEAT no aceptaría el envío.`
+        : `El certificado no es de ${sesion.empresa?.nombre ?? "la empresa"}: la AEAT no aceptaría el envío.`;
+    }
     if (previa.registros === 0) return "No hay registros pendientes de enviar.";
     if (espera > 0) return `La AEAT pide esperar: ${textoEspera(espera)}.`;
     return "";
@@ -68,7 +76,11 @@
       automatico = configuracion.envio_automatico_aeat;
       const huella = configuracion.certificado;
       certificado = huella ? ((await api.certificados.listar()).find((c) => c.huella === huella) ?? null) : null;
-      esDeLaEmpresa = certificado ? (await api.certificados.deEmpresa()).some((c) => c.huella === certificado!.huella) : true;
+      esDeLaEmpresa = !certificado
+        ? true
+        : configuracion.representante_aeat
+          ? certificadoSirvePara(certificado, configuracion.representante_aeat.nif)
+          : (await api.certificados.deEmpresa()).some((c) => c.huella === certificado!.huella);
       error = null;
     } catch (e) {
       error = mensajeError(e);
@@ -89,6 +101,13 @@
     resultado = null;
     await cargar();
     onenviado();
+    await envioAutomatico.refrescar();
+  }
+
+  /** Se ha guardado (o quitado) el representante: cambia el certificado que hace falta. */
+  async function representanteGuardado(nueva: Configuracion) {
+    configuracion = nueva;
+    await cargar();
     await envioAutomatico.refrescar();
   }
 
@@ -180,7 +199,7 @@
       <p class="mt-1 text-[15px] font-medium">{previa ? textoEspera(espera) : "–"}</p>
     </div>
     <div class="u-tarjeta col-span-2 min-w-0">
-      <p class="text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Certificado de la empresa</p>
+      <p class="text-[11px] font-semibold tracking-wide text-texto-2 uppercase">Certificado {representante ? "del representante" : "de la empresa"}</p>
       {#if certificado}
         <p class="mt-1 truncate text-[14px] font-medium" title={certificado.titular}>{certificado.titular}</p>
         <p class="text-[12px] text-texto-2">
@@ -188,15 +207,19 @@
           {certificado.clave_guardada ? "contraseña recordada" : "se pedirá la contraseña"}
         </p>
       {:else if previa}
-        <p class="mt-1 text-[14px] text-peligro">Sin certificado en {sesion.empresa?.nombre ?? "la empresa"}</p>
+        <p class="mt-1 text-[14px] text-peligro">{representante ? `Sin certificado de ${representante.nombre}` : `Sin certificado en ${sesion.empresa?.nombre ?? "la empresa"}`}</p>
         <p class="text-[12px] text-texto-2">Elígelo en Utilidades → Certificados.</p>
       {/if}
     </div>
   </section>
 
+  {#if configuracion}
+    <BloqueRepresentante {configuracion} onguardado={representanteGuardado} />
+  {/if}
+
   <section class="u-tarjeta flex items-start gap-4" data-tutorial="envio-automatico">
     <Casilla id="envio-automatico" etiqueta="Enviar automáticamente a la AEAT (pruebas)" bind:checked={automatico} deshabilitado={!configuracion || guardando} oncambio={cambiarAutomatico}
-      descripcion="Factora manda solo los registros en cuanto se puede: respeta la espera que pide la AEAT, reintenta si falla y marca las incidencias. Necesita el certificado de la empresa con la contraseña recordada." />
+      descripcion="Factora manda solo los registros en cuanto se puede, también con otra empresa abierta o en la lista de «Todas las empresas»: respeta la espera que pide la AEAT, reintenta si falla y marca las incidencias. Necesita el certificado (el de la empresa o el de su representante) con la contraseña recordada." />
     <p class="ml-auto max-w-72 shrink-0 text-right text-[12px] text-texto-2" data-tutorial="envio-automatico-estado">{estadoAuto}</p>
   </section>
 
@@ -285,7 +308,7 @@
   <DialogoMensajeAeat {previa} oncerrar={() => (verMensaje = false)} />
 {/if}
 {#if enviando && previa && certificado}
-  <DialogoEnvioAeat {previa} {certificado} onenviado={terminado} oncerrar={() => (enviando = false)} />
+  <DialogoEnvioAeat {previa} {certificado} {representante} onenviado={terminado} oncerrar={() => (enviando = false)} />
 {/if}
 
 <style>

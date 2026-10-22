@@ -65,6 +65,17 @@ export function formatearXml(xml: string): string {
   return lineas.join("\n");
 }
 
+/** NIF sin espacios, guiones ni puntos y en mayúsculas, para compararlos. */
+export function normalizarNif(nif: string): string {
+  return nif.replace(/[\s.-]/g, "").toUpperCase();
+}
+
+/** El certificado es de ese NIF, como persona o como entidad representada (igual que el backend). */
+export function certificadoSirvePara(c: { nif_titular: string | null; nif_entidad: string | null }, nif: string): boolean {
+  const buscado = normalizarNif(nif);
+  return buscado !== "" && [c.nif_titular, c.nif_entidad].some((n) => n !== null && normalizarNif(n) === buscado);
+}
+
 /** Qué decir (y con qué tono) del envío a la AEAT; `null` = no hace falta avisar de nada. */
 export function avisoAutomatico(e: EstadoEnvioAutomatico): { texto: string; grave: boolean } | null {
   const partes: string[] = [];

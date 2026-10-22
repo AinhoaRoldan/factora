@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorDe, mensajeError } from "../errores";
-  import type { ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
+  import type { RepresentanteAeat, ResultadoEnvioAeat, ResumenCertificado, VistaPreviaEnvio } from "../tipos";
   import * as api from "../api";
   import Campo from "../componentes/Campo.svelte";
   import Dialogo from "../componentes/Dialogo.svelte";
@@ -16,11 +16,14 @@
   let {
     previa,
     certificado,
+    representante = null,
     onenviado,
     oncerrar,
   }: {
     previa: VistaPreviaEnvio;
     certificado: ResumenCertificado;
+    /** Quien envía en nombre de la empresa, si tiene representante. */
+    representante?: RepresentanteAeat | null;
     onenviado: (resultado: ResultadoEnvioAeat) => void;
     oncerrar: () => void;
   } = $props();
@@ -61,6 +64,9 @@
   <dl class="grid grid-cols-[7rem_1fr] gap-y-1 rounded-md bg-fondo px-3 py-2.5 text-[13px]">
     <dt class="text-texto-2">Registros</dt><dd>{previa.registros} {previa.registros === 1 ? "registro" : "registros"}</dd>
     <dt class="text-texto-2">Certificado</dt><dd class="truncate" title={certificado.titular}>{certificado.titular}</dd>
+    {#if representante}
+      <dt class="text-texto-2">Representante</dt><dd class="truncate" title="{representante.nombre} ({representante.nif})">{representante.nombre} · {representante.nif}</dd>
+    {/if}
     <dt class="text-texto-2">Destino</dt><dd class="truncate font-mono text-[12px]" title={previa.url}>{previa.url.replace(/^https:\/\//, "").split("/")[0]}</dd>
   </dl>
   {#if !certificado.clave_guardada}

@@ -42,18 +42,18 @@ de la empresa abierta.
 | C6 | P2 | Importar 200 ficheros .p12 de uno en uno | Importar una carpeta: probar una contraseña común y pedir las que fallen, con informe final | M | Paso nuevo tras «Importar…» sobre «Importar una carpeta» |
 | C7 | P3 | Quitar caducados o recordar contraseñas de uno en uno | Acciones en bloque sobre lo filtrado («Eliminar los caducados…») con confirmación | S | Texto en el paso de acciones |
 | C8 | P3 | 200 filas sin virtualizar | Medir; si va lento, virtualizar o paginar | S | Ninguno |
-| C9 | P1 (gestorías) | El envío exige que el certificado sea de la empresa: **no vale el de la gestoría** | Modo «represento a esta empresa» por empresa, con el campo de representante del mensaje y el aviso de que hace falta apoderamiento | L | Paso nuevo en Veri\*factu → Envío y en Datos de la empresa |
+| C9 (hecho) | P1 (gestorías) | El envío exige que el certificado sea de la empresa: **no vale el de la gestoría** | Modo «represento a esta empresa» por empresa, con el campo de representante del mensaje y el aviso de que hace falta apoderamiento | L | Paso nuevo en Veri\*factu → Envío y en Datos de la empresa |
 
 ## 2. Varias empresas a la vez (gestoría)
 
 Factora trabaja con **una empresa abierta**. Lo que sigue va «empresa por empresa» y con 200 es inviable.
 La decisión del 22/10/2026 es **no hacer nada empresa por empresa de momento**, así que esta sección
-queda anotada para cuando se retome.
+queda anotada para cuando se retome. **Hechos el 22/10/2026: M1 (envío en segundo plano de todas las empresas, con planificación por empresa: la empresa abierta se revisa en cada vuelta y las demás según la espera de la AEAT, los reintentos o, si no hay nada que hacer, cada 1 o 5 minutos; como mucho 25 por vuelta), M2 (Veri\*factu → «Todas las empresas») y C9 (representante por empresa, en Veri\*factu → Envío a la AEAT).**
 
 | # | Prioridad | Problema con 200 | Qué hacer | Tamaño | Cambio de ayuda F1 |
 |---|---|---|---|---|---|
-| M1 | P1 | El envío automático a la AEAT solo funciona con la empresa abierta: las otras 199 no envían | Envío en segundo plano que recorra todas las empresas, con el certificado de cada una y respetando la espera de la AEAT | L | `verifactu/tutorial.ts`: reescribir «Envío automático» (hoy dice que va con la empresa abierta) |
-| M2 | P1 | No se ve cómo va el envío de las demás empresas | Pantalla «Todas las empresas» con pendientes, rechazados e incidencias de cada una, con buscador y filtro «solo con problemas» | L | Tutorial nuevo de esa pantalla |
+| M1 (hecho) | P1 | El envío automático a la AEAT solo funciona con la empresa abierta: las otras 199 no envían | Envío en segundo plano que recorra todas las empresas, con el certificado de cada una y respetando la espera de la AEAT | L | `verifactu/tutorial.ts`: reescribir «Envío automático» (hoy dice que va con la empresa abierta) |
+| M2 (hecho) | P1 | No se ve cómo va el envío de las demás empresas | Pantalla «Todas las empresas» con pendientes, rechazados e incidencias de cada una, con buscador y filtro «solo con problemas» | L | Tutorial nuevo de esa pantalla |
 | M3 | P1 | **Copias de seguridad:** hay que hacerlas empresa por empresa | «Copia de todas las empresas» con progreso y resultado por empresa; copias automáticas programadas (P2) | M | `utilidades/tutorial.ts`, bloque «Copias de seguridad»: paso nuevo |
 | M4 | P1 | **Copias, lista:** muestra las de todas las empresas mezcladas, sin buscador | Buscador y filtro por empresa y fecha (`utilidades/PanelCopias.svelte`) | S | Reescribir «Copias guardadas» |
 | M5 | P2 | Crear 200 empresas a mano | Importar empresas desde un CSV (nombre, NIF…) y «Importar todas las empresas de una carpeta de FactuCont» | M | `empresas/tutorial.ts`, pasos de Importar |

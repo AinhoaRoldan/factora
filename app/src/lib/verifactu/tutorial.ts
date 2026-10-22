@@ -1,7 +1,8 @@
 // Tutorial de Veri*factu (F1). Explica qué es, cómo la cadena de huellas delata cualquier cambio
 // en una factura ya registrada, verifica la cadena (solo lee), enseña el QR de la factura elegida
 // y el envío a la AEAT: abre la ventana del mensaje (solo lectura) pero NUNCA envía nada ni abre
-// la ventana de confirmación del envío. No crea ni cambia ningún registro.
+// la ventana de confirmación del envío. No crea ni cambia ningún registro. «Todas las empresas» solo
+// consulta: el botón «Abrir» se explica pero no se pulsa, y el representante no se guarda.
 
 import {
   abrirCon,
@@ -34,6 +35,13 @@ async function enEnvio() {
   await cerrarDialogo();
   await cerrarMensaje();
   await elegirOpcion(VISTAS, "Envío a la AEAT");
+}
+
+/** Deja la pantalla en la vista «Todas las empresas», sin ventanas abiertas. */
+async function enEmpresas() {
+  await cerrarDialogo();
+  await cerrarMensaje();
+  await elegirOpcion(VISTAS, "Todas las empresas");
 }
 
 /** Deja la pantalla en la vista de la declaración responsable. */
@@ -69,8 +77,8 @@ export const tutorialVerifactu: DefinicionTutorial = {
     {
       elemento: VISTAS,
       antes: enRegistros,
-      titulo: "Dos vistas",
-      texto: "«Registros» es la lista de lo que Factora ha anotado en tu ordenador. «Envío a la AEAT» sirve para mandar esos registros a la Agencia Tributaria, de momento solo a su entorno de pruebas.\n\nConsulta con tu asesor qué te exige la ley según tu caso y sus plazos.",
+      titulo: "Las vistas",
+      texto: "«Registros» es la lista de lo que Factora ha anotado en tu ordenador. «Envío a la AEAT» sirve para mandar esos registros a la Agencia Tributaria, de momento solo a su entorno de pruebas. «Todas las empresas» enseña cómo va ese envío en cada una de tus empresas, para quien lleva muchas. Y la «Declaración responsable» es el documento que acompaña al programa.\n\nConsulta con tu asesor qué te exige la ley según tu caso y sus plazos.",
     },
     {
       elemento: marca("verifactu-registros"),
@@ -146,19 +154,31 @@ export const tutorialVerifactu: DefinicionTutorial = {
       elemento: marca("envio-resumen"),
       antes: enEnvio,
       titulo: "Cómo estás",
-      texto: "Cuántos registros están pendientes de enviar, cuánto falta para poder enviar otra vez (la AEAT pide esperar entre envíos) y qué certificado usa esta empresa. Si no tiene, elígelo en Utilidades → Certificados.",
+      texto: "Cuántos registros están pendientes de enviar, cuánto falta para poder enviar otra vez (la AEAT pide esperar entre envíos) y qué certificado usa esta empresa (o su representante, si lo tiene). Si no tiene, elígelo en Utilidades → Certificados.",
+    },
+    {
+      elemento: marca("envio-representante"),
+      antes: enEnvio,
+      titulo: "Represento a esta empresa",
+      texto: "Para gestorías y asesores. Si envías los registros de tus clientes con TU certificado y no con el de cada empresa, marca esta casilla y escribe tu nombre o razón social y tu NIF. A partir de ahí Factora usa tu certificado (tiene que ser el de ese NIF y estar vigente) y declara en el mensaje a la AEAT que los envía un representante.\n\nSe guarda con «Guardar representante»; «Quitar representante» vuelve a usar el certificado de la empresa. Este tutorial no guarda nada.",
+    },
+    {
+      elemento: marca("envio-representante-aviso"),
+      antes: enEnvio,
+      titulo: "Hace falta apoderamiento",
+      texto: "Factora no puede comprobar si tienes permiso. Para enviar en nombre de una empresa, ella tiene que haberte dado apoderamiento o representación ante la AEAT (por ejemplo, a través de la colaboración social). Si no lo tienes, la AEAT rechazará los envíos. Consúltalo con tu asesor.",
     },
     {
       elemento: marca("envio-automatico"),
       antes: enEnvio,
       titulo: "Envío automático",
-      texto: "Si lo enciendes, Factora manda solo los registros a la AEAT en cuanto se puede, sin que tengas que hacer nada. Respeta la espera que pide la AEAT entre envíos y, si algo falla (sin internet, por ejemplo), lo reintenta con esperas cada vez mayores, hasta cada hora, y lo marca como incidencia. Necesita que la contraseña del certificado esté recordada.\n\nSi hay registros sin enviar por una incidencia o por un problema con el certificado, verás un aviso rojo arriba, en todas las pantallas.",
+      texto: "Si lo enciendes en una empresa, Factora manda solo sus registros a la AEAT en cuanto se puede, sin que tengas que hacer nada. Funciona con TODAS las empresas que lo tengan encendido, estén abiertas o no, mientras Factora esté en marcha: cada una con su propio certificado (o el de su representante) y su propia espera. Respeta la espera que pide la AEAT entre envíos y, si algo falla (sin internet, por ejemplo), lo reintenta con esperas cada vez mayores, hasta cada hora, y lo marca como incidencia. Necesita que la contraseña del certificado esté recordada.\n\nSi la empresa abierta tiene registros sin enviar por una incidencia o un problema con el certificado, verás un aviso rojo arriba, en todas las pantallas. Del resto de empresas se ocupa la vista «Todas las empresas».",
     },
     {
       elemento: marca("envio-automatico-estado"),
       antes: enEnvio,
       titulo: "Cómo va",
-      texto: "Aquí ves qué hace ahora: si está al día, cuánto falta para el siguiente envío o por qué no puede enviar solo.",
+      texto: "Aquí ves qué hace ahora con esta empresa: si está al día, cuánto falta para el siguiente envío o por qué no puede enviar solo.",
     },
     {
       elemento: marca("envio-ver-mensaje"),
@@ -196,6 +216,73 @@ export const tutorialVerifactu: DefinicionTutorial = {
       titulo: "La columna AEAT",
       texto: "En la lista de registros, esta columna dice qué ha contestado la AEAT de cada uno: «Pendiente» si aún no se ha enviado, «Aceptado», «Con errores» o «Rechazado». Pasa el ratón por encima para ver el motivo.",
     },
+    // --- Todas las empresas ---
+    {
+      elemento: marca("todas-tabla"),
+      antes: enEmpresas,
+      titulo: "Todas las empresas",
+      texto: "Una fila por empresa con cómo va su envío a la AEAT (pruebas). Sirve para ver de un vistazo cuáles tienen registros sin enviar, cuáles ha rechazado la AEAT y cuáles tienen un problema con el certificado, sin ir abriéndolas una a una. Solo consulta: no envía nada ni cambia la empresa que tienes abierta. Se actualiza sola cada pocos segundos.",
+    },
+    {
+      elemento: marca("todas-buscar"),
+      antes: enEmpresas,
+      titulo: "Buscar una empresa",
+      texto: "Escribe parte del nombre, del código o del NIF y la lista se queda con las que coinciden, como en el buscador de empresas. Intro abre la primera y Esc borra lo escrito.",
+    },
+    {
+      elemento: marca("todas-filtro"),
+      antes: enEmpresas,
+      titulo: "Solo con problemas",
+      texto: "Deja solo las empresas que necesitan atención: registros rechazados por la AEAT, una incidencia en el envío, el envío bloqueado, un certificado caducado o de otra persona, o una empresa que no se ha podido leer. Con 200 empresas es la forma rápida de ver qué toca hoy.",
+    },
+    {
+      elemento: marca("todas-recuento"),
+      antes: enEmpresas,
+      titulo: "El recuento",
+      texto: "Cuántas empresas se ven de las que hay, y cuántas tienen problemas en total.",
+    },
+    {
+      elemento: marca("todas-col-empresa"),
+      antes: enEmpresas,
+      titulo: "Ordenar",
+      texto: "Pulsa el título de una columna para ordenar por ella (otra vez, para invertir el orden): por empresa, por registros pendientes, por los que hay que corregir o por envío, que pone arriba lo más urgente.",
+    },
+    {
+      elemento: marca("todas-col-pendientes"),
+      antes: enEmpresas,
+      titulo: "Pendientes y por corregir",
+      texto: "«Pendientes» son los registros que todavía no están en la AEAT. «Por corregir» son los que la AEAT rechazó o aceptó con errores y siguen sin arreglar; se corrigen abriendo la empresa.",
+    },
+    {
+      elemento: marca("todas-col-envio"),
+      antes: enEmpresas,
+      titulo: "El envío de cada empresa",
+      texto: "«Al día», «Enviará en…» (esperando el turno que pide la AEAT), «Apagado» (el envío automático no está encendido en esa empresa), «Incidencia» (los últimos envíos han fallado y se reintentan) o «No puede enviar solo» (falta el certificado o su contraseña). Pasa el ratón por encima para ver el motivo.",
+    },
+    {
+      elemento: marca("todas-col-certificado"),
+      antes: enEmpresas,
+      titulo: "El certificado",
+      texto: "Cómo está el certificado con el que enviaría esa empresa: el suyo o el de su representante. Avisa si caduca pronto, si está caducado, si no es de quien debe ser o si falta la contraseña recordada.",
+    },
+    {
+      elemento: marca("todas-col-respuesta"),
+      antes: enEmpresas,
+      titulo: "Última respuesta",
+      texto: "Cuándo fue el último envío de esa empresa y qué contestó la AEAT: correcto, parcial, rechazado o sin respuesta.",
+    },
+    {
+      elemento: marca("todas-abrir"),
+      antes: enEmpresas,
+      titulo: "Abrir la empresa",
+      texto: "Cambia a esa empresa (también con doble clic en la fila) y la deja en su pantalla «Envío a la AEAT», donde puedes corregir los registros devueltos o revisar el certificado. Este tutorial no la pulsa.",
+    },
+    {
+      elemento: marca("todas-actualizar"),
+      antes: enEmpresas,
+      titulo: "Actualizar",
+      texto: "Vuelve a mirar todas las empresas ahora mismo. Con muchas empresas tarda unos segundos, porque hay que leer cada una.",
+    },
     // --- Declaración responsable ---
     {
       elemento: marca("declaracion-texto"),
@@ -224,7 +311,7 @@ export const tutorialVerifactu: DefinicionTutorial = {
     {
       antes: enRegistros,
       titulo: "¡Listo!",
-      texto: "Ya sabes qué es Veri*factu, cómo comprobar que tus registros están intactos y cómo enviarlos a la AEAT (pruebas). Los registros se crean solos al emitir cada factura.",
+      texto: "Ya sabes qué es Veri*factu, cómo comprobar que tus registros están intactos, cómo enviarlos a la AEAT (pruebas) y, si llevas muchas empresas, cómo ver el envío de todas a la vez. Los registros se crean solos al emitir cada factura.",
     },
   ],
 };

@@ -222,14 +222,17 @@ pub(crate) mod falsos {
 
     use super::*;
 
-    /// Lector de mentira: el «PKCS#12» es `huella:clave:fin` (fin = año de caducidad).
+    /// Lector de mentira: el «PKCS#12» es `huella:clave:fin[:nif]` (fin = año de caducidad).
     pub(crate) struct LectorFalso;
 
     impl LectorCertificados for LectorFalso {
         fn leer(&self, pkcs12: &[u8], clave: &str) -> Result<Identidad, ErrorLectura> {
             let texto = std::str::from_utf8(pkcs12).map_err(|e| ErrorLectura::Formato(e.to_string()))?;
-            let [huella, buena, fin] = texto.split(':').collect::<Vec<_>>()[..] else {
-                return Err(ErrorLectura::Formato("no es un PKCS#12".into()));
+            // `huella:clave:fin` o `huella:clave:fin:nif` (por omisión, 12345671F).
+            let (huella, buena, fin, nif) = match texto.split(':').collect::<Vec<_>>()[..] {
+                [huella, buena, fin] => (huella, buena, fin, "12345671F"),
+                [huella, buena, fin, nif] => (huella, buena, fin, nif),
+                _ => return Err(ErrorLectura::Formato("no es un PKCS#12".into())),
             };
             if clave != buena {
                 return Err(ErrorLectura::ClaveIncorrecta);
@@ -237,7 +240,7 @@ pub(crate) mod falsos {
             let datos = DatosCertificado {
                 huella: huella.into(),
                 titular: format!("TITULAR {huella}"),
-                nif_titular: Some("12345671F".into()),
+                nif_titular: Some(nif.into()),
                 entidad: None,
                 nif_entidad: None,
                 emisor: "AC PRUEBAS".into(),

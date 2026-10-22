@@ -160,6 +160,7 @@ impl GestorEmpresas {
             });
         }
         archivo.restaurar_copia(origen, &codigo)?;
+        self.empresa_nueva();
         Ok(self.almacen.abrir(&codigo)?)
     }
 }
