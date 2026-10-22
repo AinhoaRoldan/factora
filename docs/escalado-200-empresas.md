@@ -126,3 +126,111 @@ exigiría una consulta en cada base y no se ha hecho.
 3. Si la pantalla abre ventanas nuevas, darles su propio tutorial con `usarTutorial`.
 4. Probarlo en la ventana real con datos de demostración (para esta revisión: 200 empresas
    inventadas, que se crean en una carpeta temporal con la herramienta MCP).
+
+## Mediciones
+
+Mediciones de los puntos V1 a V7 con volumen alto (una empresa de prueba con **10.000 clientes,
+10.000 artículos y 4.000 facturas emitidas**, creada con la herramienta MCP en una carpeta
+temporal; todos los datos son inventados).
+
+**Cómo se midió.** Ventana real de Tauri en Xvfb, con el motor de renderizado WebKitGTK; los
+tiempos de la pantalla salen de un contador temporal en la propia interfaz (hasta que se pinta
+el segundo fotograma tras recibir los datos), que no se ha dejado en el código. Los tiempos de
+los listados salen de llamar a las herramientas MCP. **Las compilaciones eran de desarrollo
+(`debug`, mucho más lentas que las de entrega) y el ordenador estaba muy cargado por otras
+compilaciones (carga media de 30 a 40)**, así que las cifras absolutas son pesimistas; lo que
+vale es la comparación de antes y después, hecha en las mismas condiciones. Donde se pudo se
+añade la cifra con compilación de entrega (`release`), que sigue con la máquina cargada.
+
+### V4 — Clientes, artículos, proveedores y agentes (`Fichero.svelte`): **era lento, corregido**
+
+Clientes con 10.000 filas, ventana de 1280 × 800:
+
+| Qué | Antes | Después |
+|---|---|---|
+| Pintar la lista al abrir (desde que llegan los datos) | **92,4 s** (ventana bloqueada) | **0,05 a 0,7 s** |
+| Pulsar ↓ con la lista llena | **1,16 s** | **50 ms** |
+| Re Pág, Fin (salto a la última fila) | no medido, peor que ↓ | 48 ms y la fila queda a la vista |
+| Teclear en el buscador (eco de la letra) con la lista llena | no medido | 43 a 430 ms (la primera letra) |
+| Recibir y pintar un resultado de 13 filas | no medido | datos 0,66 s · pintado 0,18 s |
+| Recibir los 10.000 clientes (IPC y JSON, sin pintar) | 10,5 s | 4,3 a 7,5 s (no ha cambiado el código; varía con la carga) |
+
+Causas y arreglo (en `Fichero.svelte`, común a los cuatro ficheros):
+
+1. Se pintaban las 10.000 filas. Ahora, con más de 150, solo se pintan las visibles más 12 de
+   margen, con dos filas vacías que dan el alto del resto (`componentes/ventana.ts` y
+   `ventana.svelte.ts`, con sus pruebas). El teclado (↑↓, Re Pág, Inicio, Fin), la selección y
+   las marcas `data-tutorial` no cambian: la fila elegida se coloca por cálculo aunque no esté
+   pintada.
+2. La lista era un `$state` con proxy profundo: cada pulsación recorría 10.000 objetos
+   «proxificados» y tardaba más de 1 s aunque se pintaran pocas filas. Ahora es `$state.raw`
+   (la lista se sustituye entera al recargar, nunca se modifica por dentro).
+
+Lo que queda: **recibir los 10.000 registros completos** (10 MB de JSON) sigue costando. Con
+compilación de entrega, el listado de 10.000 clientes tarda 0,26 a 0,72 s en la capa de datos;
+en `debug` y con la máquina cargada, 7 s por MCP. No se ha cambiado. Si algún día hay más de
+50.000 filas, el paso siguiente es paginar en el backend (el buscador ya filtra allí).
+
+### V7 — Listados e informes con miles de documentos: **dos arreglos**
+
+**1. Índice que faltaba (`0018_indice_rectifica.sql`).** El listado de documentos pregunta, por
+cada fila, si alguna rectificativa la rectifica (`EXISTS … WHERE rectifica = d.id`) y no había
+índice en `documentos.rectifica`: cada fila recorría toda la tabla, un coste cuadrático. Con
+4.000 facturas, la consulta sola tardaba **30 s en SQLite** (0,17 s con el índice) y afectaba a
+**todo lo que lista documentos**: la pantalla de Facturas, los informes y las exportaciones.
+
+**2. La lista de documentos pintaba todas las filas** (mismo problema que V4). Se ha aplicado
+la misma ventana de filas y `$state.raw` en `PantallaDocumentos.svelte` (presupuestos, albaranes,
+facturas, gastos…).
+
+Pantalla de Facturas con 4.000 facturas:
+
+| Qué | Antes | Después |
+|---|---|---|
+| Recibir la lista | **57,6 s** | 3,5 a 4,1 s |
+| Pintarla | **32,7 s** | 1,0 a 1,7 s |
+| ↓ / Fin | (ventana bloqueada) | 0,4 s (con la carga de la máquina) |
+
+Herramientas MCP, mismos 4.000 documentos (más 10.000 clientes y artículos; `debug`):
+
+| Herramienta | Antes | Después |
+|---|---|---|
+| `documentos_listar` (4.000 facturas) | 78,8 s | 3,2 s |
+| `documentos_listar` con texto | 97,3 s | 3,3 s |
+| `informes_generar` · documentos | 84,6 s | 16,5 s |
+| `informes_generar` · ventas por forma de pago | — | 8,5 s |
+| `informes_generar` · cobros | — | 13,7 s |
+| `informes_generar` · consumo de artículos / de clientes | — | 11,8 s / 12,6 s |
+| `informes_generar` · beneficio | — | 14,9 s |
+| `informes_generar` · liquidación de agentes | — | 11,1 s |
+| `informes_generar` · listado de clientes (10.000) | — | 6,6 s |
+| `informes_generar` · existencias / tarifa de precios (10.000) | — | 4,0 s / 3,1 s |
+| `informes_csv` · documentos (4.000) / listado de clientes (10.000) | — | 6,3 s / 4,3 s |
+| `informes_pdf` · 235 facturas / 4.000 facturas (5,3 MB) | — | 31 s / 316 s |
+
+Con compilación de entrega, en la capa de datos: listar 4.000 facturas 0,35 a 0,66 s y cargar
+los 4.000 documentos completos (lo que usan los informes) 1,5 s con la caché caliente (5,2 s la
+primera vez). Los informes cargan cada documento con varias consultas; con miles de documentos
+es el coste dominante y crece en línea recta (unos 0,4 ms por documento en `release`), es
+decir, un informe de 4.000 facturas tarda del orden de 2 s y uno de 20.000, de 8 s.
+**No se ha cambiado**: cargar por lotes (tres consultas en vez de cuatro por documento) ganaría
+poco frente a la conversión de cada fila, y queda dentro de lo razonable para un informe. Lo
+que sí queda **por comprobar** es el PDF con compilación de entrega: el motor de maquetación
+(Typst) en `debug` tardó 316 s con 4.000 filas y el PDF del listado de 10.000 clientes no había
+terminado a los 20 minutos (se cortó); en `release` debería ser decenas de veces menos, pero no
+se ha medido.
+
+### V1 y V2 — Veri\*factu: Registros y Envíos hechos
+
+Con 4.000 registros, ejercicio de la empresa por omisión: la lista pide una página de 200
+(más recientes primero) y «Ver más» o ↓ al final traen las siguientes; el buscador (nº de
+factura o importe, con coma o punto) y el filtro de estado AEAT los resuelve SQLite, no el
+cliente. En la ventana real, con la máquina cargada y en `debug`, la pestaña respondió sin esperas apreciables (no se puso contador). «Envíos hechos»
+pide 50 y «Ver más» el resto; el filtro por estado también va en SQL.
+
+### V3, V5 y V6
+
+Sin cifras: V3 y V6 filtran en el backend sobre listas pequeñas (decenas de cuentas y de
+apuntes, cientos de mensajes). V5 es lógica pura (`componentes/selector.ts`, 17 pruebas): con
+más de 15 opciones, lo escrito filtra la lista de verdad en la ventana (se comprobó con 23
+familias).

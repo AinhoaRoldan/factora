@@ -25,6 +25,9 @@ pub struct EnvioDocumento {
 pub struct PorEstado {
     #[serde(default)]
     pub estado: Option<EstadoMensaje>,
+    /// Texto a buscar en los destinatarios (para y copia) o en el asunto.
+    #[serde(default)]
+    pub texto: Option<String>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -67,9 +70,10 @@ impl ServidorFactora {
         self.app()?.correo.redactar(p.datos).map(Json).map_err(error)
     }
 
-    #[tool(description = "Mensajes de la bandeja (pendiente, enviado, error), los más recientes primero.")]
+    #[tool(description = "Mensajes de la bandeja (pendiente, enviado, error), los más recientes primero. Con `texto` solo los que \
+        lo contienen en un destinatario (para o copia) o en el asunto.")]
     fn correo_mensajes(&self, Parameters(p): Parameters<PorEstado>) -> Resultado<Listado<Mensaje>> {
-        self.app()?.correo.mensajes(p.estado).map(|m| Json(m.into())).map_err(error)
+        self.app()?.correo.buscar_mensajes(p.estado, p.texto.as_deref()).map(|m| Json(m.into())).map_err(error)
     }
 
     #[tool(description = "Envía los mensajes pendientes o con error; anota el resultado en cada uno.")]

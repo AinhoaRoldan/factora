@@ -27,8 +27,8 @@ pub fn redactar_correo(estado: State<'_, Estado>, datos: DatosMensaje) -> Result
 }
 
 #[tauri::command]
-pub fn mensajes_correo(estado: State<'_, Estado>, filtro: Option<EstadoMensaje>) -> Resultado<Vec<Mensaje>> {
-    estado.app()?.correo.mensajes(filtro)
+pub fn mensajes_correo(estado: State<'_, Estado>, filtro: Option<EstadoMensaje>, texto: Option<String>) -> Resultado<Vec<Mensaje>> {
+    estado.app()?.correo.buscar_mensajes(filtro, texto.as_deref())
 }
 
 #[tauri::command]

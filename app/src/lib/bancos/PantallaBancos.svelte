@@ -28,6 +28,12 @@
   let cargando = $state(true);
   let errorLista = $state<string | null>(null);
   let aviso = $state<string | null>(null);
+  /** Buscadores: de la lista de cuentas y del extracto de la cuenta elegida (los resuelve el backend). */
+  let textoCuentas = $state("");
+  let idsCuentas = $state<Set<number> | null>(null);
+  let textoExtracto = $state("");
+  let temporizadorCuentas: ReturnType<typeof setTimeout> | undefined;
+  let temporizadorExtracto: ReturnType<typeof setTimeout> | undefined;
 
   /** `undefined` = cerrado; `null` = alta. */
   let editandoCuenta = $state<CuentaConSaldo | null | undefined>(undefined);
@@ -44,6 +50,8 @@
   let temporizadorAviso: ReturnType<typeof setTimeout> | undefined;
 
   const cuenta = $derived(cuentas.find((c) => c.id === cuentaId) ?? null);
+  /** Cuentas que se ven: todas, o las que cumplen la búsqueda. */
+  const cuentasVisibles = $derived(idsCuentas ? cuentas.filter((c) => idsCuentas!.has(c.id)) : cuentas);
   const lineas = $derived(extracto?.lineas ?? []);
   const indice = $derived(lineas.findIndex((l) => l.id === seleccionado));
   const actual = $derived<LineaExtracto | null>(indice >= 0 ? lineas[indice] : null);
@@ -66,6 +74,7 @@
   async function cargarCuentas(elegir: number | null = cuentaId) {
     try {
       cuentas = await api.bancos.listarCuentas();
+      idsCuentas = textoCuentas.trim() ? new Set((await api.bancos.listarCuentas(textoCuentas)).map((c) => c.id)) : null;
       errorLista = null;
       cuentaId = cuentas.some((c) => c.id === elegir) ? elegir : (cuentas[0]?.id ?? null);
       await cargarExtracto();
@@ -82,12 +91,32 @@
       return;
     }
     try {
-      extracto = await api.bancos.extracto(cuentaId, desde, hasta);
+      extracto = await api.bancos.extracto(cuentaId, desde, hasta, textoExtracto.trim() || null);
       errorLista = null;
       const ids = extracto.lineas.map((l) => l.id);
       seleccionado = elegir !== null && ids.includes(elegir) ? elegir : (ids[ids.length - 1] ?? null);
       await tick();
       if (seleccionado !== null) document.getElementById(`apunte-fila-${seleccionado}`)?.scrollIntoView({ block: "nearest" });
+    } catch (e) {
+      errorLista = mensajeError(e);
+    }
+  }
+
+  /** Tras teclear en un buscador, espera un instante antes de consultar (cada buscador, el suyo). */
+  function buscarCuentasPronto() {
+    clearTimeout(temporizadorCuentas);
+    temporizadorCuentas = setTimeout(buscarCuentas, 250);
+  }
+
+  function buscarApuntesPronto() {
+    clearTimeout(temporizadorExtracto);
+    temporizadorExtracto = setTimeout(() => cargarExtracto(), 250);
+  }
+
+  async function buscarCuentas() {
+    try {
+      idsCuentas = textoCuentas.trim() ? new Set((await api.bancos.listarCuentas(textoCuentas)).map((c) => c.id)) : null;
+      errorLista = null;
     } catch (e) {
       errorLista = mensajeError(e);
     }
@@ -175,8 +204,8 @@
     }
     if (e.ctrlKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       e.preventDefault();
-      const i = cuentas.findIndex((c) => c.id === cuentaId) + (e.key === "ArrowUp" ? -1 : 1);
-      if (cuentas[i]) cambiarCuenta(cuentas[i].id);
+      const i = cuentasVisibles.findIndex((c) => c.id === cuentaId) + (e.key === "ArrowUp" ? -1 : 1);
+      if (cuentasVisibles[i]) cambiarCuenta(cuentasVisibles[i].id);
       return;
     }
     if (e.ctrlKey || e.altKey || e.metaKey || esEditable(e.target)) return;
@@ -227,8 +256,22 @@
         <Icono nombre="mas" tamano={14} /> Cuenta
       </button>
     </div>
+      <div class="relative mx-2 mb-2" data-tutorial="bancos-buscar-cuentas">
+        <label for="bancos-buscar-cuentas" class="sr-only">Buscar una cuenta</label>
+        <Icono nombre="buscar" clase="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-texto-2" />
+        <input
+          id="bancos-buscar-cuentas"
+          bind:value={textoCuentas}
+          oninput={buscarCuentasPronto}
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Buscar cuenta o IBAN"
+          class="entrada pl-8"
+        />
+      </div>
     <ul class="flex-1 overflow-y-auto px-2 pb-2">
-      {#each cuentas as c (c.id)}
+      {#each cuentasVisibles as c (c.id)}
         <li>
           <button
             type="button"
@@ -254,6 +297,9 @@
           </button>
         </li>
       {/each}
+      {#if cuentasVisibles.length === 0 && textoCuentas.trim()}
+        <li class="px-3 py-4 text-center text-[12px] text-texto-2">Ninguna cuenta coincide</li>
+      {/if}
     </ul>
   </aside>
 
@@ -289,6 +335,20 @@
         <Campo id="extracto-hasta" etiqueta="Hasta" clase="w-36">
           <CampoFecha id="extracto-hasta" opcional placeholder="Sin límite" bind:valor={hasta} oncambio={() => cargarExtracto()} />
         </Campo>
+        <div class="relative w-60" data-tutorial="bancos-buscar-apuntes">
+          <label for="bancos-buscar-apuntes" class="sr-only">Buscar un apunte por concepto o importe</label>
+          <Icono nombre="buscar" clase="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-texto-2" />
+          <input
+            id="bancos-buscar-apuntes"
+            bind:value={textoExtracto}
+            oninput={buscarApuntesPronto}
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Concepto o importe"
+            class="entrada pl-8"
+          />
+        </div>
         <div class="ml-auto flex items-center gap-2">
           <button type="button" class="boton boton-secundario" onclick={abrirSaldo} title="Saldo a una fecha (F5)" data-tutorial="bancos-saldo-fecha">Saldo a fecha…</button>
           <button type="button" class="boton boton-secundario" onclick={() => (editandoCuenta = cuenta)} data-tutorial="bancos-editar-cuenta">
@@ -355,13 +415,20 @@
           </table>
           {#if lineas.length === 0}
             <div class="flex flex-col items-center px-6 py-12 text-center">
-              <p class="font-medium">{desde || hasta ? "No hay apuntes entre esas fechas" : "Todavía no hay apuntes"}</p>
-              <p class="mt-1 text-[13px] text-texto-2">Registra ingresos y cargos con <kbd>Ins</kbd>.</p>
+              {#if textoExtracto.trim() && extracto.apuntes_periodo > 0}
+                <p class="font-medium">Ningún apunte coincide con «{textoExtracto.trim()}»</p>
+                <p class="mt-1 text-[13px] text-texto-2">Se busca en el concepto, las notas y el importe.</p>
+              {:else}
+                <p class="font-medium">{desde || hasta ? "No hay apuntes entre esas fechas" : "Todavía no hay apuntes"}</p>
+                <p class="mt-1 text-[13px] text-texto-2">Registra ingresos y cargos con <kbd>Ins</kbd>.</p>
+              {/if}
             </div>
           {/if}
         </div>
         <footer class="flex h-10 shrink-0 items-center gap-6 border-t border-borde px-4 text-[12px]" data-tutorial="bancos-totales">
-          <span class="text-texto-2">{lineas.length} {lineas.length === 1 ? "apunte" : "apuntes"}</span>
+          <span class="text-texto-2">
+            {#if textoExtracto.trim()}{lineas.length} de {extracto.apuntes_periodo} {extracto.apuntes_periodo === 1 ? "apunte" : "apuntes"}{:else}{lineas.length} {lineas.length === 1 ? "apunte" : "apuntes"}{/if}
+          </span>
           <span class="ml-auto">Ingresos <strong class="tabular-nums text-estado-cobrada">{formatearNumero(extracto.ingresos, 2)}</strong></span>
           <span>Cargos <strong class="tabular-nums text-peligro">{formatearNumero(extracto.cargos, 2)}</strong></span>
           <span>Saldo final <strong class="tabular-nums">{formatearImporte(extracto.saldo_final)}</strong></span>

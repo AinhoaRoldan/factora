@@ -106,6 +106,15 @@ pub struct DatosMensaje {
 }
 
 impl DatosMensaje {
+    /// ¿Contiene `texto` (sin distinguir mayúsculas) algún destinatario (para o copia) o el asunto?
+    /// Un texto vacío lo cumple todo. La base de datos replica esta definición en SQL.
+    pub fn coincide(&self, texto: &str) -> bool {
+        let t = texto.trim().to_lowercase();
+        t.is_empty()
+            || self.asunto.to_lowercase().contains(&t)
+            || self.para.iter().chain(&self.cc).any(|d| d.to_lowercase().contains(&t))
+    }
+
     pub fn validar(mut self) -> Result<Self, ErroresValidacion> {
         for lista in [&mut self.para, &mut self.cc] {
             *lista = lista.iter().map(|d| d.trim().to_string()).filter(|d| !d.is_empty()).collect();

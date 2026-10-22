@@ -67,9 +67,15 @@ impl ServicioBancos {
     }
 
     pub fn listar_cuentas(&self) -> Result<Vec<CuentaConSaldo>, ErrorApp> {
+        self.buscar_cuentas(None)
+    }
+
+    /// Cuentas cuyo nombre, IBAN, BIC o notas contienen `texto` (todas si está vacío o es `None`).
+    pub fn buscar_cuentas(&self, texto: Option<&str>) -> Result<Vec<CuentaConSaldo>, ErrorApp> {
         self.bancos
             .listar_cuentas()?
             .into_iter()
+            .filter(|c| texto.is_none_or(|t| banco::cuenta_coincide(&c.datos, t)))
             .map(|cuenta| {
                 let apuntes = self.bancos.apuntes(cuenta.id, None, None)?;
                 let saldo = cuenta.datos.saldo_inicial + apuntes.iter().map(|a| a.datos.importe).sum::<Decimal>();
@@ -150,6 +156,22 @@ impl ServicioBancos {
         let fecha = fecha.unwrap_or_else(|| self.reloj.hoy());
         let apuntes = self.bancos.apuntes(cuenta_id, None, Some(fecha))?;
         Ok(Saldo { cuenta_id, fecha, saldo: banco::saldo_a(&cuenta.datos, &apuntes, fecha) })
+    }
+
+    /// Extracto con solo los apuntes que contienen `texto` en el concepto, las notas o el importe
+    /// (el saldo de cada línea y los totales siguen siendo los de la cuenta).
+    pub fn extracto_buscando(
+        &self,
+        cuenta_id: i64,
+        desde: Option<NaiveDate>,
+        hasta: Option<NaiveDate>,
+        texto: Option<&str>,
+    ) -> Result<Extracto, ErrorApp> {
+        let extracto = self.extracto(cuenta_id, desde, hasta)?;
+        Ok(match texto {
+            Some(t) => extracto.buscar(t),
+            None => extracto,
+        })
     }
 
     pub fn extracto(&self, cuenta_id: i64, desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Result<Extracto, ErrorApp> {

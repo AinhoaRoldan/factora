@@ -18,7 +18,8 @@ pub trait RepositorioCorreo: Send + Sync {
     fn plantilla_correo(&self, tipo: TipoDocumento) -> Result<Option<PlantillaCorreo>, ErrorRepositorio>;
     fn guardar_plantilla_correo(&self, tipo: TipoDocumento, plantilla: Option<&PlantillaCorreo>) -> Result<(), ErrorRepositorio>;
     /// Mensajes (sin el contenido de los adjuntos), los más recientes primero.
-    fn mensajes(&self, estado: Option<&EstadoMensaje>) -> Result<Vec<Mensaje>, ErrorRepositorio>;
+    /// Con `texto`, solo los que lo contienen en algún destinatario (para o copia) o en el asunto.
+    fn mensajes(&self, estado: Option<&EstadoMensaje>, texto: Option<&str>) -> Result<Vec<Mensaje>, ErrorRepositorio>;
     /// Mensaje completo, con el contenido de los adjuntos.
     fn mensaje(&self, id: i64) -> Result<Option<Mensaje>, ErrorRepositorio>;
     /// Inserta (id 0) o actualiza un mensaje; los adjuntos solo se guardan al insertar.
@@ -99,7 +100,13 @@ impl ServicioCorreo {
     }
 
     pub fn mensajes(&self, estado: Option<EstadoMensaje>) -> Result<Vec<Mensaje>, ErrorApp> {
-        Ok(self.repositorio.mensajes(estado.as_ref())?)
+        self.buscar_mensajes(estado, None)
+    }
+
+    /// Mensajes de la bandeja filtrados por estado y por texto (destinatario o asunto).
+    pub fn buscar_mensajes(&self, estado: Option<EstadoMensaje>, texto: Option<&str>) -> Result<Vec<Mensaje>, ErrorApp> {
+        let texto = texto.map(str::trim).filter(|t| !t.is_empty());
+        Ok(self.repositorio.mensajes(estado.as_ref(), texto)?)
     }
 
     pub fn mensaje(&self, id: i64) -> Result<Mensaje, ErrorApp> {
@@ -158,7 +165,7 @@ impl ServicioCorreo {
     pub fn enviar_pendientes(&self) -> Result<ResultadoEnvio, ErrorApp> {
         let configuracion = self.configuracion()?.validar()?;
         let mut resultado = ResultadoEnvio::default();
-        let pendientes = self.repositorio.mensajes(None)?.into_iter().filter(|m| m.estado != EstadoMensaje::Enviado);
+        let pendientes = self.repositorio.mensajes(None, None)?.into_iter().filter(|m| m.estado != EstadoMensaje::Enviado);
         for resumen in pendientes {
             let mut mensaje = self.mensaje(resumen.id)?;
             let firma = (!configuracion.firma.trim().is_empty()).then(|| format!("\n\n--\n{}", configuracion.firma.trim()));

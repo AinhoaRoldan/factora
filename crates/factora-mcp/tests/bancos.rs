@@ -31,6 +31,16 @@ async fn cuentas_apuntes_saldo_y_extracto() {
     assert_eq!(extracto["lineas"][1]["saldo"], "1206.50");
     assert_eq!((extracto["ingresos"].clone(), extracto["cargos"].clone()), (json!("0.00"), json!("43.50")));
 
+    // Buscar en el extracto (concepto o importe): los saldos siguen siendo los de la cuenta.
+    let por_concepto = s.ok("bancos_extracto", json!({"cuenta_id": id, "texto": "comis"})).await;
+    assert_eq!((por_concepto["lineas"].as_array().unwrap().len(), por_concepto["apuntes_periodo"].clone()), (1, json!(3)));
+    assert_eq!(por_concepto["lineas"][0]["saldo"], "1246.50");
+    let por_importe = s.ok("bancos_extracto", json!({"cuenta_id": id, "texto": "-40,00"})).await;
+    assert_eq!(por_importe["lineas"][0]["concepto"], "Tarjeta");
+    // Buscar cuentas por nombre.
+    assert_eq!(s.ok("bancos_cuentas_listar", json!({"texto": "no existe"})).await["total"], 0);
+    assert_eq!(s.ok("bancos_cuentas_listar", json!({"texto": "ES91 2100"})).await["total"], 1);
+
     let cuentas = s.ok("bancos_cuentas_listar", json!({})).await;
     let primera = &cuentas["elementos"][0];
     assert_eq!((primera["saldo"].clone(), primera["apuntes"].clone()), (json!("1206.50"), json!(3)));

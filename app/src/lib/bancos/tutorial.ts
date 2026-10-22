@@ -160,6 +160,13 @@ export const tutorialBancos: DefinicionTutorial = {
         "Cada cuenta con su saldo actual (en rojo si es negativo) y su número de apuntes. Pulsa una para ver sus movimientos; doble clic abre su ficha. Ctrl+↑ y Ctrl+↓ pasan de una a otra.",
     },
     {
+      elemento: marca("bancos-buscar-cuentas"),
+      antes: cerrarTodo,
+      titulo: "Buscar una cuenta",
+      texto:
+        "Escribe parte del nombre, del IBAN (con o sin espacios), del BIC o de las notas y la lista se queda con las cuentas que coinciden. Es útil cuando llevas muchas. Si la cuenta que estás viendo no coincide, sigue abierta a la derecha.",
+    },
+    {
       elemento: marca("bancos-nueva-cuenta"),
       antes: cerrarTodo,
       clic: true,
@@ -192,6 +199,13 @@ export const tutorialBancos: DefinicionTutorial = {
       antes: cerrarTodo,
       titulo: "Hasta",
       texto: "Para no ver lo posterior a una fecha. Deja las dos vacías para ver todo.",
+    },
+    {
+      elemento: marca("bancos-buscar-apuntes"),
+      antes: cerrarTodo,
+      titulo: "Buscar un apunte",
+      texto:
+        "Escribe parte del concepto o de las notas («luz», «recibo»), o un importe («25,50» o «-25,50» para un cargo) y el extracto se queda con los apuntes que coinciden. El saldo de cada línea sigue siendo el de la cuenta, no el de la búsqueda, y abajo verás «3 de 120 apuntes». Vacíalo para verlos todos.",
     },
     {
       elemento: marca("bancos-saldo-fecha"),

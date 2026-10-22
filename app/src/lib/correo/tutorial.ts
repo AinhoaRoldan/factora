@@ -40,6 +40,11 @@ export const tutorialCorreo: DefinicionTutorial = {
         texto: "• Pendientes: aún no se han enviado.\n• Enviados: ya salieron.\n• Con error: se intentaron enviar y algo falló (una dirección mal escrita, el servidor no responde…).\n• Todos: los ves todos juntos.",
       },
       {
+        elemento: marca("correo-buscar"),
+        titulo: "Buscar un mensaje",
+        texto: "Escribe parte de una dirección de correo o del asunto («lopez», «factura 2600017») y la bandeja se queda con los mensajes que coinciden, tanto en «Para» como en la copia. Se combina con el filtro de estado. Vacíalo para verlos todos.",
+      },
+      {
         elemento: marca("correo-recuento"),
         titulo: "Recuento",
         texto: "Cuántos mensajes hay en la vista y cuántos quedan por enviar.",

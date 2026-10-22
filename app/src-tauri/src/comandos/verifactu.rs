@@ -1,8 +1,8 @@
 use chrono::NaiveDate;
 use factora_app::{CorreccionRegistro, EstadoEnvioAutomatico, ResumenEnvioEmpresa, RegistroConProblema, ResultadoEnvioAeat, VistaPreviaEnvio};
 use factora_core::declaracion::Declaracion;
-use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
-use factora_core::verifactu::RegistroFacturacion;
+use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, FiltroEnvios, PaginaEnvios, SituacionRegistro};
+use factora_core::verifactu::{FiltroRegistros, PaginaRegistros, RegistroFacturacion};
 use tauri::State;
 
 use super::Resultado;
@@ -11,6 +11,12 @@ use crate::estado::Estado;
 #[tauri::command]
 pub fn registros_verifactu(estado: State<'_, Estado>, desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Resultado<Vec<RegistroFacturacion>> {
     estado.app()?.verifactu.registros(desde, hasta)
+}
+
+/// Una página de registros con filtro (fechas, texto, estado ante la AEAT), los más recientes primero.
+#[tauri::command]
+pub fn buscar_registros_verifactu(estado: State<'_, Estado>, filtro: FiltroRegistros) -> Resultado<PaginaRegistros> {
+    estado.app()?.verifactu.buscar(&filtro)
 }
 
 /// Ids de registros alterados (vacío = cadena íntegra).
@@ -56,6 +62,12 @@ pub async fn enviar_registros_aeat(
 #[tauri::command]
 pub fn envios_aeat(estado: State<'_, Estado>, entorno: EntornoAeat, limite: Option<usize>) -> Resultado<Vec<EnvioAeat>> {
     estado.app()?.envio_aeat.envios(entorno, limite.unwrap_or(50))
+}
+
+/// «Envíos hechos»: una página filtrada por estado, el más reciente primero.
+#[tauri::command]
+pub fn buscar_envios_aeat(estado: State<'_, Estado>, filtro: FiltroEnvios) -> Resultado<PaginaEnvios> {
+    estado.app()?.envio_aeat.buscar_envios(&filtro)
 }
 
 #[tauri::command]

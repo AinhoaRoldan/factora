@@ -267,6 +267,59 @@ pub struct EnvioAeat {
     pub error: Option<String>,
 }
 
+/// Estado de un envío para filtrar «Envíos hechos».
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub enum EstadoEnvioFiltro {
+    Correcto,
+    Parcial,
+    Rechazado,
+    /// No llegó respuesta (fallo de conexión).
+    SinRespuesta,
+}
+
+impl EstadoEnvioFiltro {
+    pub fn coincide(self, estado: Option<EstadoEnvio>) -> bool {
+        matches!(
+            (self, estado),
+            (Self::Correcto, Some(EstadoEnvio::Correcto))
+                | (Self::Parcial, Some(EstadoEnvio::ParcialmenteCorrecto))
+                | (Self::Rechazado, Some(EstadoEnvio::Incorrecto))
+                | (Self::SinRespuesta, None)
+        )
+    }
+}
+
+/// Filtro y página de «Envíos hechos» (los más recientes primero).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct FiltroEnvios {
+    #[serde(default)]
+    pub entorno: EntornoAeat,
+    #[serde(default)]
+    pub estado: Option<EstadoEnvioFiltro>,
+    /// Máximo de envíos devueltos (por omisión 50; tope 500).
+    #[serde(default)]
+    pub limite: Option<usize>,
+    #[serde(default)]
+    pub desplazamiento: usize,
+}
+
+impl FiltroEnvios {
+    pub fn limite_efectivo(&self) -> usize {
+        self.limite.unwrap_or(50).clamp(1, 500)
+    }
+}
+
+/// Una página de envíos y cuántos cumplen el filtro en total.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]
+pub struct PaginaEnvios {
+    pub total: usize,
+    pub envios: Vec<EnvioAeat>,
+}
+
 /// Lo último que se sabe de un registro en un entorno.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "esquema", derive(schemars::JsonSchema))]

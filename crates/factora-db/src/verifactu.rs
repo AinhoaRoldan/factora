@@ -1,6 +1,6 @@
 use chrono::{DateTime, NaiveDate};
 use factora_app::{ErrorRepositorio, RepositorioVerifactu};
-use factora_core::verifactu::{RegistroFacturacion, TipoFactura, TipoRegistro};
+use factora_core::verifactu::{EstadoAeatFiltro, FiltroRegistros, PaginaRegistros, RegistroFacturacion, TipoFactura, TipoRegistro};
 use factora_core::verifactu_xml::DatosEnvio;
 use rusqlite::{OptionalExtension, Row, named_params};
 
@@ -88,6 +88,59 @@ impl RepositorioVerifactu for BaseDatos {
             .query_map([desde.map(|d| d.to_string()), hasta.map(|h| h.to_string())], registro_desde_fila)
             .map_err(error)?;
         filas.collect::<Result<_, _>>().map_err(error)
+    }
+
+    fn buscar_registros(&self, filtro: &FiltroRegistros) -> Result<PaginaRegistros, ErrorRepositorio> {
+        let conexion = self.conexion();
+        let estado = filtro.estado.map(|e| match e {
+            EstadoAeatFiltro::Pendiente => "pendiente",
+            EstadoAeatFiltro::Aceptado => "correcto",
+            EstadoAeatFiltro::ConErrores => "aceptado_con_errores",
+            EstadoAeatFiltro::Rechazado => "incorrecto",
+        });
+        // Misma definición que `FiltroRegistros::coincide`; `instr` evita los comodines de LIKE.
+        const DONDE: &str = "FROM registros_facturacion r
+             LEFT JOIN situacion_registros_aeat s ON s.registro_id = r.id AND s.entorno = :entorno
+             WHERE (:desde IS NULL OR r.fecha_expedicion >= :desde) AND (:hasta IS NULL OR r.fecha_expedicion <= :hasta)
+               AND (:estado IS NULL OR COALESCE(s.estado, 'pendiente') = :estado)
+               AND (:texto IS NULL OR instr(lower(r.num_serie), lower(:texto)) > 0 OR instr(r.importe_total, :importe) > 0)";
+        let entorno = texto_enum(&filtro.entorno);
+        let desde = filtro.desde.map(|d| d.to_string());
+        let hasta = filtro.hasta.map(|h| h.to_string());
+        let texto = filtro.texto_limpio();
+        let importe = filtro.texto_importe();
+        let total: i64 = conexion
+            .query_row(
+                &format!("SELECT COUNT(*) {DONDE}"),
+                named_params! { ":entorno": entorno, ":desde": desde, ":hasta": hasta, ":estado": estado, ":texto": texto, ":importe": importe },
+                |f| f.get(0),
+            )
+            .map_err(error)?;
+        let mut consulta = conexion
+            .prepare_cached(&format!("SELECT r.* {DONDE} ORDER BY r.id DESC LIMIT :limite OFFSET :desplazamiento"))
+            .map_err(error)?;
+        let registros: Vec<RegistroFacturacion> = consulta
+            .query_map(
+                named_params! {
+                    ":entorno": entorno, ":desde": desde, ":hasta": hasta, ":estado": estado, ":texto": texto, ":importe": importe,
+                    ":limite": filtro.limite_efectivo() as i64, ":desplazamiento": filtro.desplazamiento as i64,
+                },
+                registro_desde_fila,
+            )
+            .map_err(error)?
+            .collect::<Result<_, _>>()
+            .map_err(error)?;
+        // Situación (en el entorno del filtro) de los registros de la página, para pintarla sin otra consulta.
+        let ids = registros.iter().map(|r| r.id.to_string()).collect::<Vec<_>>().join(",");
+        let mut consulta = conexion
+            .prepare(&format!("SELECT * FROM situacion_registros_aeat WHERE entorno = ?1 AND registro_id IN ({ids})"))
+            .map_err(error)?;
+        let situaciones = consulta
+            .query_map([&entorno], crate::envios_aeat::situacion_desde_fila)
+            .map_err(error)?
+            .collect::<Result<_, _>>()
+            .map_err(error)?;
+        Ok(PaginaRegistros { total: total as usize, registros, situaciones })
     }
 
     fn datos_envio(&self, registro_id: i64) -> Result<Option<DatosEnvio>, ErrorRepositorio> {

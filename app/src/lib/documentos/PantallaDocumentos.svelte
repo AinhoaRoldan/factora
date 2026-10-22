@@ -13,6 +13,7 @@
   import Confirmacion from "../componentes/Confirmacion.svelte";
   import Icono from "../componentes/Icono.svelte";
   import Selector from "../componentes/Selector.svelte";
+  import { VentanaFilas } from "../componentes/ventana.svelte";
   import DialogoAnular from "./DialogoAnular.svelte";
   import DialogoFacturar from "./DialogoFacturar.svelte";
   import DialogoRectificar from "./DialogoRectificar.svelte";
@@ -50,7 +51,10 @@
   let vencidos = $state(false);
   let sinConvertir = $state(false);
 
-  let lista = $state<ResumenDocumento[]>([]);
+  // Sin proxy profundo y solo con las filas visibles pintadas: con miles de documentos, pintarlos
+  // todos bloqueaba la ventana más de 30 s (ver «Mediciones» en docs/escalado-200-empresas.md).
+  let lista = $state.raw<ResumenDocumento[]>([]);
+  const vent = new VentanaFilas();
   let seleccionado = $state<number | null>(null);
   let acciones = $state<Acciones | null>(null);
   let cargando = $state(true);
@@ -64,11 +68,23 @@
 
   let buscador: HTMLInputElement;
   let tabla = $state<HTMLTableElement>();
+  let contenedor = $state<HTMLDivElement>();
   let peticion = 0;
   let peticionAcciones = 0;
   let temporizador: ReturnType<typeof setTimeout> | undefined;
 
   const indice = $derived(lista.findIndex((d) => d.id === seleccionado));
+  /** Columnas de la tabla: siete fijas más «Pendiente» y «S/F» según el tipo de documento. */
+  const numeroColumnas = $derived(7 + (config.cobros ? 1 : 0) + (config.sinConvertir ? 1 : 0));
+  const virtual = $derived(vent.activa(lista.length));
+  const ventana = $derived(vent.rango(lista.length));
+  const rellenos = $derived(vent.rellenos(lista.length, ventana));
+  const filasVisibles = $derived(lista.slice(ventana.inicio, ventana.fin));
+  // Al cambiar la lista (con muchas filas) se vuelve a medir una fila real.
+  $effect(() => {
+    lista;
+    if (virtual) tick().then(() => vent.medir(tabla));
+  });
   const actual = $derived(indice >= 0 ? lista[indice] : null);
   let salidaAbierta = $state(false);
   const ocupado = $derived(editando !== undefined || dialogo !== null || salidaAbierta);
@@ -170,7 +186,14 @@
 
   async function mostrarSeleccion() {
     await tick();
-    if (seleccionado !== null) document.getElementById(`${tipo}-fila-${seleccionado}`)?.scrollIntoView({ block: "nearest" });
+    if (seleccionado === null) return;
+    if (!virtual || !contenedor) {
+      document.getElementById(`${tipo}-fila-${seleccionado}`)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    // La fila puede no estar pintada: se coloca el desplazamiento por cálculo.
+    const posicion = lista.findIndex((d) => d.id === seleccionado);
+    if (posicion >= 0) vent.mostrar(contenedor, posicion);
   }
 
   function seleccionar(posicion: number) {
@@ -435,12 +458,17 @@
         <button type="button" class="ml-auto underline" onclick={() => cargar()}>Reintentar</button>
       </div>
     {/if}
-    <div class="min-h-0 flex-1 overflow-auto">
+    <div
+      class="min-h-0 flex-1 overflow-auto"
+      bind:this={contenedor}
+      bind:clientHeight={vent.altoVisible}
+      onscroll={() => (vent.desplazamiento = contenedor?.scrollTop ?? 0)}
+    >
       <table
         bind:this={tabla}
         role="grid"
         aria-label={titulo}
-        aria-rowcount={lista.length}
+        aria-rowcount={lista.length + 1}
         aria-activedescendant={seleccionado !== null ? `${tipo}-fila-${seleccionado}` : undefined}
         tabindex="0"
         class="tabla w-full table-fixed border-separate border-spacing-0 text-[13px]"
@@ -470,9 +498,13 @@
           </tr>
         </thead>
         <tbody>
-          {#each lista as doc (doc.id)}
+          {#if ventana.inicio > 0}
+            <tr class="relleno" aria-hidden="true" style:height="{rellenos.antes}px"><td colspan={numeroColumnas}></td></tr>
+          {/if}
+          {#each filasVisibles as doc, i (doc.id)}
             <tr
               id="{tipo}-fila-{doc.id}"
+              aria-rowindex={ventana.inicio + i + 2}
               aria-selected={doc.id === seleccionado}
               class:anulado={doc.estado === "anulado"}
               onclick={() => (seleccionado = doc.id)}
@@ -506,6 +538,9 @@
               {/if}
             </tr>
           {/each}
+          {#if ventana.fin < lista.length}
+            <tr class="relleno" aria-hidden="true" style:height="{rellenos.despues}px"><td colspan={numeroColumnas}></td></tr>
+          {/if}
         </tbody>
       </table>
 
@@ -630,6 +665,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  /* Filas vacías que sustituyen a las que no se pintan: solo ocupan su alto. */
+  .tabla tbody tr.relleno td {
+    height: auto;
+    padding: 0;
+    border: 0;
   }
   .tabla tbody tr:hover td {
     background: color-mix(in srgb, var(--fondo) 70%, var(--superficie));

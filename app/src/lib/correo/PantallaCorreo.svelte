@@ -1,6 +1,6 @@
 <script lang="ts">
   import { formatearFechaHora, formatearTamano } from "../numeros";
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import * as api from "../api";
   import { esEditable } from "../acciones";
   import { avisos } from "../avisos.svelte";
@@ -26,6 +26,9 @@
   };
 
   let filtro = $state<EstadoMensaje | "">("");
+  /** Buscador por destinatario (para o copia) y asunto; lo resuelve el backend. */
+  let texto = $state("");
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
   let mensajes = $state<MensajeCorreo[]>([]);
   let seleccionado = $state<number | null>(null);
   let cargando = $state(true);
@@ -44,10 +47,18 @@
     await cargar();
     tabla?.focus();
   });
+  onDestroy(() => clearTimeout(temporizador));
+
+  /** Tras teclear en el buscador, espera un instante antes de consultar. */
+  function buscar() {
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => cargar(), 250);
+  }
 
   async function cargar(elegir: number | null = seleccionado) {
     try {
-      mensajes = await api.correo.mensajes(filtro || null);
+      clearTimeout(temporizador);
+      mensajes = await api.correo.mensajes(filtro || null, texto.trim() || null);
       error = null;
       seleccionado = mensajes.some((m) => m.id === elegir) ? elegir : (mensajes[0]?.id ?? null);
     } catch (e) {
@@ -164,6 +175,20 @@
         oncambio={() => cargar()}
       />
     </div>
+    <div class="relative w-64" data-tutorial="correo-buscar">
+      <label for="correo-buscar" class="sr-only">Buscar por destinatario o asunto</label>
+      <Icono nombre="buscar" clase="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-texto-2" />
+      <input
+        id="correo-buscar"
+        bind:value={texto}
+        oninput={buscar}
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Destinatario o asunto"
+        class="entrada pl-8"
+      />
+    </div>
     <p class="ml-auto text-[12px] text-texto-2" role="status" aria-live="polite" data-tutorial="correo-recuento">
       {#if !cargando}{mensajes.length} {mensajes.length === 1 ? "mensaje" : "mensajes"}{porEnviar ? ` · ${porEnviar} por enviar` : ""}{/if}
     </p>
@@ -206,8 +231,13 @@
         {#if !cargando && mensajes.length === 0}
           <div class="flex flex-col items-center px-6 py-16 text-center text-texto-2">
             <Icono nombre="correo" tamano={22} />
-            <p class="mt-2 font-medium text-texto">La bandeja está vacía</p>
-            <p class="mt-1 text-[13px]">Envía un documento desde su pantalla (Salida → Enviar por correo) o redacta un mensaje.</p>
+            {#if texto.trim()}
+              <p class="mt-2 font-medium text-texto">Ningún mensaje coincide con «{texto.trim()}»</p>
+              <p class="mt-1 text-[13px]">Se busca en los destinatarios (para y copia) y en el asunto.</p>
+            {:else}
+              <p class="mt-2 font-medium text-texto">La bandeja está vacía</p>
+              <p class="mt-1 text-[13px]">Envía un documento desde su pantalla (Salida → Enviar por correo) o redacta un mensaje.</p>
+            {/if}
           </div>
         {/if}
       </div>

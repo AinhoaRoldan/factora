@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use chrono::NaiveDate;
 use factora_core::documento::{Documento, TipoDocumento};
-use factora_core::verifactu::{self, Contexto, RegistroFacturacion};
+use factora_core::verifactu::{self, Contexto, FiltroRegistros, PaginaRegistros, RegistroFacturacion};
 use factora_core::verifactu_xml::{DatosEnvio, Relacionadas};
 
 use crate::error::{ErrorApp, ErrorRepositorio};
@@ -19,6 +19,10 @@ pub trait RepositorioVerifactu: Send + Sync {
     fn anadir_registro(&self, registro: &mut RegistroFacturacion, datos: &DatosEnvio) -> Result<(), ErrorRepositorio>;
     /// Registros en orden de la cadena, opcionalmente por fecha de expedición.
     fn registros(&self, desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Result<Vec<RegistroFacturacion>, ErrorRepositorio>;
+    /// Una página de registros que cumplen el filtro (fechas, texto en nº de factura o importe y
+    /// estado ante la AEAT), los más recientes primero, y cuántos cumplen el filtro en total. El
+    /// filtro y la paginación los resuelve el almacén, no el llamador.
+    fn buscar_registros(&self, filtro: &FiltroRegistros) -> Result<PaginaRegistros, ErrorRepositorio>;
     /// Registro de alta de un documento.
     fn registro_alta(&self, documento_id: i64) -> Result<Option<RegistroFacturacion>, ErrorRepositorio>;
     /// Datos para enviar el registro a la AEAT (`None` en los anteriores a su guardado).
@@ -66,6 +70,11 @@ impl ServicioVerifactu {
 
     pub fn registros(&self, desde: Option<NaiveDate>, hasta: Option<NaiveDate>) -> Result<Vec<RegistroFacturacion>, ErrorApp> {
         Ok(self.repositorio.registros(desde, hasta)?)
+    }
+
+    /// Registros que cumplen el filtro, página a página (los más recientes primero).
+    pub fn buscar(&self, filtro: &FiltroRegistros) -> Result<PaginaRegistros, ErrorApp> {
+        Ok(self.repositorio.buscar_registros(filtro)?)
     }
 
     /// Ids de los registros cuya huella o encadenamiento no cuadran (vacío = cadena íntegra).
@@ -183,5 +192,21 @@ mod tests {
         let qr = app.verifactu.url_qr(f.id).unwrap().unwrap();
         assert!(qr.contains("nif=12345671F&numserie=2600001&fecha=20-10-2026&importe=121.00"));
         assert_eq!(app.impresion.datos(f.id, 1).unwrap().qr, Some(qr));
+    }
+
+    #[test]
+    fn la_busqueda_en_memoria_filtra_y_pagina_igual_que_el_almacen() {
+        use factora_core::verifactu::{EstadoAeatFiltro, FiltroRegistros};
+        let app = app();
+        for _ in 0..3 {
+            app.documentos.crear(datos(TipoDocumento::Factura), true).unwrap();
+        }
+        let buscar = |f: FiltroRegistros| app.verifactu.buscar(&f).unwrap();
+        let pagina = buscar(FiltroRegistros { limite: Some(2), ..Default::default() });
+        assert_eq!((pagina.total, pagina.registros.iter().map(|r| r.id).collect::<Vec<_>>()), (3, vec![3, 2]));
+        assert_eq!(buscar(FiltroRegistros { texto: Some("2600002".into()), ..Default::default() }).total, 1);
+        assert_eq!(buscar(FiltroRegistros { texto: Some("121,00".into()), ..Default::default() }).total, 3);
+        assert_eq!(buscar(FiltroRegistros { estado: Some(EstadoAeatFiltro::Pendiente), ..Default::default() }).total, 3);
+        assert_eq!(buscar(FiltroRegistros { estado: Some(EstadoAeatFiltro::Rechazado), ..Default::default() }).total, 0);
     }
 }
