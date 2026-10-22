@@ -28,6 +28,7 @@ mod agentes;
 mod articulos;
 mod avisos;
 mod catalogos;
+mod declaracion;
 mod edicion;
 mod proveedores;
 #[cfg(test)]
@@ -68,6 +69,7 @@ pub use copias::{
 pub use documentos::{OpcionesConversion, PropuestaTercero, RepositorioDocumentos, ServicioDocumentos};
 pub use ejercicios::{ReglaEjercicioCerrado, RepositorioEjercicios, ServicioEjercicios};
 pub use empresa::{AlmacenEmpresas, GestorEmpresas, RepositorioEmpresa, ServicioEmpresa};
+pub use declaracion::{SISTEMA_CODIGO, SISTEMA_NOMBRE, declaracion_responsable};
 pub use envio_aeat::{
     ClienteAeat, FabricanteSif, PRODUCCION_HABILITADA, RegistroParaEnviar, RepositorioEnviosAeat, ResultadoEnvioAeat, ServicioEnvioAeat,
     VistaPreviaEnvio,

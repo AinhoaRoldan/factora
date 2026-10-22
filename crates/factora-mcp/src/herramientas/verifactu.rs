@@ -1,5 +1,6 @@
 use chrono::NaiveDate;
 use factora_app::{ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_core::declaracion::Declaracion;
 use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
 use factora_core::verifactu::RegistroFacturacion;
 use rmcp::handler::server::wrapper::{Json, Parameters};
@@ -50,6 +51,16 @@ pub struct SoloEntorno {
     pub limite: Option<usize>,
 }
 
+#[derive(Debug, Serialize, schemars::JsonSchema)]
+pub struct DeclaracionConTexto {
+    #[serde(flatten)]
+    pub declaracion: Declaracion,
+    /// Se puede firmar y publicar (completa y sin requisitos pendientes).
+    pub lista_para_firmar: bool,
+    /// Texto plano, en el orden y con los rótulos de la norma.
+    pub texto: String,
+}
+
 #[tool_router(router = r_verifactu, vis = "pub(crate)")]
 impl ServidorFactora {
     #[tool(description = "Registros de facturación Veri*factu (altas y anulaciones encadenadas) por fecha de expedición.")]
@@ -88,5 +99,13 @@ impl ServidorFactora {
     #[tool(description = "Lo que dijo la AEAT de cada registro enviado en un entorno (correcto, aceptado con errores o incorrecto).")]
     fn verifactu_situaciones(&self, Parameters(p): Parameters<SoloEntorno>) -> Resultado<Listado<SituacionRegistro>> {
         self.app()?.envio_aeat.situaciones(p.entorno).map(|s| Json(s.into())).map_err(error)
+    }
+
+    #[tool(description = "Declaración responsable del sistema informático de facturación (art. 13 del RD 1007/2023 y art. 15 de la \
+        Orden HAC/1177/2024) de esta versión de Factora, con los datos del productor que faltan por completar y los requisitos \
+        que el programa aún no cumple (mientras haya alguno es un borrador que no se debe firmar).")]
+    fn verifactu_declaracion_responsable(&self) -> Resultado<DeclaracionConTexto> {
+        let declaracion = factora_app::declaracion_responsable();
+        Ok(Json(DeclaracionConTexto { lista_para_firmar: declaracion.lista_para_firmar(), texto: declaracion.a_texto(), declaracion }))
     }
 }

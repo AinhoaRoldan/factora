@@ -190,6 +190,8 @@ pub fn run() {
             verifactu::enviar_registros_aeat,
             verifactu::envios_aeat,
             verifactu::situaciones_aeat,
+            verifactu::declaracion_responsable,
+            verifactu::exportar_declaracion_responsable,
             remesas::recibos_pendientes,
             remesas::imprimir_recibos,
             remesas::generar_remesa,

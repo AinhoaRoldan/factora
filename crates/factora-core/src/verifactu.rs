@@ -4,9 +4,12 @@
 //! Los registros forman una cadena: la huella (SHA-256) de cada uno incluye la del anterior, de
 //! modo que cualquier alteración posterior se detecta.
 //!
-//! **Pendiente de verificar contra la especificación oficial** (tarea 0.5 de TAREAS.md): orden y
-//! nombres exactos de los campos de la huella, formato de importes y URL del QR. Están aislados en
-//! [`cadena_alta`], [`cadena_anulacion`] y [`url_qr`] para corregirlos en un solo sitio.
+//! La huella (orden y nombres de los campos, formatos, SHA-256 en hexadecimal mayúscula) sigue el
+//! documento técnico «Detalle de las especificaciones técnicas para generación de la huella o hash
+//! de los registros de facturación» v0.1.2 de la AEAT y se comprueba con sus tres ejemplos (ver
+//! las pruebas); la AEAT, además, aceptó como correctos registros con estas huellas en su entorno
+//! de pruebas. La URL del QR sigue «Detalle de las especificaciones técnicas del código QR» v0.5.0.
+//! Los campos de la huella están aislados en [`cadena_alta`], [`cadena_anulacion`] y [`url_qr`].
 
 use chrono::{DateTime, FixedOffset, NaiveDate, Timelike};
 use rust_decimal::Decimal;
@@ -227,6 +230,45 @@ mod tests {
 
     fn momento(segundo: u32) -> DateTime<FixedOffset> {
         DateTime::parse_from_rfc3339(&format!("2026-10-20T10:00:{segundo:02}+02:00")).unwrap()
+    }
+
+    /// Los tres ejemplos del documento técnico de la AEAT (apartado 6): primer alta, segundo alta
+    /// y anulación, con las huellas que el documento dice que deben salir.
+    #[test]
+    fn huellas_de_los_ejemplos_oficiales_de_la_aeat() {
+        let momento = |s: &str| DateTime::parse_from_rfc3339(s).unwrap();
+        let fecha = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+        let alta = |num: &str, anterior: &str, hora: &str| {
+            let mut r = RegistroFacturacion {
+                id: 0,
+                documento_id: 0,
+                tipo: TipoRegistro::Alta,
+                nif_emisor: "89890001K".into(),
+                num_serie: num.into(),
+                fecha_expedicion: fecha,
+                tipo_factura: Some(TipoFactura::F1),
+                cuota_total: dec!(12.35),
+                importe_total: dec!(123.45),
+                huella_anterior: anterior.into(),
+                huella: String::new(),
+                fecha_hora: momento(hora),
+            };
+            r.huella = huella(&r);
+            r
+        };
+        let primero = alta("12345678/G33", "", "2024-01-01T19:20:30+01:00");
+        assert_eq!(primero.huella, "3C464DAF61ACB827C65FDA19F352A4E3BDC2C640E9E9FC4CC058073F38F12F60");
+        let segundo = alta("12345679/G34", &primero.huella, "2024-01-01T19:20:35+01:00");
+        assert_eq!(segundo.huella, "F7B94CFD8924EDFF273501B01EE5153E4CE8F259766F88CF6ACB8935802A2B97");
+        let mut anulacion = RegistroFacturacion {
+            tipo: TipoRegistro::Anulacion,
+            tipo_factura: None,
+            huella_anterior: segundo.huella.clone(),
+            fecha_hora: momento("2024-01-01T19:20:40+01:00"),
+            ..segundo
+        };
+        anulacion.huella = huella(&anulacion);
+        assert_eq!(anulacion.huella, "177547C0D57AC74748561D054A9CEC14B4C4EA23D1BEFD6F2E69E3A388F90C68");
     }
 
     #[test]

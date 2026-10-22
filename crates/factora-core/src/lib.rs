@@ -32,6 +32,7 @@ pub mod validacion;
 pub mod verifactu;
 pub mod verifactu_xml;
 pub mod envio_aeat;
+pub mod declaracion;
 pub mod letras;
 pub mod sepa;
 pub mod recibos;

@@ -1812,3 +1812,21 @@ export interface ResultadoEnvioAeat {
   situaciones: SituacionRegistro[];
   sin_datos: number;
 }
+
+/** `factora_core::declaracion::Apartado`: un dato de la declaración con el texto que lo describe. */
+export interface ApartadoDeclaracion {
+  clave: string;
+  rotulo: string;
+  valor: string;
+}
+
+/** `factora_core::declaracion::Declaracion`. */
+export interface DeclaracionResponsable {
+  titulo: string;
+  apartados: ApartadoDeclaracion[];
+  anexo: ApartadoDeclaracion[];
+  /** Datos que el productor debe completar. */
+  datos_pendientes: string[];
+  /** Requisitos que el programa aún no cumple: mientras haya alguno no se debe firmar. */
+  requisitos_pendientes: string[];
+}

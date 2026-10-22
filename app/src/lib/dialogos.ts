@@ -39,6 +39,12 @@ export async function elegirCertificado(): Promise<string | null> {
   return typeof elegido === "string" ? elegido : null;
 }
 
+/** Fichero donde guardar la declaración responsable (PDF o texto), o null si se cancela. */
+export async function elegirDestinoDeclaracion(formato: "pdf" | "txt"): Promise<string | null> {
+  const filtro = formato === "pdf" ? { name: "Documento PDF", extensions: ["pdf"] } : { name: "Texto", extensions: ["txt"] };
+  return save({ title: "Guardar la declaración responsable", defaultPath: `declaracion-responsable-factora.${formato}`, filters: [filtro] });
+}
+
 /** Carpeta elegida por el usuario, o null si se cancela. */
 export async function elegirCarpeta(titulo: string): Promise<string | null> {
   const elegido = await open({ title: titulo, multiple: false, directory: true });

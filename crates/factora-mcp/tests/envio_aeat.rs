@@ -48,3 +48,15 @@ async fn el_envio_exige_certificado_vigente_de_la_empresa_y_no_va_a_produccion()
     assert!(format!("{r:?}").contains("no es de ACME"), "{r:?}");
     assert_eq!(s.ok("verifactu_envios", json!({})).await["total"], 0, "no se llegó a enviar nada");
 }
+
+#[tokio::test]
+async fn la_declaracion_responsable_es_un_borrador_con_lo_que_falta() {
+    let s = comun::sin_empresa().await;
+    let d = s.ok("verifactu_declaracion_responsable", json!({})).await;
+    assert_eq!(d["titulo"], "DECLARACIÓN RESPONSABLE DEL SISTEMA INFORMÁTICO DE FACTURACIÓN");
+    assert_eq!(d["lista_para_firmar"], false);
+    assert_eq!(d["apartados"].as_array().unwrap().len(), 12);
+    assert_eq!(d["apartados"][0]["valor"], "Factora");
+    assert!(d["texto"].as_str().unwrap().starts_with("*** BORRADOR"));
+    assert!(!d["requisitos_pendientes"].as_array().unwrap().is_empty());
+}

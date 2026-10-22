@@ -1,5 +1,6 @@
 use chrono::NaiveDate;
 use factora_app::{ResultadoEnvioAeat, VistaPreviaEnvio};
+use factora_core::declaracion::Declaracion;
 use factora_core::envio_aeat::{EntornoAeat, EnvioAeat, SituacionRegistro};
 use factora_core::verifactu::RegistroFacturacion;
 use tauri::State;
@@ -60,4 +61,23 @@ pub fn envios_aeat(estado: State<'_, Estado>, entorno: EntornoAeat, limite: Opti
 #[tauri::command]
 pub fn situaciones_aeat(estado: State<'_, Estado>, entorno: EntornoAeat) -> Resultado<Vec<SituacionRegistro>> {
     estado.app()?.envio_aeat.situaciones(entorno)
+}
+
+/// Declaración responsable de esta versión del programa (la norma exige que esté a la vista).
+#[tauri::command]
+pub fn declaracion_responsable() -> Declaracion {
+    factora_app::declaracion_responsable()
+}
+
+/// Guarda la declaración responsable en un fichero: `pdf` o `txt`.
+#[tauri::command]
+pub fn exportar_declaracion_responsable(ruta: String, formato: String) -> Resultado<()> {
+    let declaracion = factora_app::declaracion_responsable();
+    let contenido = match formato.as_str() {
+        "pdf" => factora_print::declaracion_pdf(&declaracion).map_err(|mensaje| factora_app::ErrorApp::NoPermitido { mensaje })?,
+        "txt" => declaracion.a_texto().into_bytes(),
+        otro => return Err(factora_app::ErrorApp::NoPermitido { mensaje: format!("formato no admitido: {otro}") }),
+    };
+    std::fs::write(&ruta, contenido)
+        .map_err(|e| factora_app::ErrorApp::NoPermitido { mensaje: format!("no se puede guardar {ruta}: {e}") })
 }

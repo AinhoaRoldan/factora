@@ -8,6 +8,8 @@ fn main() {
     let salida = std::env::args().nth(1).unwrap_or_else(|| "muestra.pdf".into());
     let mut datos = DocumentoImprimible::ejemplo(TipoDocumento::Factura);
     datos.ejemplares = vec!["ORIGINAL".into(), "COPIA".into()];
+    // Con el QR tributario de Veri*factu, como sale en una factura registrada.
+    datos.qr = Some("https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR?nif=12345671F&numserie=2600001&fecha=22-10-2026&importe=121.00".into());
     if std::env::args().nth(2).as_deref() == Some("completa") {
         completar(&mut datos);
     }

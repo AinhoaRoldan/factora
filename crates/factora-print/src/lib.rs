@@ -14,6 +14,7 @@ const PLANTILLA_DOCUMENTO: &str = include_str!("../plantillas/documento.typ");
 const PLANTILLA_LISTADO: &str = include_str!("../plantillas/listado.typ");
 const PLANTILLA_RECIBO: &str = include_str!("../plantillas/recibo.typ");
 const PLANTILLA_ETIQUETAS: &str = include_str!("../plantillas/etiquetas.typ");
+const PLANTILLA_DECLARACION: &str = include_str!("../plantillas/declaracion.typ");
 
 const FUENTES: [&[u8]; 4] = [
     include_bytes!("../fuentes/Inter-Regular.ttf"),
@@ -52,6 +53,11 @@ impl Maquetador for MaquetadorTypst {
     fn etiquetas(&self, datos: &EtiquetasImprimibles) -> Result<Vec<u8>, String> {
         pdf(PLANTILLA_ETIQUETAS, serde_json::to_value(datos).map_err(|e| e.to_string())?)
     }
+}
+
+/// PDF de la declaración responsable del sistema informático de facturación.
+pub fn declaracion_pdf(declaracion: &factora_core::declaracion::Declaracion) -> Result<Vec<u8>, String> {
+    pdf(PLANTILLA_DECLARACION, serde_json::to_value(declaracion).map_err(|e| e.to_string())?)
 }
 
 /// Compila una plantilla con los datos dados (en `sys.inputs.datos`) y devuelve el PDF.
@@ -266,5 +272,35 @@ mod tests {
         let error = MaquetadorTypst.documento("= Título\n\n#nofunciona()", &datos).unwrap_err();
         assert!(error.starts_with("línea 3: "), "{error}");
         assert!(!error.contains("SourceDiagnostic"), "{error}");
+    }
+
+    #[test]
+    fn la_declaracion_responsable_sale_en_pdf_y_la_factura_lleva_la_leyenda() {
+        use factora_core::declaracion::{Productor, Sistema, generar};
+        let productor = Productor {
+            es_persona: true,
+            nombre: "JUANA EJÉMPLEZ LÓPEZ".into(),
+            nif: "12345671F".into(),
+            direccion: None,
+            telefono: None,
+            email: None,
+            web: None,
+            lugar_firma: None,
+            fecha_firma: None,
+        };
+        let d = generar(&productor, &Sistema { nombre: "Factora".into(), codigo: "FA".into(), version: "0.1.0".into() });
+        let pdf = declaracion_pdf(&d).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(paginas(&pdf) >= 2, "apartados y anexo");
+        let mut limpia = d.clone();
+        limpia.datos_pendientes.clear();
+        limpia.requisitos_pendientes.clear();
+        assert_ne!(declaracion_pdf(&limpia).unwrap().len(), pdf.len(), "el borrador lleva el aviso");
+
+        // La leyenda «Factura verificable…» va con el QR: la factura con QR compila.
+        let mut datos = DocumentoImprimible::ejemplo(TipoDocumento::Factura);
+        datos.qr = Some("https://www2.agenciatributaria.gob.es/wlpl/TIKE-CONT/ValidarQR?nif=12345671F&numserie=2600001".into());
+        assert!(MaquetadorTypst.documento(PLANTILLA_DOCUMENTO, &datos).unwrap().starts_with(b"%PDF-"));
+        assert!(PLANTILLA_DOCUMENTO.contains("Factura verificable en la sede electrónica de la AEAT"));
     }
 }

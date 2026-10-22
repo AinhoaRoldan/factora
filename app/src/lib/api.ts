@@ -352,6 +352,8 @@ export const verifactu = {
     llamar<T.ResultadoEnvioAeat>("enviar_registros_aeat", { entorno, limite: null, clave }),
   envios: (entorno: T.EntornoAeat) => llamar<T.EnvioAeat[]>("envios_aeat", { entorno, limite: 50 }),
   situaciones: (entorno: T.EntornoAeat) => llamar<T.SituacionRegistro[]>("situaciones_aeat", { entorno }),
+  declaracion: () => llamar<T.DeclaracionResponsable>("declaracion_responsable"),
+  exportarDeclaracion: (ruta: string, formato: "pdf" | "txt") => llamar<void>("exportar_declaracion_responsable", { ruta, formato }),
 };
 
 export const remesas = {

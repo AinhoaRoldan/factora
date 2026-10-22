@@ -1,0 +1,61 @@
+*** BORRADOR: NO FIRMAR NI PUBLICAR HASTA QUE ESTÉ COMPLETA Y SIN REQUISITOS PENDIENTES ***
+
+DECLARACIÓN RESPONSABLE DEL SISTEMA INFORMÁTICO DE FACTURACIÓN
+
+1.a) Nombre del sistema informático a que se refiere esta declaración responsable:
+Factora
+
+1.b) Código identificador del sistema informático a que se refiere el apartado a) de esta declaración responsable:
+FA
+
+1.c) Identificador completo de la versión concreta del sistema informático a que se refiere esta declaración responsable:
+0.1.0
+
+1.d) Componentes, hardware y software, de que consta el sistema informático a que se refiere esta declaración responsable, junto con una breve descripción de lo que hace dicho sistema informático y de sus principales funcionalidades:
+Factora es únicamente un software de facturación y gestión para empresarios y profesionales (clientes, proveedores, artículos, presupuestos, albaranes, facturas, tiques, gastos, recibos, bancos, informes y modelos fiscales). Es una aplicación de escritorio que se instala en el equipo del usuario (Windows o Linux) y no requiere hardware específico: los datos de cada empresa se guardan en un fichero de base de datos SQLite en ese equipo. Incluye un servidor MCP local opcional para automatizar el programa. Para generar los PDF usa el motor de composición Typst y, para remitir los registros de facturación, se conecta con los servicios web de la Agencia Tributaria mediante un certificado electrónico cualificado del obligado tributario.
+
+Permite llevar la facturación de varias empresas, cada una en su propio fichero y con su propia cadena de registros de facturación, cumpliendo por separado con la normativa mencionada en el apartado 1.k) para cada una de ellas.
+
+1.e) Indicación de si el sistema informático a que se refiere esta declaración responsable se ha producido de tal manera que, a los efectos de cumplir con el Reglamento, solo pueda funcionar exclusivamente como «VERI*FACTU»:
+S - Sí
+
+1.f) Indicación de si el sistema informático a que se refiere la declaración responsable permite ser usado por varios obligados tributarios o por un mismo usuario para dar soporte a la facturación de varios obligados tributarios:
+S - Sí
+
+1.g) Tipos de firma utilizados para firmar los registros de facturación y de evento en el caso de que el sistema informático a que se refiere esta declaración responsable no sea utilizado como «VERI*FACTU»:
+Dado que el sistema informático solo puede utilizarse exclusivamente en la modalidad «VERI*FACTU», no realiza una firma electrónica expresa de los registros de facturación generados: la normativa los considera firmados al ser remitidos correctamente a los servicios electrónicos de la Agencia Tributaria con la debida autenticación mediante un certificado electrónico cualificado.
+
+1.h) Nombre y apellidos de la persona productora del sistema informático a que se refiere esta declaración responsable:
+FABRICANTE DE EJEMPLO
+
+1.i) Número de identificación fiscal (NIF) español de la persona productora del sistema informático a que se refiere esta declaración responsable:
+12345671F
+
+1.j) Dirección postal completa de contacto de la persona productora del sistema informático a que se refiere esta declaración responsable:
+[PENDIENTE DE COMPLETAR]
+
+1.k) La persona productora hace constar que dicho sistema informático, en la versión indicada en ella, cumple con lo dispuesto en el artículo 29.2.j) de la Ley 58/2003, de 17 de diciembre, General Tributaria, en el Reglamento que establece los requisitos que deben adoptar los sistemas y programas informáticos o electrónicos que soporten los procesos de facturación de empresarios y profesionales, y la estandarización de formatos de los registros de facturación, aprobado por el Real Decreto 1007/2023, de 5 de diciembre, en la Orden HAC/1177/2024, de 17 de octubre, y en la sede electrónica de la Agencia Estatal de Administración Tributaria para todo aquello que complete las especificaciones de dicha orden.
+Así se hace constar.
+
+1.l) Fecha y lugar en que la persona productora de este sistema informático suscribe esta declaración responsable del mismo:
+[PENDIENTE DE COMPLETAR]
+[PENDIENTE DE COMPLETAR]
+
+ANEXO
+
+2.a) Otras formas de contacto con la persona productora del sistema informático a que se refiere esta declaración responsable:
+Teléfono: (no se indica)
+Correo electrónico: (no se indica)
+
+2.b) Direcciones de internet de la persona productora del sistema informático a que se refiere esta declaración responsable:
+Sitio web: (no se indica)
+
+2.c) El sistema informático a que se refiere esta declaración responsable cumple las diferentes especificaciones técnicas y funcionales contenidas en la Orden HAC/1177/2024, de 17 de octubre, y en la sede electrónica de la Agencia Estatal de Administración Tributaria para todo aquello que complete las especificaciones de dicha orden, de la siguiente manera:
+- Cada factura o tique emitido genera un registro de facturación de alta, y cada anulación uno de anulación, en el momento de la emisión y con la fecha, hora y huso horario de generación.
+- Los registros forman una única cadena por obligado tributario: cada uno contiene los datos del registro anterior (NIF del emisor, número de serie y de factura, fecha de expedición y huella) y el primero se identifica como tal.
+- La huella se calcula con el algoritmo SHA-256 sobre los campos que indica el artículo 13 de la Orden.
+- Los registros se guardan en la base de datos de la empresa en una tabla de solo adición: la propia base de datos impide modificarlos y borrarlos. Una factura emitida no se puede modificar ni borrar: se corrige con una factura rectificativa o se anula, y eso queda en un registro adicional.
+- El programa puede comprobar en cualquier momento que la cadena de huellas está íntegra.
+- Los mensajes de remisión son XML en UTF-8 con la estructura de los esquemas publicados por la Agencia Tributaria, contra los que se validan en las pruebas del programa.
+- La remisión se hace con TLS mutuo usando el certificado electrónico del obligado tributario, respetando el tiempo de espera entre envíos que indica la Agencia Tributaria y el máximo de 1.000 registros por envío.
+- Las facturas llevan un código QR (ISO/IEC 18004, corrección de errores nivel M, 30 x 30 mm) con la URL de cotejo de la Agencia Tributaria y la frase «Factura verificable en la sede electrónica de la AEAT».

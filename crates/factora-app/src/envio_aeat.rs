@@ -145,8 +145,8 @@ impl ServicioEnvioAeat {
         SistemaInformatico {
             fabricante_nombre: self.fabricante.nombre.clone(),
             fabricante_nif: self.fabricante.nif.clone(),
-            nombre: "Factora".into(),
-            id: "FA".into(),
+            nombre: crate::declaracion::SISTEMA_NOMBRE.into(),
+            id: crate::declaracion::SISTEMA_CODIGO.into(),
             version: env!("CARGO_PKG_VERSION").into(),
             numero_instalacion: format!("FACTORA-{codigo_empresa}"),
             solo_verifactu: true,

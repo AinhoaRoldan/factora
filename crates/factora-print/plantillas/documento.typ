@@ -27,6 +27,21 @@
   )
   #counter(page).update(1)
 
+  // QR tributario de Veri*factu (Orden HAC/1177/2024, arts. 20 y 21, y especificación de la AEAT):
+  // al principio de la factura, centrado, entre 30 y 40 mm, con el texto «QR tributario:» encima y,
+  // debajo, la frase «Factura verificable en la sede electrónica de la AEAT» (letra no menor que la
+  // del resto de la factura). Va una sola vez, en la primera página.
+  #if d.qr_svg != none [
+    #align(center)[
+      #text(size: 9pt, weight: "semibold")[QR tributario:] \
+      #v(2pt)
+      #image(bytes(d.qr_svg), format: "svg", width: 32mm) \
+      #v(2pt)
+      #text(size: 9pt, weight: "semibold")[Factura verificable en la sede electrónica de la AEAT]
+    ]
+    #v(6mm)
+  ]
+
   // Cabecera: emisor y datos del documento.
   #grid(columns: (1fr, auto), gutter: 12pt,
     [
@@ -92,13 +107,9 @@
     }).flatten(),
   )
 
-  // Totales (con el QR tributario de Veri*factu a la izquierda si la factura está registrada).
+  // Totales.
   #v(6pt)
-  #grid(columns: (auto, 1fr), column-gutter: 10pt,
-    if d.qr_svg != none [
-      #image(bytes(d.qr_svg), format: "svg", width: 30mm)
-      #text(size: 7pt, fill: suave)[QR tributario]
-    ],
+  #grid(columns: (1fr,),
   align(right)[
     #table(
       columns: if d.hay_recargo { (auto, auto, auto, auto, auto) } else { (auto, auto, auto) },

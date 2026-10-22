@@ -35,6 +35,13 @@ async function enEnvio() {
   await elegirOpcion(VISTAS, "Envío a la AEAT");
 }
 
+/** Deja la pantalla en la vista de la declaración responsable. */
+async function enDeclaracion() {
+  await cerrarDialogo();
+  await cerrarMensaje();
+  await elegirOpcion(VISTAS, "Declaración responsable");
+}
+
 /** Abre la ventana del mensaje (solo lectura) si hay registros que enviar. */
 async function abrirMensaje() {
   await enEnvio();
@@ -169,6 +176,25 @@ export const tutorialVerifactu: DefinicionTutorial = {
       antes: enRegistros,
       titulo: "La columna AEAT",
       texto: "En la lista de registros, esta columna dice qué ha contestado la AEAT de cada uno: «Pendiente» si aún no se ha enviado, «Aceptado», «Con errores» o «Rechazado». Pasa el ratón por encima para ver el motivo.",
+    },
+    // --- Declaración responsable ---
+    {
+      elemento: marca("declaracion-texto"),
+      antes: enDeclaracion,
+      titulo: "Declaración responsable",
+      texto: "La ley obliga a quien fabrica un programa de facturación a declarar por escrito que cumple la normativa, y a que esa declaración se pueda ver dentro del propio programa. Es esta: el nombre y la versión de Factora, quién lo produce, cómo se usa y cómo cumple lo que exige la Agencia Tributaria.",
+    },
+    {
+      elemento: marca("declaracion-borrador"),
+      antes: enDeclaracion,
+      titulo: "Mientras sea un borrador",
+      texto: "Si faltan datos del productor o requisitos por cumplir, aquí se dice claramente y la declaración no debe firmarse ni publicarse. Es una advertencia para quien fabrica Factora; tú, como usuario, no tienes que hacer nada.",
+    },
+    {
+      elemento: marca("declaracion-acciones"),
+      antes: enDeclaracion,
+      titulo: "Guardarla",
+      texto: "Puedes guardarla en PDF o en texto, para tenerla o enseñársela a tu asesor o a la Agencia Tributaria si te la piden.",
     },
     {
       elemento: marca("atajos"),

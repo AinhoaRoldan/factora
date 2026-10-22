@@ -14,15 +14,17 @@
   import { usarTutorial } from "../tutorial/tutorial.svelte";
   import { tutorialVerifactu } from "./tutorial";
   import PanelEnvioAeat from "./PanelEnvioAeat.svelte";
+  import PanelDeclaracion from "./PanelDeclaracion.svelte";
   import { COLOR_TONO, estadoRegistro, situacionesPorRegistro, textoErrorRegistro } from "./envio";
 
   // Registros de facturación Veri*factu: la cadena de altas y anulaciones con su huella, la
   // verificación de la cadena, el QR de cada factura y el envío a la AEAT (solo pruebas).
 
-  type Vista = "registros" | "envio";
+  type Vista = "registros" | "envio" | "declaracion";
   const VISTAS: { valor: Vista; etiqueta: string }[] = [
     { valor: "registros", etiqueta: "Registros" },
     { valor: "envio", etiqueta: "Envío a la AEAT" },
+    { valor: "declaracion", etiqueta: "Declaración responsable" },
   ];
   let vista = $state<Vista>("registros");
   let situaciones = $state<Map<number, SituacionRegistro>>(new Map());
@@ -231,8 +233,10 @@
       </dl>
     {/if}
   </div>
-  {:else}
+  {:else if vista === "envio"}
     <PanelEnvioAeat onenviado={cargar} />
+  {:else}
+    <PanelDeclaracion />
   {/if}
 </div>
 
