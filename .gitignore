@@ -25,3 +25,10 @@ Cargo.lock.bak
 *.p12
 *.pfx
 !crates/factora-certificados/tests/datos/*.p12
+
+# Material derivado del programa comercial: nunca al repo
+/re/
+
+# Notas locales para Claude
+/CLAUDE.md
+/TAREAS.md
